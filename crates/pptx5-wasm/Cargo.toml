@@ -1,0 +1,14 @@
+[package]
+license = "MIT OR Apache-2.0"
+name = "pptx5-wasm"
+version = "0.6.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pptx5-opc = { path = "../pptx5-opc" }
+pptx5-model = { path = "../pptx5-model" }
+pptx5-raster = { path = "../pptx5-raster" }
+pptx5-engine = { path = "../pptx5-engine" }

@@ -1,0 +1,802 @@
+[
+  {
+    "suite": "PPTX2HTML",
+    "repo": "g21589/PPTX2HTML",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "samples/features/animation.pptx",
+    "local_path": "tests/fixtures/upstream_samples/PPTX2HTML/animation.pptx",
+    "bytes": 87129,
+    "sha256": "26a73cb6f143350b350f5ce286bb663dddb76bccc0ed803620565133c0a0956c"
+  },
+  {
+    "suite": "PPTX2HTML",
+    "repo": "g21589/PPTX2HTML",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "samples/features/drawing.pptx",
+    "local_path": "tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx",
+    "bytes": 42274,
+    "sha256": "f55d0cc33d448fb87c2b87f5329c3074b3b16884e67e18a1830001f8b4df350d"
+  },
+  {
+    "suite": "PPTX2HTML",
+    "repo": "g21589/PPTX2HTML",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "samples/features/objects.pptx",
+    "local_path": "tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx",
+    "bytes": 52953,
+    "sha256": "0d6f93be35dcc83b1e935b6c8c9b4793e7b82d7e5e57e904b737f6bf9ecca541"
+  },
+  {
+    "suite": "PPTX2HTML",
+    "repo": "g21589/PPTX2HTML",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "samples/features/text.pptx",
+    "local_path": "tests/fixtures/upstream_samples/PPTX2HTML/text.pptx",
+    "bytes": 25663,
+    "sha256": "97573c523dcf44345a55c271459c60521436be73362ed10eef2100f783bcdf4c"
+  },
+  {
+    "suite": "PPTX2HTML",
+    "repo": "g21589/PPTX2HTML",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "samples/sample.pptx",
+    "local_path": "tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx",
+    "bytes": 243041,
+    "sha256": "bdd471e6071118e8798d178d35863ccd1cb65eec464fa9359b4e45b1ed406bda"
+  },
+  {
+    "suite": "pptxtojson_ghpages",
+    "repo": "pipipi-pikachu/pptxtojson",
+    "branch": "gh-pages",
+    "license": "MIT",
+    "upstream_path": "test.pptx",
+    "local_path": "tests/fixtures/upstream_samples/pptxtojson_ghpages/test.pptx",
+    "bytes": 243275,
+    "sha256": "ece9095853841778af65b1763eb7e3ce2605788657900034b9509cb7778da8c5"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-axis-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-axis-props.pptx",
+    "bytes": 366536,
+    "sha256": "e5fc3cf4f639cd686d09859702346dc3a269d35eaf7a4e74e6f19ba9fe8c5fa3"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-category-access.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-category-access.pptx",
+    "bytes": 222711,
+    "sha256": "320d242ed8ac66a6db8e4a81da74e006d862611b2da5b181cc41755e6f3b6659"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-charts.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-charts.pptx",
+    "bytes": 77751,
+    "sha256": "fce05dd2945e8566865a62b48e122e4d2be51f7ca55b124f9bd6821a50819218"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-datalabels.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-datalabels.pptx",
+    "bytes": 243765,
+    "sha256": "f0cfec1f27395002568a0157fa9c62b7c940ee65ff23db4b54ae3578f2ff4728"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-gridlines-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-gridlines-props.pptx",
+    "bytes": 62864,
+    "sha256": "7ae0f7fe38a1d16c5294db78ee12566250b94285c9052a4ae22edf431dd03467"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-legend-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-legend-props.pptx",
+    "bytes": 145467,
+    "sha256": "37aaa9ab5ba6232d45245b367828f2f75b956c92cf26c5442a1817387d166965"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-marker-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-marker-props.pptx",
+    "bytes": 78544,
+    "sha256": "3aea6ae932114cd5a43e5df2e2486a1643d2670ce5aaf483cf211d3b99c42024"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-point-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-point-props.pptx",
+    "bytes": 144812,
+    "sha256": "41f192ba19dd124ec0ec4442e4315dbfdc9d0232ee27f11764b1010fcc4204cf"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-series.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-series.pptx",
+    "bytes": 518464,
+    "sha256": "b0aafc22914d65e712d9e33cca1677e15f61595fd5a70609ae6feda64159448d"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/dml-effect.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/dml-effect.pptx",
+    "bytes": 21620,
+    "sha256": "b044c95d6014abfdc7aa0bf3ab9ad4d2a1a0f57cbd469c94e953a58b4716093c"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/dml-line.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/dml-line.pptx",
+    "bytes": 27246,
+    "sha256": "0c2840db29a07b13b5c0758f1129df4334816d511ffac9b9c6d93573dcf21f71"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/ext-rels.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/ext-rels.pptx",
+    "bytes": 21457,
+    "sha256": "c959a97d2bf687cd142c1a4e8eefe00758162ce78210fc1a608a4a75594a9d27"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/font-color.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/font-color.pptx",
+    "bytes": 25061,
+    "sha256": "2394d35832c69576e808f8f5196c263a6488eb55d10b7b864f11840843123b69"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/lyt-shapes.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/lyt-shapes.pptx",
+    "bytes": 23202,
+    "sha256": "86d8810fe970cd68d72faeb28e731b911300d9dba970e3b12158cc9ed0362418"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/minimal.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/minimal.pptx",
+    "bytes": 15802,
+    "sha256": "f04f94947620332c06dd2ad3c1aa52cb614d3b8d608e8d6fcbe66f5a29c5e4ee"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/mst-placeholders.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/mst-placeholders.pptx",
+    "bytes": 25251,
+    "sha256": "c568dae37e3f12126fd58d2124416ea99eb40da9b80b3aa8c50d890af87d7a57"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/mst-shapes.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/mst-shapes.pptx",
+    "bytes": 25539,
+    "sha256": "b3f368d3e7c22feed12ecff953ac4384017f7c088b09fca2fd6aabf700053f61"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/mst-slide-layouts.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/mst-slide-layouts.pptx",
+    "bytes": 21166,
+    "sha256": "88539e71347a30b291c03ce59d978fb824b969307334cb46455fd0002d7518bb"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/ph-inherit-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/ph-inherit-props.pptx",
+    "bytes": 23566,
+    "sha256": "a9b1c1f57c93d43bac6f7ef0c87b7ba34a54950262531f55d19f40b28ca2653a"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/ph-populated-placeholders.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/ph-populated-placeholders.pptx",
+    "bytes": 172254,
+    "sha256": "b08599276b4d708757951f2d45ac74cb4e81e94463d575e4d857690d0d231a60"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/ph-unpopulated-placeholders.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/ph-unpopulated-placeholders.pptx",
+    "bytes": 34405,
+    "sha256": "4a73c52d57e944abfc3367d7521f0ae8740030309af5644f6702ded0508cca53"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/prs-add-slide.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/prs-add-slide.pptx",
+    "bytes": 19655,
+    "sha256": "a4159b1d184bf06d4aeb0864cceb14efad5fb9b8448fccf7fcb71c930f0d128c"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/prs-properties.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/prs-properties.pptx",
+    "bytes": 15806,
+    "sha256": "fa33b35e5d433ed89144e93d69ca017fe8d17bc83162823fadda786c5158a986"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/prs-slide-masters.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/prs-slide-masters.pptx",
+    "bytes": 21528,
+    "sha256": "6f2a9083194f537179b582ba962c9fc324bba76fd18f50e8446e7760ffb5d7eb"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-access-ole-object.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-access-ole-object.pptx",
+    "bytes": 119022,
+    "sha256": "a448dc27c4d1212ad23f680c040f8a918ef7cbb6c41c9ad57f33d1d59a8f9bb4"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-autoshape-adjustments.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-autoshape-adjustments.pptx",
+    "bytes": 17626,
+    "sha256": "18a574b263de41798126aa2c2e9ecba873e3fd2b634bee143a19120228a71614"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-autoshape-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-autoshape-props.pptx",
+    "bytes": 22929,
+    "sha256": "e375b141eba8ab0aaebef4ba983851747743f4d67e0ca5598c5a19f1ab2518ea"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-connector-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-connector-props.pptx",
+    "bytes": 22899,
+    "sha256": "07342c67908b5800b21cc4e035a9914fae7442cbfb406c7bc96d312b2c5e85f1"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-embedded-pptx.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-embedded-pptx.pptx",
+    "bytes": 29214,
+    "sha256": "9b2bf20e4769a9af86eb9a23814af696eb97ddc68d982efbcfdb6cada2dc43b2"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-freeform.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-freeform.pptx",
+    "bytes": 16704,
+    "sha256": "ccb5272fcfb17908550bbfa28f83061b09af1d2e0bf5537750b673dab22047bc"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-groupshape.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-groupshape.pptx",
+    "bytes": 23786,
+    "sha256": "37c9a0bd919f9fc4e89600939cbaf798e79c6aaf96406aee5bba2828cea3e3a6"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/sld-background.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/sld-background.pptx",
+    "bytes": 17676,
+    "sha256": "978f1467210c82d11879434294dd3cf3d4305d3fd1f1cd146f6cfd7fd9cb99cb"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/sld-blank.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/sld-blank.pptx",
+    "bytes": 16703,
+    "sha256": "657dbb1f96965bf9cbfc50ac2063d6851c517710729345f4a1fa1c3cb6473130"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/sld-notes.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/sld-notes.pptx",
+    "bytes": 22964,
+    "sha256": "9a83da2e319161c1e2993de878f65b57ec10e14e3ef418b46354c48350866856"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/sld-slide.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/sld-slide.pptx",
+    "bytes": 18894,
+    "sha256": "814896c180506fc644c0f5c98babf287cd55b4da75d0ad9b984d212d615f68b0"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/sld-slides.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/sld-slides.pptx",
+    "bytes": 18478,
+    "sha256": "7742ae6663ec5a12b85e0f987ae05b47cf0cb72b7ab303d0c05770aef1276004"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/tbl-cell.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/tbl-cell.pptx",
+    "bytes": 28247,
+    "sha256": "02df45aad4927c4c471d76d4f638e82e14c42d4db773103cf8f950f73b0ae976"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/test-image-jpg-mime.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/test-image-jpg-mime.pptx",
+    "bytes": 33400,
+    "sha256": "2e1c940af0aaff1c456bb53ffa8047425a5054f779a5757648a3cce4935de6ea"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/test.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/test.pptx",
+    "bytes": 37859,
+    "sha256": "8765677cdf43181ef41657cedf28485b5f2cbf166667218c217af07f8336c96f"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/txt-fit-text.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/txt-fit-text.pptx",
+    "bytes": 21337,
+    "sha256": "3a4854e2cdb734fe78da59cdb505a295cbbad3df69acd03976b92bfc30cd31b1"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/txt-font-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/txt-font-props.pptx",
+    "bytes": 18874,
+    "sha256": "38899c8b02e1925d3a69c7803c7cf17899938ab240ad739abf14a722f5675f15"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/txt-font-typeface.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/txt-font-typeface.pptx",
+    "bytes": 25817,
+    "sha256": "c1127c3fc5ca34bcca630dafdb1d78352c77ff6ed6c182679ef629bc028784c2"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/txt-paragraph-spacing.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/txt-paragraph-spacing.pptx",
+    "bytes": 24620,
+    "sha256": "99d25f1822fd3afd84352fbc8f95bfa116edf96c40abb9568bced8fc996818ea"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/txt-text-frame.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/txt-text-frame.pptx",
+    "bytes": 27659,
+    "sha256": "0e6c42acc88eca14236a10438055a8d22c63aabed36a6c0a40dba12db62316aa"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/txt-text.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/txt-text.pptx",
+    "bytes": 16051,
+    "sha256": "cef8bba88769e3799cab29299860bffdf598bab178d3efb8666ac83686614c68"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "src/pptx/templates/default.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/default.pptx",
+    "bytes": 34030,
+    "sha256": "e10cc9e120961f6bd4074a373c9c80d2a06c497157e8f4972977b7bea83a8f34"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "tests/test_files/minimal.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/tests_test_files__minimal.pptx",
+    "bytes": 15802,
+    "sha256": "f04f94947620332c06dd2ad3c1aa52cb614d3b8d608e8d6fcbe66f5a29c5e4ee"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "tests/test_files/missing_rels_item.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/missing_rels_item.pptx",
+    "bytes": 32944,
+    "sha256": "9a156f00b5faeaf15d12ea44bc49dc8f0c5dd7411352445b4908630bc6a2db28"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "tests/test_files/no-core-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/no-core-props.pptx",
+    "bytes": 34436,
+    "sha256": "93289b5e951a7256ef783651e1245284472c77512fc3d8df17680dd693fc5c6c"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "tests/test_files/no-slides.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/no-slides.pptx",
+    "bytes": 34036,
+    "sha256": "76b8a109c450fedce7a44bf03b385a327ad0bf99d583e492fa49b760860a77db"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "tests/test_files/test.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/tests_test_files__test.pptx",
+    "bytes": 37859,
+    "sha256": "8765677cdf43181ef41657cedf28485b5f2cbf166667218c217af07f8336c96f"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "tests/test_files/test_slides.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/test_slides.pptx",
+    "bytes": 38616,
+    "sha256": "8442cac5daafd3211a6a1fff393640cbe5f01faed54d4e00d9aa4fdcba23f7e0"
+  },
+  {
+    "suite": "PPTXjs",
+    "repo": "meshesha/PPTXjs",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "test/fixtures/Sample_12.pptx",
+    "local_path": "tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx",
+    "bytes": 21599261,
+    "sha256": "e6a0f19b16d3a4d00e872e593054ab5ff76977465185cdbe3e88b4fa9dd30225"
+  },
+  {
+    "suite": "pptx-renderer",
+    "repo": "aiden0z/pptx-renderer",
+    "branch": "main",
+    "license": "Apache-2.0",
+    "upstream_path": "docs/example/1-chart-and-complex/source.pptx",
+    "local_path": "tests/fixtures/upstream_samples/pptx-renderer/source.pptx",
+    "bytes": 96462,
+    "sha256": "cab6e57b7632a69451e41baa5c7171b005dfa10bfc4f640401e1bec3872dc39c"
+  },
+  {
+    "suite": "pptx-renderer",
+    "repo": "aiden0z/pptx-renderer",
+    "branch": "main",
+    "license": "Apache-2.0",
+    "upstream_path": "docs/example/embedded-font/source.pptx",
+    "local_path": "tests/fixtures/upstream_samples/pptx-renderer/docs__example__embedded-font__source.pptx",
+    "bytes": 138490,
+    "sha256": "2b8668b0bc07da26008daf1804b3343413176b9fd42d1f7bfbef01ca4772c3de"
+  },
+  {
+    "suite": "pptx-renderer",
+    "repo": "aiden0z/pptx-renderer",
+    "branch": "main",
+    "license": "Apache-2.0",
+    "upstream_path": "docs/example/image-crop-css-reset/source.pptx",
+    "local_path": "tests/fixtures/upstream_samples/pptx-renderer/docs__example__image-crop-css-reset__source.pptx",
+    "bytes": 50297,
+    "sha256": "9dbe795077fb0907b5943b4f43cd485ecb0efc819523ea3325a75eda3674de66"
+  },
+  {
+    "suite": "pptx-renderer",
+    "repo": "aiden0z/pptx-renderer",
+    "branch": "main",
+    "license": "Apache-2.0",
+    "upstream_path": "docs/example/table-stale-frame/source.pptx",
+    "local_path": "tests/fixtures/upstream_samples/pptx-renderer/docs__example__table-stale-frame__source.pptx",
+    "bytes": 28405,
+    "sha256": "507b882433dd7aa7951e9a37e5b1eef657457f2db96412f58109e56553ad54e5"
+  },
+  {
+    "suite": "pptx-renderer_ghpages",
+    "repo": "aiden0z/pptx-renderer",
+    "branch": "gh-pages",
+    "license": "Apache-2.0",
+    "upstream_path": "samples/chart-and-complex.pptx",
+    "local_path": "tests/fixtures/upstream_samples/pptx-renderer_ghpages/chart-and-complex.pptx",
+    "bytes": 96462,
+    "sha256": "cab6e57b7632a69451e41baa5c7171b005dfa10bfc4f640401e1bec3872dc39c"
+  },
+  {
+    "suite": "pptx-renderer_ghpages",
+    "repo": "aiden0z/pptx-renderer",
+    "branch": "gh-pages",
+    "license": "Apache-2.0",
+    "upstream_path": "test/samples/chart-and-complex.pptx",
+    "local_path": "tests/fixtures/upstream_samples/pptx-renderer_ghpages/test_samples__chart-and-complex.pptx",
+    "bytes": 96462,
+    "sha256": "cab6e57b7632a69451e41baa5c7171b005dfa10bfc4f640401e1bec3872dc39c"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-chart-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-chart-props.pptx",
+    "bytes": 218303,
+    "sha256": "5b503ad108975f2e2cdb73de538bf07badde89c9f89c03a39b623b3e6cb7d6d3"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-chart-type.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-chart-type.pptx",
+    "bytes": 1393564,
+    "sha256": "d0a7979d05970aa83fd8406f0829cd0019853a7bc4e16f8cda814586fc2eaccc"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-legend.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-legend.pptx",
+    "bytes": 125134,
+    "sha256": "afc0423335a78cf767c1fdbdc5a5bca81181ff2af46ca9c49e647d6e50a5119e"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-plot-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-plot-props.pptx",
+    "bytes": 214116,
+    "sha256": "0b5f83586ae90ed7cb0e97dc209d5f1cad64e0e54feda7f737c7fd31793352ee"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-point-access.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-point-access.pptx",
+    "bytes": 145108,
+    "sha256": "d9357e382b1311ebbf9fc9e18b4dd04f99a78d3cde579d4f6ed02a88f7634290"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-replace-data.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-replace-data.pptx",
+    "bytes": 323685,
+    "sha256": "db05d1a0b5fe7a65dc438f4b675a5879bf6c926ca70d4a43008cacca8541758d"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/cht-ticklabels-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/cht-ticklabels-props.pptx",
+    "bytes": 127056,
+    "sha256": "19f926303f93ece1cb5df0b2d2a0144301f1a07f2b2b29e734448351a7fe806b"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/dml-fill.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/dml-fill.pptx",
+    "bytes": 778084,
+    "sha256": "85cdcae7f571f6bc40a5eae4219305174b8fef6a77d83723a443a88315318cf6"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/prs-notes.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/prs-notes.pptx",
+    "bytes": 86792,
+    "sha256": "664dc13965c7ea24688256d1ecd869936ca51a2e94d2aefe0f614bb8554976ea"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-access-chart.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-access-chart.pptx",
+    "bytes": 80038,
+    "sha256": "578c330e6fe606074e197d193bc5859c3b7fc31b3de8c217b32212b5cf54b9cc"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-common-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-common-props.pptx",
+    "bytes": 81639,
+    "sha256": "3227a1f000a4d1a2785794947bf9637b9aeae3d2eccaf8ec4fb83390691f1ae0"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-movie-props.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-movie-props.pptx",
+    "bytes": 684874,
+    "sha256": "aadd42367aff257e8e6aefc8d22b28351982c481464a616d588d4ffe2bbf5f83"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-picture.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-picture.pptx",
+    "bytes": 91730,
+    "sha256": "20b6295563e217804af81f8b5fee5e5cef9e766ac401d825d536ffe6d674edd0"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-pos-and-size.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-pos-and-size.pptx",
+    "bytes": 94116,
+    "sha256": "37190c51eaaac91ab7299dd2eddf794defb42af858e2c32b9e87d232751cc44d"
+  },
+  {
+    "suite": "python-pptx",
+    "repo": "scanny/python-pptx",
+    "branch": "master",
+    "license": "MIT",
+    "upstream_path": "features/steps/test_files/shp-shapes.pptx",
+    "local_path": "tests/fixtures/upstream_samples/python-pptx/shp-shapes.pptx",
+    "bytes": 125205,
+    "sha256": "302dc642b791f49da6057b69a7ef2a0804f61d9469e7e49e9e734ae3305951cc"
+  }
+]

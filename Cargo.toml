@@ -1,0 +1,19 @@
+[workspace]
+members = [
+    "crates/pptx5-opc",
+    "crates/pptx5-xml",
+    "crates/pptx5-geom",
+    "crates/pptx5-model",
+    "crates/pptx5-layout",
+    "crates/pptx5-query",
+    "crates/pptx5-raster",
+    "crates/pptx5-engine",
+    "crates/pptx5-wasm",
+]
+resolver = "2"
+
+[workspace.package]
+license = "MIT OR Apache-2.0"
+
+[profile.release.package.pptx5-wasm]
+opt-level = "z"

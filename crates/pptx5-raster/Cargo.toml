@@ -1,0 +1,16 @@
+[package]
+license = "MIT OR Apache-2.0"
+name = "pptx5-raster"
+version = "0.3.0"
+edition = "2021"
+
+[dependencies]
+pptx5-opc = { path = "../pptx5-opc" }
+pptx5-xml = { path = "../pptx5-xml" }
+pptx5-geom = { path = "../pptx5-geom" }
+pptx5-model = { path = "../pptx5-model" }
+pptx5-layout = { path = "../pptx5-layout" }
+pptx5-query = { path = "../pptx5-query" }
+
+[lib]
+path = "src/lib.rs"

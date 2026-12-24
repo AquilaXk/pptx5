@@ -1,0 +1,11 @@
+[package]
+license = "MIT OR Apache-2.0"
+name = "pptx5-geom"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+pptx5-xml = { path = "../pptx5-xml" }
+
+[lib]
+path = "src/lib.rs"
