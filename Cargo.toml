@@ -12,8 +12,6 @@ members = [
 ]
 resolver = "2"
 
-[workspace.package]
-license = "MIT OR Apache-2.0"
 
 [profile.release.package.pptx5-wasm]
 opt-level = "z"
