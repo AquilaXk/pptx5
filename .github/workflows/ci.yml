@@ -131,9 +131,10 @@ jobs:
         run: |
           cargo test --workspace --all-targets --locked
           cargo test --workspace --doc --locked
-          for ex in quickstart_build_and_pdf query_and_search chart_and_table_authoring incremental_edit_and_render; do
-            cargo run -p pptx5 --example "$ex" --locked
-          done
+          cargo run -p pptx5 --example quickstart_build_and_pdf --locked
+          cargo run -p pptx5 --example query_and_search --locked
+          cargo run -p pptx5 --example chart_and_table_authoring --locked
+          cargo run -p pptx5 --example incremental_edit_and_render --locked
 
       - name: Build Release CLI
         run: cargo build --release -p pptx5-cli --bin pptx5_cli --locked
