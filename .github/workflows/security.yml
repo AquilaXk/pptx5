@@ -109,7 +109,8 @@ jobs:
 
       - name: Build and Smoke-Run All 4 Structural libFuzzer Targets
         run: |
+          HOST_TRIPLE="$(rustc +nightly -vV | awk '/^host:/ {print $2}')"
           for target in fuzz_opc_package fuzz_xml_parse_roundtrip fuzz_pptx_decode fuzz_layout_render; do
-            cargo +nightly fuzz build "$target"
-            cargo +nightly fuzz run "$target" -- -max_total_time=10 -runs=500
+            cargo +nightly fuzz build --target "${HOST_TRIPLE}" "$target"
+            cargo +nightly fuzz run --target "${HOST_TRIPLE}" "$target" -- -max_total_time=10 -runs=500
           done
