@@ -49,14 +49,25 @@ jobs:
       - name: Build Release pptx5_cli
         run: cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 
-      - name: Run External Visual Parity vs Headless Reference Renderer (Enforced Thresholds)
+      - name: Run External Visual Parity vs Headless Reference Renderer (Mean + Per-Slide + Per-Deck Floors)
+        env:
+          PPTX5_FONT_DIR: ${{ github.workspace }}/assets/fonts
         run: |
           python3 scripts/visual_parity_slides.py \
             --cli ./target/release/pptx5_cli \
             --out-dir target/visual-regression \
-            --min-w16 90.0 \
-            --min-fg-w16 55.0 \
-            --min-ssim 0.88
+            --jobs 4 \
+            --exclude-known-oracle-cjk-drops \
+            --min-w16 92.0 \
+            --min-fg-w16 62.0 \
+            --min-ssim 0.90 \
+            --min-ink-iou 84.0 \
+            --min-slide-ssim 0.35 \
+            --min-slide-fg-w16 10.0 \
+            --min-slide-ink-iou 60.0 \
+            --min-deck-ssim 0.40 \
+            --min-deck-fg-w16 11.0 \
+            --min-deck-ink-iou 60.0
 
       - name: Upload Visual Regression Artifacts
         if: always()

@@ -324,6 +324,17 @@ impl PresentationSession {
                     }
                 }
             }
+            if let Some(ref ch) = node.chart {
+                for prim in &ch.primitives {
+                    if let pptx5_query::ChartPrimitive::Path {
+                        fill: FillStyle::Blip(ref b),
+                        ..
+                    } = prim
+                    {
+                        rids.push((b.rel_id.clone(), b.svg_rel_id.clone(), node_target_px));
+                    }
+                }
+            }
         }
 
         let mut max_px_by_key: HashMap<String, (String, Option<String>, u32)> = HashMap::new();
@@ -885,6 +896,7 @@ impl PresentationSession {
         let mut chart_refs = Vec::new();
         collect_chart_refs(&tree, &mut chart_refs);
         let mut chart_models = HashMap::new();
+        let mut chart_extra_rels: Vec<(String, (String, String))> = Vec::new();
         for (shape_id, rid) in chart_refs {
             if rid.is_empty() {
                 continue;
@@ -896,9 +908,33 @@ impl PresentationSession {
                 Some((_, target_path)) => match self.package.get_part_str(target_path) {
                     Ok(chart_xml) => {
                         if let Ok(chart_doc) = parse_xml(chart_xml) {
-                            if let Some(model) =
+                            if let Some(mut model) =
                                 parse_chart_space_xml(&chart_doc.root, &theme, &color_map)
                             {
+                                let chart_rels = read_rels_map(&self.package, target_path);
+                                if !chart_rels.is_empty() {
+                                    let ns_prefix = format!("chart_{}", rid);
+                                    for (k, v) in chart_rels {
+                                        chart_extra_rels
+                                            .push((format!("{}::{}", ns_prefix, k), v));
+                                    }
+                                    if let Some(ref mut f) = model.chart_bg {
+                                        f.prefix_rel_ids(&ns_prefix);
+                                    }
+                                    if let Some(ref mut f) = model.plot_bg {
+                                        f.prefix_rel_ids(&ns_prefix);
+                                    }
+                                    for pg in &mut model.plots {
+                                        for ser in &mut pg.series {
+                                            if let Some(ref mut f) = ser.fill {
+                                                f.prefix_rel_ids(&ns_prefix);
+                                            }
+                                            for (_, pf) in &mut ser.point_fills {
+                                                pf.prefix_rel_ids(&ns_prefix);
+                                            }
+                                        }
+                                    }
+                                }
                                 chart_models.insert(rid, model);
                             }
                         }
@@ -925,6 +961,10 @@ impl PresentationSession {
                     });
                 }
             }
+        }
+
+        for (k, v) in chart_extra_rels {
+            slide_rels.insert(k, v);
         }
 
         Ok(SlideContextData {

@@ -303,11 +303,11 @@ pub fn render_pie_3d(
 
     let tilt_deg = (view3d.rot_x_deg as f64).clamp(12.0, 75.0);
     let y_squash = (tilt_deg * (PI / 180.0)).sin().clamp(0.35, 0.88);
-    let rx = (pw * 0.375).min((ph * 0.405) / y_squash).max(95_250.0);
+    let rx = (pw * 0.425).min((ph * 0.455) / y_squash).max(95_250.0);
     let ry = rx * y_squash;
-    let thickness = (rx * 0.195 * (1.0 - y_squash * 0.36)).clamp(32_000.0, 340_000.0);
-    let cx = px0 + pw * 0.497;
-    let cy = py0 + ph * 0.545 - thickness * 0.12;
+    let thickness = (rx * 0.185 * (1.0 - y_squash * 0.36)).clamp(32_000.0, 340_000.0);
+    let cx = px0 + pw * 0.498;
+    let cy = py0 + ph * 0.505 - thickness * 0.12;
 
     let mut slices: Vec<(usize, f64, f64, RgbColor, f64)> = Vec::new();
     let mut cur_ang = (first_slice_deg - 90.0) * (PI / 180.0);

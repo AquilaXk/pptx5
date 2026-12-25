@@ -20,43 +20,69 @@ from __future__ import annotations
 
 import argparse
 import array
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 import zlib
 from typing import Dict, List, Optional, Tuple
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
+# Slides where the headless reference converter omits Traditional Chinese glyphs
+# completely (rendering a blank slide except footer date/page) while pptx5 renders them.
+# Reported transparently in every run and excluded from strict per-slide oracle-mismatch
+# collapse checks only when `--exclude-known-oracle-cjk-drops` is enabled.
+ORACLE_KNOWN_CJK_DROP_SLIDES = {
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 0),
+    ("tests/fixtures/upstream_samples/pptxtojson_ghpages/test.pptx", 0),
+}
+
 DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
-    # Permissive upstream corpus slice 1 (5 decks, 15 slides)
+    # Permissive upstream corpus slice 1 (5 decks, 21 slides)
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 0),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 1),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 2),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 4),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 5),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 7),
     ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 0),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 1),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 2),
     ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 3),
     ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 4),
     ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 5),
     ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 16),
     ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 0),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 1),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 3),
     ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 5),
     ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 8),
     ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 0),
     ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 17),
     ("tests/fixtures/upstream_samples/PPTX2HTML/animation.pptx", 0),
-    # Permissive upstream corpus slice 2 (5 decks, 5 slides)
+    # Permissive upstream corpus slice 2 (13 decks, 13 slides)
     ("tests/fixtures/upstream_samples/python-pptx/dml-effect.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/dml-fill.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/dml-line.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/cht-charts.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/tbl-cell.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/shp-autoshape-adjustments.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/font-color.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/shp-connector-props.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/shp-freeform.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/shp-groupshape.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/shp-picture.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/sld-background.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/txt-text.pptx", 0),
     # Permissive upstream corpus slice 3 (2 decks, 2 slides)
     (
         "tests/fixtures/upstream_samples/pptx-renderer/"
@@ -68,17 +94,33 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
         "docs__example__table-stale-frame__source.pptx",
         0,
     ),
-    # Permissive upstream corpus slice 4 (5 decks, 7 slides)
+    # Permissive upstream corpus slice 4 (20 decks, 24 slides)
     ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 1),
     ("tests/fixtures/upstream_samples/apache-poi/bar-chart.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/line-chart.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/pie-chart.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/SmartArt.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/WithMaster.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/WithMaster.pptx", 1),
-    # Permissive upstream corpus slice 5 (4 decks, 5 slides — all non-blank content slides)
+    ("tests/fixtures/upstream_samples/apache-poi/54542_cropped_bitmap.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/SampleShow.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/SampleShow.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/bug58144-headers-footers-2007.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/bug60993.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/bug68703.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/chart-picture-bg.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/chart-slide-bg.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/chart-texture-bg.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/crop-to-0.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/highlight-test-case.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/layouts.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/layouts.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/minimal-gradient-fill-issue.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/picture-transparency.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/placeholder-layout-color.pptx", 0),
+    # Permissive upstream corpus slice 5 (4 decks, 4 slides)
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_charts.pptx", 0),
-    ("tests/fixtures/upstream_samples/apache-poi/pie-chart.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_groups.pptx", 1),
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_masterFooter.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-tika/testWordArt.pptx", 0),
@@ -366,6 +408,8 @@ def compare_rgb_images(
     fg_exact = 0
     fg_within16 = 0
     fg_pm1_within16 = 0
+    ink_inter = 0
+    ink_pm1_inter = 0
     sum_abs = 0
     fg_sum_abs = 0
 
@@ -450,9 +494,41 @@ def compare_rgb_images(
                 pm1_within16 += 1
 
             # Foreground = union of non-near-white pixels (any channel < 250)
-            if r1 < 250 or g1 < 250 or b1 < 250 or r2 < 250 or g2 < 250 or b2 < 250:
+            ref_fg = r1 < 250 or g1 < 250 or b1 < 250
+            our_fg = r2 < 250 or g2 < 250 or b2 < 250
+            if ref_fg or our_fg:
                 fg_total += 1
                 fg_sum_abs += dr + dg + db
+                if ref_fg and our_fg:
+                    ink_inter += 1
+                    ink_pm1_inter += 1
+                else:
+                    # Check 3x3 neighborhood for dilated ±1px ink overlap
+                    x_lo = x - 1 if x > 0 else 0
+                    x_hi = x + 1 if x + 1 < w else w - 1
+                    matched_ink = False
+                    if ref_fg:
+                        for ny in range(y_lo, y_hi + 1):
+                            noo = ny * our_stride
+                            for nx in range(x_lo, x_hi + 1):
+                                ni = noo + nx * 3
+                                if our_rgb[ni] < 250 or our_rgb[ni + 1] < 250 or our_rgb[ni + 2] < 250:
+                                    matched_ink = True
+                                    break
+                            if matched_ink:
+                                break
+                    else:
+                        for ny in range(y_lo, y_hi + 1):
+                            nro = ny * ref_stride
+                            for nx in range(x_lo, x_hi + 1):
+                                ni = nro + nx * 3
+                                if ref_rgb[ni] < 250 or ref_rgb[ni + 1] < 250 or ref_rgb[ni + 2] < 250:
+                                    matched_ink = True
+                                    break
+                            if matched_ink:
+                                break
+                    if matched_ink:
+                        ink_pm1_inter += 1
                 if mx == 0:
                     fg_exact += 1
                     fg_within16 += 1
@@ -499,6 +575,8 @@ def compare_rgb_images(
     fg_w16 = (100.0 * fg_within16 / fg_total) if fg_total > 0 else 100.0
     fg_pm1_w16 = (100.0 * fg_pm1_within16 / fg_total) if fg_total > 0 else 100.0
     fg_ex = (100.0 * fg_exact / fg_total) if fg_total > 0 else 100.0
+    ink_iou = (100.0 * ink_inter / fg_total) if fg_total > 0 else 100.0
+    ink_iou_pm1 = (100.0 * ink_pm1_inter / fg_total) if fg_total > 0 else 100.0
     fg_mae = (fg_sum_abs / (fg_total * 3.0)) if fg_total > 0 else 0.0
 
     return {
@@ -514,6 +592,8 @@ def compare_rgb_images(
         "fg_exact_pct": round(fg_ex, 3),
         "fg_within16_pct": round(fg_w16, 3),
         "fg_pm1_within16_pct": round(fg_pm1_w16, 3),
+        "ink_iou_pct": round(ink_iou, 3),
+        "ink_iou_pm1_pct": round(ink_iou_pm1, 3),
         "mae": round(sum_abs / (total * 3.0), 3),
         "fg_mae": round(fg_mae, 3),
         "ssim": round(ssim_sum / max(1, ssim_blocks), 4),
@@ -571,6 +651,19 @@ def main() -> int:
     parser.add_argument("--min-within16", "--min-w16", dest="min_within16", type=float, default=0.0, help="Fail if mean within16 < threshold")
     parser.add_argument("--min-fg-within16", "--min-fg-w16", dest="min_fg_within16", type=float, default=0.0, help="Fail if mean FG within16 < threshold")
     parser.add_argument("--min-ssim", type=float, default=0.0, help="Fail if mean SSIM < threshold")
+    parser.add_argument("--min-ink-iou", type=float, default=0.0, help="Fail if mean ±1px Ink IoU < threshold")
+    parser.add_argument("--min-slide-ssim", type=float, default=0.0, help="Per-slide floor: fail if ANY slide SSIM < threshold")
+    parser.add_argument("--min-slide-fg-w16", type=float, default=0.0, help="Per-slide floor: fail if ANY slide FG within16 < threshold")
+    parser.add_argument("--min-slide-ink-iou", type=float, default=0.0, help="Per-slide floor: fail if ANY slide ±1px Ink IoU < threshold")
+    parser.add_argument("--min-deck-ssim", type=float, default=0.0, help="Per-deck floor: fail if ANY deck mean SSIM < threshold")
+    parser.add_argument("--min-deck-fg-w16", type=float, default=0.0, help="Per-deck floor: fail if ANY deck mean FG within16 < threshold")
+    parser.add_argument("--min-deck-ink-iou", type=float, default=0.0, help="Per-deck floor: fail if ANY deck mean ±1px Ink IoU < threshold")
+    parser.add_argument(
+        "--exclude-known-oracle-cjk-drops",
+        action="store_true",
+        help="Exclude verified headless-oracle CJK blank-drop slides from per-slide floor checks (still reported in full table)",
+    )
+    parser.add_argument("--jobs", type=int, default=4, help="Parallel deck conversion workers (default: 4)")
     args = parser.parse_args()
 
     soffice = find_soffice()
@@ -610,62 +703,72 @@ def main() -> int:
         deck_slides[p].append(idx)
 
     save_dir = pathlib.Path(args.out_dir) if args.out_dir else None
-    results: List[Dict[str, object]] = []
 
+    def process_deck(item: Tuple[int, pathlib.Path], td_path: pathlib.Path) -> List[Dict[str, object]]:
+        di, deck_path = item
+        ref_dir = td_path / f"ref_{di}"
+        lo_pages = render_deck_reference(soffice, pdftoppm, deck_path, ref_dir, args.dpi)
+        rel_deck = str(deck_path.relative_to(ROOT)) if deck_path.is_relative_to(ROOT) else deck_path.name
+
+        hidden_before: Dict[int, int] = {}
+        with zipfile.ZipFile(deck_path) as zf:
+            pres_xml = zf.read("ppt/presentation.xml").decode("utf-8", "ignore")
+            rels_xml = zf.read("ppt/_rels/presentation.xml.rels").decode("utf-8", "ignore")
+            rel_map = {
+                m.group(1): m.group(2)
+                for m in re.finditer(r'Id="(rId\d+)"[^>]*Target="([^"]+)"', rels_xml)
+            }
+            rids = re.findall(r'<p:sldId[^>]*r:id="(rId\d+)"', pres_xml)
+            hid_count = 0
+            for idx_i, rid in enumerate(rids):
+                hidden_before[idx_i] = idx_i - hid_count
+                tgt = rel_map.get(rid, "").lstrip("/")
+                part = tgt if tgt.startswith("ppt/") else f"ppt/{tgt}"
+                if part in zf.namelist():
+                    head = zf.read(part)[:2048].decode("utf-8", "ignore")
+                    if re.search(r'<p:sld\b[^>]*\bshow="0"', head):
+                        hid_count += 1
+
+        deck_rows: List[Dict[str, object]] = []
+        for s_idx in deck_slides[deck_path]:
+            lo_idx = hidden_before.get(s_idx, s_idx)
+            if lo_idx >= len(lo_pages):
+                raise RuntimeError(
+                    f"Fail-Closed: {rel_deck}#{s_idx} requested page {lo_idx} "
+                    f"but headless reference renderer emitted only {len(lo_pages)} pages"
+                )
+            our_png = td_path / f"our_{di}_{s_idx}.png"
+            our_svg = td_path / f"our_{di}_{s_idx}.svg"
+            subprocess.run(
+                [str(cli), "render", str(deck_path), str(s_idx), str(our_png), str(our_svg), str(args.dpi)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            rw, rh, r_rgb = decode_png_rgb(lo_pages[lo_idx])
+            ow, oh, o_rgb = decode_png_rgb(our_png)
+            metrics = compare_rgb_images(rw, rh, r_rgb, ow, oh, o_rgb)
+            oracle_cjk_drop = (rel_deck, s_idx) in ORACLE_KNOWN_CJK_DROP_SLIDES
+            row: Dict[str, object] = {
+                "deck": rel_deck,
+                "slide": s_idx,
+                "oracle_known_cjk_drop": oracle_cjk_drop,
+                **metrics,
+            }
+            deck_rows.append(row)
+            if save_dir:
+                safe_name = f"{deck_path.stem}_s{s_idx}.png"
+                write_side_by_side_diff(save_dir / safe_name, rw, rh, r_rgb, ow, oh, o_rgb)
+        return deck_rows
+
+    results: List[Dict[str, object]] = []
     with tempfile.TemporaryDirectory(prefix="pptx5_visual_parity_") as td:
         td_path = pathlib.Path(td)
-        for di, deck_path in enumerate(deck_order):
-            ref_dir = td_path / f"ref_{di}"
-            lo_pages = render_deck_reference(soffice, pdftoppm, deck_path, ref_dir, args.dpi)
-            rel_deck = str(deck_path.relative_to(ROOT)) if deck_path.is_relative_to(ROOT) else deck_path.name
-
-            # Map pptx5 slide_idx -> reference PDF page index (reference omits hidden slides with show="0")
-            import zipfile, re as _re
-            hidden_before: Dict[int, int] = {}
-            with zipfile.ZipFile(deck_path) as zf:
-                pres_xml = zf.read("ppt/presentation.xml").decode("utf-8", "ignore")
-                rels_xml = zf.read("ppt/_rels/presentation.xml.rels").decode("utf-8", "ignore")
-                rel_map = {
-                    m.group(1): m.group(2)
-                    for m in _re.finditer(r'Id="(rId\d+)"[^>]*Target="([^"]+)"', rels_xml)
-                }
-                rids = _re.findall(r'<p:sldId[^>]*r:id="(rId\d+)"', pres_xml)
-                hid_count = 0
-                for idx_i, rid in enumerate(rids):
-                    hidden_before[idx_i] = idx_i - hid_count
-                    tgt = rel_map.get(rid, "").lstrip("/")
-                    part = tgt if tgt.startswith("ppt/") else f"ppt/{tgt}"
-                    if part in zf.namelist():
-                        head = zf.read(part)[:2048].decode("utf-8", "ignore")
-                        if _re.search(r'<p:sld\b[^>]*\bshow="0"', head):
-                            hid_count += 1
-
-            for s_idx in deck_slides[deck_path]:
-                lo_idx = hidden_before.get(s_idx, s_idx)
-                if lo_idx >= len(lo_pages):
-                    print(
-                        f"ERROR (Fail-Closed): {rel_deck}#{s_idx} requested page {lo_idx} "
-                        f"but headless reference renderer emitted only {len(lo_pages)} pages",
-                        file=sys.stderr,
-                    )
-                    return 2
-                our_png = td_path / f"our_{di}_{s_idx}.png"
-                our_svg = td_path / f"our_{di}_{s_idx}.svg"
-                subprocess.run(
-                    [str(cli), "render", str(deck_path), str(s_idx), str(our_png), str(our_svg), str(args.dpi)],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-                rw, rh, r_rgb = decode_png_rgb(lo_pages[lo_idx])
-                ow, oh, o_rgb = decode_png_rgb(our_png)
-                metrics = compare_rgb_images(rw, rh, r_rgb, ow, oh, o_rgb)
-                row = {"deck": rel_deck, "slide": s_idx, **metrics}
-                results.append(row)
-
-                if save_dir:
-                    safe_name = f"{deck_path.stem}_s{s_idx}.png"
-                    write_side_by_side_diff(save_dir / safe_name, rw, rh, r_rgb, ow, oh, o_rgb)
+        max_workers = max(1, min(args.jobs, len(deck_order)))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futs = [pool.submit(process_deck, (di, dp), td_path) for di, dp in enumerate(deck_order)]
+            for fut in futs:
+                results.extend(fut.result())
 
     if not results:
         print("ERROR: No slides were compared", file=sys.stderr)
@@ -678,30 +781,118 @@ def main() -> int:
     mean_pm1_w16 = sum(float(r["pm1_within16_pct"]) for r in results) / n
     mean_fg_w16 = sum(float(r["fg_within16_pct"]) for r in results) / n
     mean_fg_pm1_w16 = sum(float(r["fg_pm1_within16_pct"]) for r in results) / n
+    mean_ink_iou = sum(float(r["ink_iou_pct"]) for r in results) / n
+    mean_ink_iou_pm1 = sum(float(r["ink_iou_pm1_pct"]) for r in results) / n
     mean_mae = sum(float(r["mae"]) for r in results) / n
     mean_fg_mae = sum(float(r["fg_mae"]) for r in results) / n
     mean_ssim = sum(float(r["ssim"]) for r in results) / n
 
-    print(
-        f"{'Deck#Slide':44} {'Ref/Our':17} {'0LSB%':7} {'w16%':7} {'±1w16%':7} {'FG_w16%':8} {'FG±1%':7} {'MAE':7} {'SSIM':7}"
-    )
-    print("-" * 124)
+    # Per-deck aggregation
+    deck_agg: Dict[str, List[Dict[str, object]]] = {}
     for r in results:
-        label = f"{pathlib.Path(str(r['deck'])).name}#{r['slide']}"
+        deck_agg.setdefault(str(r["deck"]), []).append(r)
+
+    deck_summaries: List[Dict[str, object]] = []
+    for rel_deck, rows in deck_agg.items():
+        gated_rows = [
+            r for r in rows if not (args.exclude_known_oracle_cjk_drops and r.get("oracle_known_cjk_drop"))
+        ] or rows
+        dn = len(gated_rows)
+        deck_summaries.append(
+            {
+                "deck": rel_deck,
+                "slides": len(rows),
+                "mean_within16_pct": round(sum(float(r["within16_pct"]) for r in gated_rows) / dn, 3),
+                "mean_fg_within16_pct": round(sum(float(r["fg_within16_pct"]) for r in gated_rows) / dn, 3),
+                "mean_ink_iou_pm1_pct": round(sum(float(r["ink_iou_pm1_pct"]) for r in gated_rows) / dn, 3),
+                "mean_ssim": round(sum(float(r["ssim"]) for r in gated_rows) / dn, 4),
+                "min_slide_ssim": round(min(float(r["ssim"]) for r in gated_rows), 4),
+                "min_slide_fg_within16_pct": round(min(float(r["fg_within16_pct"]) for r in gated_rows), 3),
+                "min_slide_ink_iou_pm1_pct": round(min(float(r["ink_iou_pm1_pct"]) for r in gated_rows), 3),
+            }
+        )
+
+    gated_slides = [
+        r for r in results if not (args.exclude_known_oracle_cjk_drops and r.get("oracle_known_cjk_drop"))
+    ]
+    min_slide_ssim_row = min(gated_slides, key=lambda r: float(r["ssim"]))
+    min_slide_fg_row = min(gated_slides, key=lambda r: float(r["fg_within16_pct"]))
+    min_slide_iou_row = min(gated_slides, key=lambda r: float(r["ink_iou_pm1_pct"]))
+    min_deck_ssim_row = min(deck_summaries, key=lambda d: float(d["mean_ssim"]))
+    min_deck_fg_row = min(deck_summaries, key=lambda d: float(d["mean_fg_within16_pct"]))
+    min_deck_iou_row = min(deck_summaries, key=lambda d: float(d["mean_ink_iou_pm1_pct"]))
+
+    print(
+        f"{'Deck#Slide':44} {'Ref/Our':17} {'w16%':7} {'FG_w16%':8} {'FG±1%':7} {'InkIoU%':8} {'IoU±1%':8} {'MAE':7} {'SSIM':7}"
+    )
+    print("-" * 126)
+    for r in results:
+        tag = "*" if r.get("oracle_known_cjk_drop") else ""
+        label = f"{pathlib.Path(str(r['deck'])).name}#{r['slide']}{tag}"
         sz = f"{r['ref_w']}x{r['ref_h']}/{r['our_w']}x{r['our_h']}"
         print(
-            f"{label:44} {sz:17} {r['exact_0lsb_pct']:6.2f}% {r['within16_pct']:6.2f}% "
-            f"{r['pm1_within16_pct']:6.2f}% {r['fg_within16_pct']:7.2f}% {r['fg_pm1_within16_pct']:6.2f}% "
+            f"{label:44} {sz:17} {r['within16_pct']:6.2f}% "
+            f"{r['fg_within16_pct']:7.2f}% {r['fg_pm1_within16_pct']:6.2f}% "
+            f"{r['ink_iou_pct']:7.2f}% {r['ink_iou_pm1_pct']:7.2f}% "
             f"{r['mae']:7.3f} {r['ssim']:7.4f}"
         )
-    print("-" * 124)
+    print("-" * 126)
     print(
-        f"{'MEAN (' + str(n) + ' slides)':44} {'':17} {mean_exact:6.2f}% {mean_w16:6.2f}% "
-        f"{mean_pm1_w16:6.2f}% {mean_fg_w16:7.2f}% {mean_fg_pm1_w16:6.2f}% {mean_mae:7.3f} {mean_ssim:7.4f}"
+        f"{'MEAN (' + str(n) + ' slides / ' + str(len(deck_order)) + ' decks)':44} {'':17} "
+        f"{mean_w16:6.2f}% {mean_fg_w16:7.2f}% {mean_fg_pm1_w16:6.2f}% "
+        f"{mean_ink_iou:7.2f}% {mean_ink_iou_pm1:7.2f}% {mean_mae:7.3f} {mean_ssim:7.4f}"
+    )
+    print(
+        f"FLOORS (gated={len(gated_slides)}/{n} slides): "
+        f"min_slide_ssim={min_slide_ssim_row['ssim']:.4f} ({pathlib.Path(str(min_slide_ssim_row['deck'])).name}#{min_slide_ssim_row['slide']}), "
+        f"min_slide_fg_w16={min_slide_fg_row['fg_within16_pct']:.2f}% ({pathlib.Path(str(min_slide_fg_row['deck'])).name}#{min_slide_fg_row['slide']}), "
+        f"min_slide_ink_iou_pm1={min_slide_iou_row['ink_iou_pm1_pct']:.2f}% ({pathlib.Path(str(min_slide_iou_row['deck'])).name}#{min_slide_iou_row['slide']})"
+    )
+    print(
+        f"DECK_FLOORS ({len(deck_summaries)} decks): "
+        f"min_deck_ssim={min_deck_ssim_row['mean_ssim']:.4f} ({pathlib.Path(str(min_deck_ssim_row['deck'])).name}), "
+        f"min_deck_fg_w16={min_deck_fg_row['mean_fg_within16_pct']:.2f}% ({pathlib.Path(str(min_deck_fg_row['deck'])).name}), "
+        f"min_deck_ink_iou_pm1={min_deck_iou_row['mean_ink_iou_pm1_pct']:.2f}% ({pathlib.Path(str(min_deck_iou_row['deck'])).name})"
     )
 
+    floor_failures: List[str] = []
+    if mean_w16 < args.min_within16:
+        floor_failures.append(f"mean_within16 {mean_w16:.3f}% < {args.min_within16:.3f}%")
+    if mean_fg_w16 < args.min_fg_within16:
+        floor_failures.append(f"mean_fg_within16 {mean_fg_w16:.3f}% < {args.min_fg_within16:.3f}%")
+    if mean_ssim < args.min_ssim:
+        floor_failures.append(f"mean_ssim {mean_ssim:.4f} < {args.min_ssim:.4f}")
+    if mean_ink_iou_pm1 < args.min_ink_iou:
+        floor_failures.append(f"mean_ink_iou_pm1 {mean_ink_iou_pm1:.3f}% < {args.min_ink_iou:.3f}%")
+    for r in gated_slides:
+        lbl = f"{pathlib.Path(str(r['deck'])).name}#{r['slide']}"
+        if float(r["ssim"]) < args.min_slide_ssim:
+            floor_failures.append(f"slide {lbl} ssim={r['ssim']:.4f} < {args.min_slide_ssim:.4f}")
+        if float(r["fg_within16_pct"]) < args.min_slide_fg_w16:
+            floor_failures.append(
+                f"slide {lbl} fg_w16={r['fg_within16_pct']:.2f}% < {args.min_slide_fg_w16:.2f}%"
+            )
+        if float(r["ink_iou_pm1_pct"]) < args.min_slide_ink_iou:
+            floor_failures.append(
+                f"slide {lbl} ink_iou_pm1={r['ink_iou_pm1_pct']:.2f}% < {args.min_slide_ink_iou:.2f}%"
+            )
+    for d in deck_summaries:
+        dname = pathlib.Path(str(d["deck"])).name
+        if float(d["mean_ssim"]) < args.min_deck_ssim:
+            floor_failures.append(f"deck {dname} ssim={d['mean_ssim']:.4f} < {args.min_deck_ssim:.4f}")
+        if float(d["mean_fg_within16_pct"]) < args.min_deck_fg_w16:
+            floor_failures.append(
+                f"deck {dname} fg_w16={d['mean_fg_within16_pct']:.2f}% < {args.min_deck_fg_w16:.2f}%"
+            )
+        if float(d["mean_ink_iou_pm1_pct"]) < args.min_deck_ink_iou:
+            floor_failures.append(
+                f"deck {dname} ink_iou_pm1={d['mean_ink_iou_pm1_pct']:.2f}% < {args.min_deck_ink_iou:.2f}%"
+            )
+
     summary = {
+        "oracle_type": "open-source headless soffice PDF-to-PNG converter (not a proprietary desktop app)",
         "slides": n,
+        "gated_slides": len(gated_slides),
         "decks": len(deck_order),
         "dpi": args.dpi,
         "soffice": soffice,
@@ -711,25 +902,37 @@ def main() -> int:
         "mean_pm1_within16_pct": round(mean_pm1_w16, 3),
         "mean_fg_within16_pct": round(mean_fg_w16, 3),
         "mean_fg_pm1_within16_pct": round(mean_fg_pm1_w16, 3),
+        "mean_ink_iou_pct": round(mean_ink_iou, 3),
+        "mean_ink_iou_pm1_pct": round(mean_ink_iou_pm1, 3),
         "mean_mae": round(mean_mae, 3),
         "mean_fg_mae": round(mean_fg_mae, 3),
         "mean_ssim": round(mean_ssim, 4),
+        "floors": {
+            "min_slide_ssim": min_slide_ssim_row["ssim"],
+            "min_slide_fg_within16_pct": min_slide_fg_row["fg_within16_pct"],
+            "min_slide_ink_iou_pm1_pct": min_slide_iou_row["ink_iou_pm1_pct"],
+            "min_deck_ssim": min_deck_ssim_row["mean_ssim"],
+            "min_deck_fg_within16_pct": min_deck_fg_row["mean_fg_within16_pct"],
+            "min_deck_ink_iou_pm1_pct": min_deck_iou_row["mean_ink_iou_pm1_pct"],
+        },
+        "floor_failures": floor_failures,
+        "decks_summary": deck_summaries,
         "rows": results,
     }
     if save_dir:
         save_dir.mkdir(parents=True, exist_ok=True)
         (save_dir / "parity_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
-    ok = (
-        mean_w16 >= args.min_within16
-        and mean_fg_w16 >= args.min_fg_within16
-        and mean_ssim >= args.min_ssim
-    )
+    ok = len(floor_failures) == 0
+    if floor_failures:
+        for ff in floor_failures:
+            print(f"FLOOR FAILURE: {ff}", file=sys.stderr)
     print(
         f"VISUAL_PARITY_REFERENCE={'PASS' if ok else 'FAIL'} slides={n} decks={len(deck_order)} "
         f"exact={mean_exact:.3f}% within16={mean_w16:.3f}% pm1_w16={mean_pm1_w16:.3f}% "
         f"fg_within16={mean_fg_w16:.3f}% fg_pm1_w16={mean_fg_pm1_w16:.3f}% "
-        f"mae={mean_mae:.3f} ssim={mean_ssim:.4f}"
+        f"ink_iou={mean_ink_iou:.3f}% ink_iou_pm1={mean_ink_iou_pm1:.3f}% "
+        f"mae={mean_mae:.3f} ssim={mean_ssim:.4f} floor_failures={len(floor_failures)}"
     )
     return 0 if ok else 1
 
