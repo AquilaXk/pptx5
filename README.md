@@ -62,7 +62,7 @@ Add `pptx5` to your Rust project:
 cargo add pptx5
 ```
 
-Or build and run the native CLI from source:
+Or download a prebuilt native CLI binary from [GitHub Releases](https://github.com/AquilaXk/pptx5/releases), install directly from Git (`cargo install --git https://github.com/AquilaXk/pptx5.git pptx5-cli`), or build from source:
 
 ```bash
 git clone https://github.com/AquilaXk/pptx5.git

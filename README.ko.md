@@ -62,7 +62,7 @@ Rust 프로젝트에 `pptx5`를 추가합니다.
 cargo add pptx5
 ```
 
-소스 체크아웃에서 네이티브 CLI를 직접 빌드해 실행할 수 있습니다.
+네이티브 CLI는 [GitHub Releases](https://github.com/AquilaXk/pptx5/releases)에서 사전 빌드된 바이너리를 받거나 Git에서 직접 설치(`cargo install --git https://github.com/AquilaXk/pptx5.git pptx5-cli`)할 수 있으며, 소스 체크아웃에서 바로 빌드해 실행할 수도 있습니다.
 
 ```bash
 git clone https://github.com/AquilaXk/pptx5.git

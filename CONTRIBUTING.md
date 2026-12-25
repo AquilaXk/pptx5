@@ -25,7 +25,21 @@ CARGO_BUILD_JOBS=2 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --
 CARGO_BUILD_JOBS=2 cargo test --workspace --locked
 ```
 
-4. If your change touches `crates/pptx5-wasm` or `web/`:
+4. If your change alters any public library API or crate manifest:
+
+```bash
+# Verify deterministic public API snapshot (pass --update when changes are intentional)
+python3 scripts/public_api_snapshot.py --check
+
+# Inspect or run SemVer compatibility checks across the 9 publishable library crates
+./scripts/run_semver_checks.sh --print-plan
+
+# Inspect topological publish order or validate workspace packaging (dry-run only locally)
+./scripts/publish_crates.sh --list
+./scripts/publish_crates.sh --dry-run
+```
+
+5. If your change touches `crates/pptx5-wasm` or `web/`:
 
 ```bash
 CARGO_BUILD_JOBS=2 RUSTFLAGS="--remap-path-prefix=$PWD=/pptx5 --remap-path-prefix=$HOME=/home" \
