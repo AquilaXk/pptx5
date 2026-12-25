@@ -341,3 +341,172 @@ fn exporters_markdown_storyboard_accessibility_bm25_pdf_odp_html_and_diff() {
     assert_eq!(sa_mut.slide_count(), 3);
     let _ = Emu(914_400);
 }
+
+#[test]
+fn lossless_xml_slide_edit_preserves_comments_pis_cdata_and_custom_namespaces() {
+    let base_bytes = PresentationBuilder::new_widescreen()
+        .expect("ws")
+        .slide(|s| {
+            s.title("Original Title")?;
+            Ok(())
+        })
+        .expect("slide")
+        .to_pptx_bytes()
+        .expect("bytes");
+
+    let mut pkg =
+        pptx5_opc::OpcPackage::from_bytes(&base_bytes, ArchiveLimits::default()).expect("open pkg");
+    let orig_slide = pkg
+        .get_part_str("ppt/slides/slide1.xml")
+        .expect("slide1")
+        .to_string();
+    let annotated = orig_slide
+        .replace(
+            "<p:sld ",
+            "<!-- slide-prolog-comment --><?editor-pi mode=\"keep\"?><p:sld ",
+        )
+        .replace("<p:cSld>", "<!-- before-csld --><p:cSld>")
+        .replace(
+            "<a:t>Original Title</a:t>",
+            "<!-- title-run --><a:t><![CDATA[Original <Title> & Co]]></a:t>",
+        )
+        .replace("</p:sld>", "</p:sld><!-- slide-epilog-comment -->");
+    pkg.set_part("ppt/slides/slide1.xml", annotated.into_bytes());
+
+    // Also rewrite ppt/presentation.xml to use custom prefixes (`pres:` + `rel:`) bound to the
+    // standard ECMA-376 namespace URIs, proving namespace-URI-aware resolution end-to-end.
+    let orig_pres = pkg
+        .get_part_str("ppt/presentation.xml")
+        .expect("pres")
+        .to_string();
+    let custom_ns_pres = orig_pres
+        .replace("xmlns:p=", "xmlns:pres=")
+        .replace("xmlns:r=", "xmlns:rel=")
+        .replace("<p:", "<pres:")
+        .replace("</p:", "</pres:")
+        .replace(" r:id=", " rel:id=");
+    pkg.set_part("ppt/presentation.xml", custom_ns_pres.into_bytes());
+    let modified_bytes = pkg.to_bytes().expect("repack");
+
+    let mut session =
+        PresentationSession::open(&modified_bytes, ArchiveLimits::default()).expect("open custom");
+    assert_eq!(session.slide_count(), 1);
+    let resolved = session.resolve_slide(0).expect("resolve");
+    assert!(!resolved.nodes.is_empty());
+    let target_id = resolved.nodes[0].id;
+
+    // Move shape (mutating slide1.xml via live DOM and re-serializing) without destroying trivia.
+    session
+        .apply(pptx5_engine::EditCommand::MoveShape {
+            slide_index: 0,
+            shape_id: target_id,
+            x: Emu(500_000),
+            y: Emu(400_000),
+        })
+        .expect("move shape");
+
+    let saved = session.export_pptx().expect("save");
+    let saved_pkg =
+        pptx5_opc::OpcPackage::from_bytes(&saved, ArchiveLimits::default()).expect("reopen pkg");
+    let saved_slide = saved_pkg
+        .get_part_str("ppt/slides/slide1.xml")
+        .expect("saved slide1");
+    assert!(saved_slide.contains("<!-- slide-prolog-comment -->"));
+    assert!(saved_slide.contains("<?editor-pi mode=\"keep\"?>"));
+    assert!(saved_slide.contains("<!-- before-csld -->"));
+    assert!(saved_slide.contains("<!-- title-run -->"));
+    assert!(saved_slide.contains("<![CDATA[Original <Title> & Co]]>"));
+    assert!(saved_slide.contains("<!-- slide-epilog-comment -->"));
+}
+
+#[test]
+fn uncached_smartart_corpus_decks_compile_and_render_after_stripping_cached_drawings() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/upstream_samples");
+    let target_decks = [
+        root.join("apache-poi/SmartArt.pptx"),
+        root.join("PPTX2HTML/objects.pptx"),
+    ];
+
+    let limits = ArchiveLimits {
+        max_entries: 4096,
+        max_single_entry_bytes: 32 * 1024 * 1024,
+        max_total_uncompressed_bytes: 128 * 1024 * 1024,
+    };
+
+    for deck_path in &target_decks {
+        let raw = std::fs::read(deck_path).expect("read diagram corpus deck");
+        let mut pkg = pptx5_opc::OpcPackage::from_bytes(&raw, limits).expect("open pkg");
+
+        // Strip every cached ppt/diagrams/drawing*.xml part so production path MUST invoke
+        // the live 11-family SmartArt solver from dgm:dataModel + dgm:layoutDef + dgm:colorsDef.
+        let drawing_parts: Vec<String> = pkg
+            .part_names()
+            .iter()
+            .filter(|n| n.contains("diagrams/drawing"))
+            .cloned()
+            .collect();
+        assert!(
+            !drawing_parts.is_empty(),
+            "expected cached diagram drawing parts in {:?}",
+            deck_path
+        );
+        for dp in &drawing_parts {
+            pkg.remove_part(dp);
+        }
+        let stripped_bytes = pkg.to_bytes().expect("repack stripped");
+
+        let stripped_session =
+            PresentationSession::open(&stripped_bytes, limits).expect("open stripped deck");
+        let slide_idx = if deck_path.ends_with("objects.pptx") {
+            16
+        } else {
+            0
+        };
+        let resolved = stripped_session
+            .resolve_slide(slide_idx)
+            .expect("resolve uncached smartart slide");
+        assert!(
+            resolved.nodes.len() >= 2,
+            "expected uncached SmartArt shapes on {:?}#{}",
+            deck_path,
+            slide_idx
+        );
+        let surf = stripped_session
+            .render_slide_raster(slide_idx, 48.0)
+            .expect("render uncached smartart");
+        let non_white = surf
+            .pixels
+            .iter()
+            .filter(|p| p.r() < 245 || p.g() < 245 || p.b() < 245)
+            .count();
+        assert!(
+            non_white > 200,
+            "uncached SmartArt rendered blank on {:?}#{} (non_white={})",
+            deck_path,
+            slide_idx,
+            non_white
+        );
+
+        // Also verify PresentationSession::rebuild_smartart_layouts() strips cached drawings live.
+        let mut live_session = PresentationSession::open(&raw, limits).expect("open original deck");
+        let removed = live_session
+            .rebuild_smartart_layouts(slide_idx)
+            .expect("rebuild smartart layouts");
+        assert!(
+            removed >= 1,
+            "expected rebuild_smartart_layouts to invalidate >=1 cached drawing on {:?}#{}",
+            deck_path,
+            slide_idx
+        );
+        let rebuilt_surf = live_session
+            .render_slide_raster(slide_idx, 48.0)
+            .expect("render rebuilt smartart");
+        let rebuilt_non_white = rebuilt_surf
+            .pixels
+            .iter()
+            .filter(|p| p.r() < 245 || p.g() < 245 || p.b() < 245)
+            .count();
+        assert!(rebuilt_non_white > 200);
+    }
+}

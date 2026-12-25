@@ -985,10 +985,8 @@ pub(super) fn wrap_chart_space_root(
         .push(XmlNode::Element(c_val("c:dispBlanksAs", "gap")));
     root.children.push(XmlNode::Element(chart));
 
-    XmlDocument {
-        declaration: Some(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-        ),
+    XmlDocument::new(
+        Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
         root,
-    }
+    )
 }

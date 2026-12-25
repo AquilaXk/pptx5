@@ -37,12 +37,10 @@ pub(crate) fn append_slide_relationship(
                 "xmlns",
                 "http://schemas.openxmlformats.org/package/2006/relationships",
             );
-            XmlDocument {
-                declaration: Some(
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-                ),
+            XmlDocument::new(
+                Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
                 root,
-            }
+            )
         }
     };
 
@@ -585,12 +583,10 @@ pub(crate) fn build_chart_space_document(spec: &ChartSpec) -> XmlDocument {
         .push(XmlNode::Element(c_val_el("c:plotVisOnly", "1")));
     cs.children.push(XmlNode::Element(chart));
 
-    XmlDocument {
-        declaration: Some(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-        ),
-        root: cs,
-    }
+    XmlDocument::new(
+        Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
+        cs,
+    )
 }
 
 pub(crate) fn extract_chart_rel_id(gf: &XmlElement) -> Option<String> {
@@ -940,7 +936,7 @@ pub(crate) fn apply_table_cell_patch(
         tx_body.ensure_child_mut("a:lstStyle");
         tx_body.children.retain(|n| match n {
             XmlNode::Element(el) => el.local_name() != "p",
-            XmlNode::Text(_) => true,
+            _ => true,
         });
         let mut p = XmlElement::new("a:p");
         let mut r = XmlElement::new("a:r");
@@ -979,7 +975,7 @@ pub(crate) fn apply_table_cell_patch(
                     el.local_name(),
                     "noFill" | "solidFill" | "gradFill" | "pattFill"
                 ),
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             let mut solid = XmlElement::new("a:solidFill");
             let mut srgb = XmlElement::new("a:srgbClr");
@@ -1026,7 +1022,7 @@ pub(crate) fn apply_cmd_to_element(
             let sp_pr = target_sp.ensure_child_mut("p:spPr");
             sp_pr.children.retain(|n| match n {
                 XmlNode::Element(el) => el.local_name() != "custGeom",
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             let prst = sp_pr.ensure_child_mut("a:prstGeom");
             prst.set_attr("prst", preset.as_str());
@@ -1039,7 +1035,7 @@ pub(crate) fn apply_cmd_to_element(
                     el.local_name(),
                     "noFill" | "solidFill" | "gradFill" | "pattFill"
                 ),
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             let mut solid = XmlElement::new("a:solidFill");
             let mut srgb = XmlElement::new("a:srgbClr");
@@ -1083,7 +1079,7 @@ pub(crate) fn apply_cmd_to_element(
             tx_body.ensure_child_mut("a:lstStyle");
             tx_body.children.retain(|n| match n {
                 XmlNode::Element(el) => el.local_name() != "p",
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             let mut p = XmlElement::new("a:p");
             let mut r = XmlElement::new("a:r");
@@ -1107,7 +1103,7 @@ pub(crate) fn apply_cmd_to_element(
             tx_body.ensure_child_mut("a:lstStyle");
             tx_body.children.retain(|n| match n {
                 XmlNode::Element(el) => el.local_name() != "p",
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             let mut p = XmlElement::new("a:p");
             let mut p_pr = XmlElement::new("a:pPr");
@@ -1157,7 +1153,7 @@ pub(crate) fn apply_rich_text_spec_to_container(
                 XmlNode::Element(el) => {
                     !matches!(el.local_name(), "noAutofit" | "normAutofit" | "spAutoFit")
                 }
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             let mut naf = XmlElement::new("a:normAutofit");
             if scale_100k < 100_000 {
@@ -1169,7 +1165,7 @@ pub(crate) fn apply_rich_text_spec_to_container(
     tx_body.ensure_child_mut("a:lstStyle");
     tx_body.children.retain(|n| match n {
         XmlNode::Element(el) => el.local_name() != "p",
-        XmlNode::Text(_) => true,
+        _ => true,
     });
 
     for p_spec in &spec.paragraphs {
@@ -1451,6 +1447,19 @@ pub(crate) fn fnv1a_xml(mut h: u64, el: &XmlElement) -> u64 {
         match ch {
             XmlNode::Element(sub) => h = fnv1a_xml(h, sub),
             XmlNode::Text(t) => h = fnv1a_bytes(h, t.as_bytes()),
+            XmlNode::CData(c) => {
+                h = fnv1a_bytes(h, b"CDATA:");
+                h = fnv1a_bytes(h, c.as_bytes());
+            }
+            XmlNode::Comment(c) => {
+                h = fnv1a_bytes(h, b"COMMENT:");
+                h = fnv1a_bytes(h, c.as_bytes());
+            }
+            XmlNode::ProcessingInstruction { target, data } => {
+                h = fnv1a_bytes(h, b"PI:");
+                h = fnv1a_bytes(h, target.as_bytes());
+                h = fnv1a_bytes(h, data.as_bytes());
+            }
         }
     }
     h

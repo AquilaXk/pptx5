@@ -130,12 +130,10 @@ pub fn build_embedded_chart_xlsx(
     }
 
     ws.children.push(XmlNode::Element(sd));
-    let sheet_doc = XmlDocument {
-        declaration: Some(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-        ),
-        root: ws,
-    };
+    let sheet_doc = XmlDocument::new(
+        Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
+        ws,
+    );
     pkg.set_part(
         "xl/worksheets/sheet1.xml",
         serialize_xml(&sheet_doc).into_bytes(),

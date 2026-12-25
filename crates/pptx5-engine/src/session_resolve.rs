@@ -40,11 +40,21 @@ impl PresentationSession {
             .and_then(|s| parse_xml(s).ok())
             .map(|doc| RawTableStylesXml::from_xml(&doc.root));
 
+        let pres_scope = pres_doc.root_namespace_scope();
         let mut slide_paths = Vec::new();
-        if let Some(id_lst) = pres_doc.root.find_child("sldIdLst") {
+        if let Some(id_lst) = pres_doc
+            .root
+            .find_child_ns(pptx5_xml::ns::PML, "sldIdLst", &pres_scope)
+            .or_else(|| pres_doc.root.find_child("sldIdLst"))
+        {
+            let id_lst_scope = pres_scope.child_for(id_lst);
             for sld_id in id_lst.child_elements() {
                 if sld_id.local_name() == "sldId" {
-                    if let Some(rid) = sld_id.attr("r:id").or_else(|| sld_id.attr("id")) {
+                    if let Some(rid) = sld_id
+                        .attr_ns(pptx5_xml::ns::REL, "id", &id_lst_scope)
+                        .or_else(|| sld_id.attr("r:id"))
+                        .or_else(|| sld_id.attr("id"))
+                    {
                         if let Some((_, target)) = pres_rels.get(rid) {
                             slide_paths.push(target.clone());
                         }
@@ -54,11 +64,17 @@ impl PresentationSession {
         }
 
         let mut font_reg = FontRegistry::new();
-        if let Some(emb_lst) = pres_doc.root.find_child("embeddedFontLst") {
+        if let Some(emb_lst) = pres_doc
+            .root
+            .find_child_ns(pptx5_xml::ns::PML, "embeddedFontLst", &pres_scope)
+            .or_else(|| pres_doc.root.find_child("embeddedFontLst"))
+        {
+            let emb_lst_scope = pres_scope.child_for(emb_lst);
             for emb_font in emb_lst.child_elements() {
                 if emb_font.local_name() != "embeddedFont" {
                     continue;
                 }
+                let emb_font_scope = emb_lst_scope.child_for(emb_font);
                 let typeface = emb_font
                     .find_child("font")
                     .and_then(|f| f.attr("typeface"))
@@ -74,7 +90,11 @@ impl PresentationSession {
                     ("boldItalic", true, true),
                 ] {
                     if let Some(face_el) = emb_font.find_child(tag) {
-                        if let Some(rid) = face_el.attr("r:id").or_else(|| face_el.attr("id")) {
+                        if let Some(rid) = face_el
+                            .attr_ns(pptx5_xml::ns::REL, "id", &emb_font_scope)
+                            .or_else(|| face_el.attr("r:id"))
+                            .or_else(|| face_el.attr("id"))
+                        {
                             if let Some((_, target)) = pres_rels.get(rid) {
                                 if let Some(raw_fnt) = package.get_part(target) {
                                     if let Some(sfnt) = decode_embedded_font_bytes(&raw_fnt, target)
@@ -508,7 +528,9 @@ impl PresentationSession {
                         theme,
                         color_map,
                     ) {
-                        return Some(RawSceneNode::Group(grp));
+                        if !grp.children.is_empty() {
+                            return Some(RawSceneNode::Group(grp));
+                        }
                     }
                 }
             }
@@ -563,6 +585,41 @@ impl PresentationSession {
         }
 
         None
+    }
+
+    /// Invalidates cached `ppt/diagrams/drawing*.xml` parts referenced by `slide_index`
+    /// so subsequent layout/rendering runs the live 11-family SmartArt solver directly from
+    /// `dgm:dataModel` + `dgm:layoutDef` + `dgm:colorsDef`. Returns the count of removed
+    /// cached drawing parts.
+    pub fn rebuild_smartart_layouts(&mut self, slide_index: usize) -> Result<usize, EngineError> {
+        let slide_path = self
+            .slide_paths
+            .get(slide_index)
+            .ok_or(EngineError::InvalidSlideIndex(slide_index))?
+            .clone();
+        let slide_rels = read_rels_map(&self.package, &slide_path);
+        let mut to_remove: Vec<String> = Vec::new();
+        for (rtype, target) in slide_rels.values() {
+            if rtype.ends_with("/diagramDrawing") && !to_remove.contains(target) {
+                to_remove.push(target.clone());
+            } else if rtype.ends_with("/diagramData") {
+                if let Some(num) = extract_trailing_digits(target) {
+                    let paired = format!("ppt/diagrams/drawing{}.xml", num);
+                    if self.package.get_part(&paired).is_some() && !to_remove.contains(&paired) {
+                        to_remove.push(paired);
+                    }
+                }
+            }
+        }
+        let mut removed = 0usize;
+        for part in &to_remove {
+            if self.package.get_part(part).is_some() {
+                self.package.remove_part(part);
+                removed += 1;
+            }
+        }
+        self.slide_cache.borrow_mut().remove(&slide_index);
+        Ok(removed)
     }
 
     pub(crate) fn materialize_smartart_tree(

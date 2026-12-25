@@ -344,12 +344,10 @@ impl PresentationSession {
             .push(XmlNode::Element(XmlElement::new("a:masterClrMapping")));
         root.children.push(XmlNode::Element(ovr));
 
-        let layout_doc = XmlDocument {
-            declaration: Some(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-            ),
+        let layout_doc = XmlDocument::new(
+            Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
             root,
-        };
+        );
         tx.write_part(
             &self.package,
             &layout_path,
@@ -545,7 +543,7 @@ impl PresentationSession {
                 XmlNode::Element(el) => {
                     el.attr("r:id").or_else(|| el.attr("id")) != Some(rid.as_str())
                 }
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             tx.write_part(
                 &self.package,
@@ -809,7 +807,7 @@ impl PresentationSession {
                         .and_then(|c| c.attr_u32("id"));
                     id != Some(wanted)
                 }
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             if container.children.len() < before {
                 return true;

@@ -924,7 +924,7 @@ impl PresentationSession {
                         e.local_name(),
                         "lnL" | "lnR" | "lnT" | "lnB" | "lnTlToBr" | "lnBlToTr"
                     ),
-                    XmlNode::Text(_) => true,
+                    _ => true,
                 });
                 if let Some(ref s) = borders.left {
                     tc_pr

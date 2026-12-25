@@ -1068,7 +1068,7 @@ impl PresentationSession {
 
             let removed = match sp_tree.children.remove(pos) {
                 XmlNode::Element(e) => e,
-                XmlNode::Text(_) => return Err(EngineError::ShapeNotFound(group_shape_id)),
+                _ => return Err(EngineError::ShapeNotFound(group_shape_id)),
             };
             let (gx, gy, gcx, gcy) = parse_element_bounds(&removed).unwrap_or((0, 0, 1, 1));
             let (chx, chy, chcx, chcy) = removed
@@ -1161,7 +1161,7 @@ impl PresentationSession {
             if let Some(bf) = pic.find_child_mut("blipFill") {
                 bf.children.retain(|n| match n {
                     XmlNode::Element(e) => e.local_name() != "srcRect",
-                    XmlNode::Text(_) => true,
+                    _ => true,
                 });
                 if crop.left_100k != 0
                     || crop.top_100k != 0
@@ -1188,7 +1188,7 @@ impl PresentationSession {
                             XmlNode::Element(e) => {
                                 matches!(e.local_name(), "stretch" | "tile")
                             }
-                            XmlNode::Text(_) => false,
+                            _ => false,
                         })
                         .unwrap_or(bf.children.len());
                     bf.children.insert(insert_idx, XmlNode::Element(sr));
@@ -1201,7 +1201,7 @@ impl PresentationSession {
                 if let Some(sp_pr) = pic.find_child_mut("spPr") {
                     sp_pr.children.retain(|n| match n {
                         XmlNode::Element(e) => !matches!(e.local_name(), "prstGeom" | "custGeom"),
-                        XmlNode::Text(_) => true,
+                        _ => true,
                     });
                     let mut prst = XmlElement::new("a:prstGeom");
                     prst.set_attr("prst", preset.as_str());
@@ -1582,7 +1582,7 @@ impl PresentationSession {
                         el.local_name(),
                         "sp" | "cxnSp" | "pic" | "graphicFrame" | "grpSp"
                     ),
-                    XmlNode::Text(_) => false,
+                    _ => false,
                 })
                 .unwrap_or(sp_tree.children.len());
             let cur_pos = sp_tree
@@ -1600,7 +1600,7 @@ impl PresentationSession {
                             .and_then(|c| c.attr_u32("id"))
                             == Some(shape_id)
                     }
-                    XmlNode::Text(_) => false,
+                    _ => false,
                 })
                 .ok_or(EngineError::ShapeNotFound(shape_id))?;
 

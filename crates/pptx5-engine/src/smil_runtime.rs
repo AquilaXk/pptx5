@@ -1670,7 +1670,7 @@ impl PresentationSession {
         let mut doc = parse_xml(self.package.get_part_str(&slide_path)?)?;
         doc.root.children.retain(|n| match n {
             XmlNode::Element(e) => e.local_name() != "timing",
-            XmlNode::Text(_) => true,
+            _ => true,
         });
 
         let seq_node_attr = match trigger_on_shape_id {
@@ -1732,10 +1732,7 @@ impl PresentationSession {
         for snap in &committed {
             self.invalidate_part_cache(&snap.part_path);
         }
-        let _ = XmlDocument {
-            declaration: None,
-            root: XmlElement::new("unused"),
-        };
+        let _ = XmlDocument::new(None, XmlElement::new("unused"));
         let _ = Emu(0);
         self.push_undo_entry(UndoEntry::Parts(committed));
         self.redo_stack.clear();

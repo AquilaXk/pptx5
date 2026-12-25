@@ -293,12 +293,10 @@ impl PresentationSession {
                 "xmlns:a",
                 "http://schemas.openxmlformats.org/drawingml/2006/main",
             );
-            XmlDocument {
-                declaration: Some(
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-                ),
+            XmlDocument::new(
+                Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
                 root,
-            }
+            )
         };
         let has_author = authors_doc
             .root
@@ -353,12 +351,10 @@ impl PresentationSession {
                 "xmlns:a",
                 "http://schemas.openxmlformats.org/drawingml/2006/main",
             );
-            XmlDocument {
-                declaration: Some(
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-                ),
+            XmlDocument::new(
+                Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
                 root,
-            }
+            )
         };
 
         let mut cm_el = XmlElement::new("p188:cm");
@@ -514,12 +510,10 @@ impl PresentationSession {
                 "xmlns:p",
                 "http://schemas.openxmlformats.org/presentationml/2006/main",
             );
-            XmlDocument {
-                declaration: Some(
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-                ),
+            XmlDocument::new(
+                Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
                 root,
-            }
+            )
         };
 
         if doc.root.find_child("sldViewPr").is_none() {

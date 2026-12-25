@@ -888,7 +888,7 @@ impl PresentationSession {
         let mut doc = parse_xml(self.package.get_part_str(&slide_path)?)?;
         doc.root.children.retain(|n| match n {
             XmlNode::Element(e) => e.local_name() != "transition",
-            XmlNode::Text(_) => true,
+            _ => true,
         });
         doc.root.children.push(XmlNode::Element(tr));
         canonicalize_ooxml_element(&mut doc.root);

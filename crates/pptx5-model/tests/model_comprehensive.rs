@@ -167,10 +167,7 @@ fn omath_parses_fractions_radicals_scripts_matrices_and_roundtrips_a14_xml() {
 
     let a14 = serialize_math_nodes_to_a14_xml(&nodes, 1_800, Some(RgbColor::BLACK));
     assert_eq!(a14.local_name(), "m");
-    let xml_out = pptx5_xml::serialize_xml(&pptx5_xml::XmlDocument {
-        declaration: None,
-        root: a14,
-    });
+    let xml_out = pptx5_xml::serialize_xml(&pptx5_xml::XmlDocument::new(None, a14));
     assert!(xml_out.contains("oMath"));
     assert!(xml_out.contains("m:f"));
     assert!(xml_out.contains("m:rad"));

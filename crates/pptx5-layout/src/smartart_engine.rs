@@ -1,3 +1,7 @@
+use crate::smartart_algorithms::{
+    equalize_smartart_font_sizes, solve_smartart_layout, DiagramColorCycleMode,
+    PlacedSmartArtShape, SmartArtFamily, SmartArtInputNode, SmartArtShapeRole,
+};
 use pptx5_geom::PresetId;
 use pptx5_model::{
     parse_paragraphs, resolve_color_with_ph, Angle60k, ArrowEndKind, AutofitMode, DashPreset, Emu,
@@ -7,7 +11,6 @@ use pptx5_model::{
 };
 use pptx5_xml::XmlElement;
 use std::collections::{BTreeMap, HashMap};
-use std::f64::consts::PI;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagramPointKind {
@@ -75,10 +78,33 @@ impl DiagramDataGraph {
             }
             let model_id = pt.attr("modelId").unwrap_or("").to_string();
             let kind = DiagramPointKind::from_xml(pt.attr("type"));
-            let paragraphs = pt
+            let mut paragraphs = pt
                 .find_child("t")
                 .map(|t| parse_paragraphs(t, theme, color_map))
                 .unwrap_or_default();
+            let has_text = paragraphs
+                .iter()
+                .any(|p| p.runs.iter().any(|r| !r.text.trim().is_empty()));
+            if !has_text && matches!(kind, DiagramPointKind::Node | DiagramPointKind::Assistant) {
+                if let Some(phldr_t) = pt
+                    .find_child("prSet")
+                    .and_then(|pr| pr.attr("phldrT"))
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    paragraphs = vec![ParagraphModel {
+                        level: 0,
+                        p_style: TextLevelStyle::default(),
+                        end_rpr: None,
+                        runs: vec![TextRunModel {
+                            text: phldr_t.to_string(),
+                            is_line_break: false,
+                            field_type: None,
+                            style: RunStylePatch::default(),
+                            math_ast: None,
+                        }],
+                    }];
+                }
+            }
             let idx = points.len();
             if kind == DiagramPointKind::Doc && doc_idx.is_none() {
                 doc_idx = Some(idx);
@@ -157,6 +183,13 @@ impl DiagramDataGraph {
         if root_indices.is_empty() {
             for (idx, pt) in points.iter().enumerate() {
                 if pt.kind == DiagramPointKind::Node && pt.has_visible_text() {
+                    root_indices.push(idx);
+                }
+            }
+        }
+        if root_indices.is_empty() {
+            for (idx, pt) in points.iter().enumerate() {
+                if pt.kind == DiagramPointKind::Node {
                     root_indices.push(idx);
                 }
             }
@@ -271,6 +304,7 @@ pub struct SmartArtLayoutSpec {
     pub unique_id: String,
     pub category: String,
     pub family: SmartArtAlgorithmFamily,
+    pub resolved_family: SmartArtFamily,
     pub node_preset: PresetId,
     pub show_connectors: bool,
     pub snake_cols: usize,
@@ -283,6 +317,7 @@ impl Default for SmartArtLayoutSpec {
             unique_id: String::new(),
             category: String::new(),
             family: SmartArtAlgorithmFamily::LinearProcess,
+            resolved_family: SmartArtFamily::VerticalList,
             node_preset: PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
             show_connectors: true,
             snake_cols: 3,
@@ -480,6 +515,18 @@ impl SmartArtLayoutSpec {
 
             let uid_low = spec.unique_id.to_ascii_lowercase();
             let cat_low = spec.category.to_ascii_lowercase();
+            let alg_hints: Vec<&str> = alg_counts.keys().map(|s| s.as_str()).collect();
+            let classify_key = if spec.category.is_empty() {
+                spec.unique_id.clone()
+            } else {
+                format!("{} {}", spec.unique_id, spec.category)
+            };
+            spec.resolved_family = SmartArtFamily::classify(&classify_key, &alg_hints);
+            if spec.resolved_family == SmartArtFamily::VerticalList
+                && (uid_low.contains("process") || cat_low.contains("process"))
+            {
+                spec.resolved_family = SmartArtFamily::ChevronProcess;
+            }
 
             if alg_counts.contains_key("hierChild")
                 || alg_counts.contains_key("hierRoot")
@@ -488,37 +535,54 @@ impl SmartArtLayoutSpec {
                 || uid_low.contains("hier")
             {
                 spec.family = SmartArtAlgorithmFamily::HierarchyTree;
+                spec.resolved_family = SmartArtFamily::HierarchyOrgChart;
                 spec.show_connectors = true;
+            } else if uid_low.contains("funnel") || cat_low.contains("funnel") {
+                spec.family = SmartArtAlgorithmFamily::PyramidStack;
+                spec.resolved_family = SmartArtFamily::FunnelStack;
+                spec.node_preset = PresetId::from_name("trapezoid").unwrap_or(PresetId::RECT);
             } else if alg_counts.contains_key("pyra")
                 || cat_low.contains("pyramid")
                 || uid_low.contains("pyramid")
             {
                 spec.family = SmartArtAlgorithmFamily::PyramidStack;
+                spec.resolved_family = SmartArtFamily::PyramidStack;
                 spec.node_preset = PresetId::from_name("trapezoid").unwrap_or(PresetId::RECT);
+            } else if uid_low.contains("timeline") || uid_low.contains("milestone") {
+                spec.family = SmartArtAlgorithmFamily::LinearProcess;
+                spec.resolved_family = SmartArtFamily::TimelineSpine;
+            } else if uid_low.contains("radial") || uid_low.contains("target") {
+                spec.family = SmartArtAlgorithmFamily::RadialCycle;
+                spec.resolved_family = SmartArtFamily::RadialHub;
             } else if alg_counts.contains_key("cycle")
                 || cat_low.contains("cycle")
                 || uid_low.contains("cycle")
-                || uid_low.contains("radial")
             {
                 if uid_low.contains("venn") {
                     spec.family = SmartArtAlgorithmFamily::VennRings;
+                    spec.resolved_family = SmartArtFamily::VennOverlap;
                     spec.node_preset = PresetId::from_name("ellipse").unwrap_or(PresetId::RECT);
                 } else {
                     spec.family = SmartArtAlgorithmFamily::RadialCycle;
+                    spec.resolved_family = SmartArtFamily::CycleOrbit;
                 }
             } else if uid_low.contains("venn") {
                 spec.family = SmartArtAlgorithmFamily::VennRings;
+                spec.resolved_family = SmartArtFamily::VennOverlap;
                 spec.node_preset = PresetId::from_name("ellipse").unwrap_or(PresetId::RECT);
             } else if uid_low.contains("matrix") || cat_low.contains("matrix") {
                 spec.family = SmartArtAlgorithmFamily::MatrixGrid;
+                spec.resolved_family = SmartArtFamily::MatrixQuadrant;
             } else if alg_counts.contains_key("snake")
                 || uid_low.contains("snake")
                 || uid_low.contains("bending")
             {
                 spec.family = SmartArtAlgorithmFamily::SnakeFlow;
+                spec.resolved_family = SmartArtFamily::BendingSnakeProcess;
                 spec.snake_cols = if flat_count <= 4 { 2 } else { 3 };
             } else if uid_low.contains("chevron") {
                 spec.family = SmartArtAlgorithmFamily::ChevronSteps;
+                spec.resolved_family = SmartArtFamily::ChevronProcess;
                 spec.node_preset = PresetId::from_name("chevron")
                     .unwrap_or(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT));
             } else {
@@ -528,6 +592,7 @@ impl SmartArtLayoutSpec {
             let has_branching = graph.points.iter().any(|p| !p.children.is_empty());
             if has_branching {
                 spec.family = SmartArtAlgorithmFamily::HierarchyTree;
+                spec.resolved_family = SmartArtFamily::HierarchyOrgChart;
             }
         }
 
@@ -613,6 +678,200 @@ pub fn parse_diagram_colors_palette(
     palette
 }
 
+fn parse_diagram_color_cycle_mode(colors_root: Option<&XmlElement>) -> DiagramColorCycleMode {
+    let Some(root) = colors_root else {
+        return DiagramColorCycleMode::Cycle;
+    };
+    for sd in root.child_elements() {
+        if sd.local_name() == "styleLbl" {
+            if let Some(fl) = sd.find_child("fillClrLst") {
+                return match fl.attr("meth") {
+                    Some("span") => DiagramColorCycleMode::Span,
+                    Some("repeat") => DiagramColorCycleMode::Repeat,
+                    _ => DiagramColorCycleMode::Cycle,
+                };
+            }
+        }
+    }
+    DiagramColorCycleMode::Cycle
+}
+
+fn paragraphs_plain_text(paragraphs: &[ParagraphModel]) -> String {
+    let mut lines = Vec::new();
+    for p in paragraphs {
+        let mut line = String::new();
+        for r in &p.runs {
+            line.push_str(&r.text);
+        }
+        let trimmed = line.trim();
+        if !trimmed.is_empty() {
+            lines.push(trimmed.to_string());
+        }
+    }
+    lines.join("\n")
+}
+
+fn build_input_node_tree(
+    graph: &DiagramDataGraph,
+    pt_idx: usize,
+    visited: &mut [bool],
+    depth: usize,
+) -> Option<SmartArtInputNode> {
+    if pt_idx >= graph.points.len() || visited[pt_idx] || depth > 32 {
+        return None;
+    }
+    visited[pt_idx] = true;
+    let pt = &graph.points[pt_idx];
+    let id = if pt.model_id.is_empty() {
+        format!("pt_{}", pt_idx)
+    } else {
+        pt.model_id.clone()
+    };
+    let label = paragraphs_plain_text(&pt.paragraphs);
+    let mut children = Vec::new();
+    for &asst_idx in &pt.assistants {
+        if let Some(mut node) = build_input_node_tree(graph, asst_idx, visited, depth + 1) {
+            node.is_assistant = true;
+            children.push(node);
+        }
+    }
+    for &ch_idx in &pt.children {
+        if let Some(node) = build_input_node_tree(graph, ch_idx, visited, depth + 1) {
+            children.push(node);
+        }
+    }
+    Some(SmartArtInputNode {
+        id,
+        label,
+        sub_labels: Vec::new(),
+        children,
+        is_assistant: pt.kind == DiagramPointKind::Assistant,
+    })
+}
+
+fn collect_flat_input_nodes(
+    graph: &DiagramDataGraph,
+    indices: &[usize],
+    visited: &mut [bool],
+    out: &mut Vec<SmartArtInputNode>,
+) {
+    for &idx in indices {
+        if idx >= graph.points.len() || visited[idx] {
+            continue;
+        }
+        visited[idx] = true;
+        let pt = &graph.points[idx];
+        let id = if pt.model_id.is_empty() {
+            format!("pt_{}", idx)
+        } else {
+            pt.model_id.clone()
+        };
+        let label = paragraphs_plain_text(&pt.paragraphs);
+        if matches!(
+            pt.kind,
+            DiagramPointKind::Node | DiagramPointKind::Assistant
+        ) {
+            out.push(SmartArtInputNode {
+                id,
+                label,
+                sub_labels: Vec::new(),
+                children: Vec::new(),
+                is_assistant: pt.kind == DiagramPointKind::Assistant,
+            });
+        }
+        collect_flat_input_nodes(graph, &pt.assistants, visited, out);
+        collect_flat_input_nodes(graph, &pt.children, visited, out);
+    }
+}
+
+fn placed_shape_to_raw_nodes(
+    placed: &PlacedSmartArtShape,
+    spec: &SmartArtLayoutSpec,
+    rich_paragraphs: &HashMap<String, &[ParagraphModel]>,
+    max_font_100pt: u32,
+    next_id: &mut u32,
+    out: &mut Vec<RawSceneNode>,
+) {
+    if placed.role == SmartArtShapeRole::ConnectorElbow && placed.custom_points_emu.len() >= 2 {
+        let clr = placed.stroke_color.unwrap_or(placed.fill_color);
+        for seg in placed.custom_points_emu.windows(2) {
+            let (x0, y0) = seg[0];
+            let (x1, y1) = seg[1];
+            if x0 == x1 && y0 == y1 {
+                continue;
+            }
+            let cid = *next_id;
+            *next_id = next_id.wrapping_add(1);
+            out.push(build_connector_arrow(cid, x0, y0, x1, y1, clr, false));
+        }
+        return;
+    }
+
+    let mut preset = PresetId::from_name(placed.preset).unwrap_or(PresetId::RECT);
+    if placed.role == SmartArtShapeRole::PrimaryNode
+        && placed.preset == "roundRect"
+        && spec.node_preset != PresetId::from_name("roundRect").unwrap_or(PresetId::RECT)
+        && spec.node_preset != PresetId::RECT
+    {
+        preset = spec.node_preset;
+    }
+
+    let mut adjustments = Vec::new();
+    if placed.preset == "trapezoid" {
+        adjustments.push(("adj".to_string(), 22_000));
+    }
+
+    let eff_font_100pt = placed.font_size_100pt.min(max_font_100pt).clamp(700, 3600);
+    let paragraphs = match rich_paragraphs.get(&placed.node_id) {
+        Some(orig) if !orig.is_empty() => orig.to_vec(),
+        _ => {
+            if placed.text.trim().is_empty() {
+                Vec::new()
+            } else {
+                placed
+                    .text
+                    .lines()
+                    .map(|line| ParagraphModel {
+                        level: 0,
+                        p_style: TextLevelStyle {
+                            align: TextAlign::Center,
+                            p_mask: pptx5_model::ParaPropMask(pptx5_model::ParaPropMask::ALIGN),
+                            ..Default::default()
+                        },
+                        end_rpr: None,
+                        runs: vec![TextRunModel {
+                            text: line.to_string(),
+                            is_line_break: false,
+                            field_type: None,
+                            style: RunStylePatch::default(),
+                            math_ast: None,
+                        }],
+                    })
+                    .collect()
+            }
+        }
+    };
+
+    let sid = *next_id;
+    *next_id = next_id.wrapping_add(1);
+    out.push(build_smartart_box_shape(
+        sid,
+        format!("SmartArt {}", placed.node_id),
+        placed.xfrm,
+        preset,
+        adjustments,
+        placed.fill_color,
+        placed.fill_alpha,
+        placed.stroke_color,
+        &paragraphs,
+        placed.text_color,
+        (eff_font_100pt as f64) / 100.0,
+    ));
+}
+
+/// Compiles a SmartArt diagram (`dgm:dataModel` + optional `dgm:layoutDef` + optional
+/// `dgm:colorsDef`) directly through the unified 11-family [`solve_smartart_layout`] solver
+/// whenever cached `dsp:drawing` XML is absent, empty, or invalidated.
 #[allow(clippy::too_many_arguments)]
 pub fn compile_smartart_diagram(
     data_root: &XmlElement,
@@ -628,132 +887,83 @@ pub fn compile_smartart_diagram(
     let graph = DiagramDataGraph::from_data_model_xml(data_root, theme, color_map)?;
     let spec = SmartArtLayoutSpec::from_layout_def_and_graph(layout_root, &graph);
     let solved = spec.solve_constraints();
-    let palette = parse_diagram_colors_palette(colors_root, theme, color_map);
-    let text_fg = theme
-        .resolve_slot("lt1", color_map)
-        .unwrap_or(RgbColor::WHITE);
+    let palette_rgba = parse_diagram_colors_palette(colors_root, theme, color_map);
+    let rgb_palette: Vec<RgbColor> = palette_rgba.iter().map(|&(c, _)| c).collect();
+    let color_mode = parse_diagram_color_cycle_mode(colors_root);
 
     let total_w = gf_xfrm.cx.0.max(914_400);
     let total_h = gf_xfrm.cy.0.max(457_200);
 
-    let mut flat_nodes: Vec<usize> = Vec::new();
-    collect_visible_preorder(&graph, &graph.root_indices, &mut flat_nodes);
-    if flat_nodes.is_empty() {
+    let mut rich_paragraphs: HashMap<String, &[ParagraphModel]> = HashMap::new();
+    for (idx, pt) in graph.points.iter().enumerate() {
+        let key = if pt.model_id.is_empty() {
+            format!("pt_{}", idx)
+        } else {
+            pt.model_id.clone()
+        };
+        if pt.has_visible_text() {
+            rich_paragraphs.insert(key, &pt.paragraphs);
+        }
+    }
+
+    let mut visited = vec![false; graph.points.len()];
+    let input_roots: Vec<SmartArtInputNode> =
+        if spec.resolved_family == SmartArtFamily::HierarchyOrgChart {
+            graph
+                .root_indices
+                .iter()
+                .filter_map(|&r| build_input_node_tree(&graph, r, &mut visited, 0))
+                .collect()
+        } else if graph.root_indices.len() == 1
+            && !graph.points[graph.root_indices[0]].children.is_empty()
+        {
+            let mut flat = Vec::new();
+            collect_flat_input_nodes(&graph, &graph.root_indices, &mut visited, &mut flat);
+            flat
+        } else {
+            let mut roots = Vec::new();
+            for &r in &graph.root_indices {
+                if let Some(node) = build_input_node_tree(&graph, r, &mut visited, 0) {
+                    roots.push(node);
+                }
+            }
+            if roots.is_empty() {
+                let mut flat_vis = vec![false; graph.points.len()];
+                collect_flat_input_nodes(&graph, &graph.root_indices, &mut flat_vis, &mut roots);
+            }
+            roots
+        };
+
+    if input_roots.is_empty() {
         return None;
     }
 
-    let mut children: Vec<RawSceneNode> = Vec::new();
-    let mut next_id = gf_id.wrapping_mul(1000).wrapping_add(1);
+    let mut placed = solve_smartart_layout(
+        spec.resolved_family,
+        &input_roots,
+        total_w,
+        total_h,
+        &rgb_palette,
+        color_mode,
+    );
+    if placed.is_empty() {
+        return None;
+    }
 
-    match spec.family {
-        SmartArtAlgorithmFamily::LinearProcess => {
-            layout_linear_process(
-                &graph,
-                &flat_nodes,
-                &spec,
-                &solved,
-                &palette,
-                text_fg,
-                total_w,
-                total_h,
-                &mut next_id,
-                &mut children,
-            );
-        }
-        SmartArtAlgorithmFamily::ChevronSteps => {
-            layout_chevron_steps(
-                &graph,
-                &flat_nodes,
-                &solved,
-                &palette,
-                text_fg,
-                total_w,
-                total_h,
-                &mut next_id,
-                &mut children,
-            );
-        }
-        SmartArtAlgorithmFamily::SnakeFlow => {
-            layout_snake_flow(
-                &graph,
-                &flat_nodes,
-                &spec,
-                &solved,
-                &palette,
-                text_fg,
-                total_w,
-                total_h,
-                &mut next_id,
-                &mut children,
-            );
-        }
-        SmartArtAlgorithmFamily::RadialCycle => {
-            layout_radial_cycle(
-                &graph,
-                &flat_nodes,
-                &spec,
-                &solved,
-                &palette,
-                text_fg,
-                total_w,
-                total_h,
-                &mut next_id,
-                &mut children,
-            );
-        }
-        SmartArtAlgorithmFamily::HierarchyTree => {
-            layout_hierarchy_org_chart(
-                &graph,
-                &spec,
-                &solved,
-                &palette,
-                text_fg,
-                total_w,
-                total_h,
-                &mut next_id,
-                &mut children,
-            );
-        }
-        SmartArtAlgorithmFamily::PyramidStack => {
-            layout_pyramid_stack(
-                &graph,
-                &flat_nodes,
-                &solved,
-                &palette,
-                text_fg,
-                total_w,
-                total_h,
-                &mut next_id,
-                &mut children,
-            );
-        }
-        SmartArtAlgorithmFamily::MatrixGrid => {
-            layout_matrix_grid(
-                &graph,
-                &flat_nodes,
-                &spec,
-                &solved,
-                &palette,
-                text_fg,
-                total_w,
-                total_h,
-                &mut next_id,
-                &mut children,
-            );
-        }
-        SmartArtAlgorithmFamily::VennRings => {
-            layout_venn_rings(
-                &graph,
-                &flat_nodes,
-                &solved,
-                &palette,
-                text_fg,
-                total_w,
-                total_h,
-                &mut next_id,
-                &mut children,
-            );
-        }
+    let max_font_100pt = ((solved.prim_font_pt * 100.0).round() as u32).clamp(800, 3600);
+    equalize_smartart_font_sizes(&mut placed, 750, max_font_100pt);
+
+    let mut children: Vec<RawSceneNode> = Vec::with_capacity(placed.len());
+    let mut next_id = gf_id.wrapping_mul(1000).wrapping_add(1);
+    for sh in &placed {
+        placed_shape_to_raw_nodes(
+            sh,
+            &spec,
+            &rich_paragraphs,
+            max_font_100pt,
+            &mut next_id,
+            &mut children,
+        );
     }
 
     Some(RawGroupNode {
@@ -768,29 +978,11 @@ pub fn compile_smartart_diagram(
     })
 }
 
-fn collect_visible_preorder(graph: &DiagramDataGraph, roots: &[usize], out: &mut Vec<usize>) {
-    for &r in roots {
-        let pt = &graph.points[r];
-        if pt.has_visible_text() || !pt.children.is_empty() {
-            out.push(r);
-        }
-        for &asst in &pt.assistants {
-            if graph.points[asst].has_visible_text() {
-                out.push(asst);
-            }
-        }
-        collect_visible_preorder(graph, &pt.children, out);
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn build_smartart_box_shape(
     shape_id: u32,
     name: String,
-    x: i64,
-    y: i64,
-    w: i64,
-    h: i64,
+    xfrm: Transform2D,
     preset: PresetId,
     adjustments: Vec<(String, i64)>,
     fill_color: RgbColor,
@@ -858,13 +1050,13 @@ fn build_smartart_box_shape(
         flags,
         placeholder: None,
         xfrm: Some(Transform2D {
-            x: Emu(x),
-            y: Emu(y),
-            cx: Emu(w.max(63_500)),
-            cy: Emu(h.max(63_500)),
-            rot: Angle60k(0),
-            flip_h: false,
-            flip_v: false,
+            x: xfrm.x,
+            y: xfrm.y,
+            cx: Emu(xfrm.cx.0.max(25_400)),
+            cy: Emu(xfrm.cy.0.max(25_400)),
+            rot: xfrm.rot,
+            flip_h: xfrm.flip_h,
+            flip_v: xfrm.flip_v,
         }),
         geom: Some(GeometrySource::Preset {
             preset,
@@ -957,643 +1149,6 @@ fn build_connector_arrow(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn layout_linear_process(
-    graph: &DiagramDataGraph,
-    nodes: &[usize],
-    spec: &SmartArtLayoutSpec,
-    solved: &SolvedConstraintValues,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    total_w: i64,
-    total_h: i64,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let n = nodes.len();
-    let pad_x = (total_w as f64 * 0.03) as i64;
-    let usable_w = (total_w - 2 * pad_x).max(457_200);
-    let gap = ((usable_w as f64 * solved.sib_sp_ratio) / (n.max(2) as f64))
-        .round()
-        .clamp(45_720.0, 320_000.0) as i64;
-    let box_w = ((usable_w - gap * ((n.saturating_sub(1)) as i64)) / (n as i64)).max(152_400);
-    let box_h = ((total_h as f64) * solved.box_h_ratio.clamp(0.45, 0.85)).round() as i64;
-    let box_y = (total_h - box_h) / 2;
-
-    for (i, &pt_idx) in nodes.iter().enumerate() {
-        let (clr, alpha) = palette[i % palette.len()];
-        let bx = pad_x + (i as i64) * (box_w + gap);
-        let id = *next_id;
-        *next_id += 1;
-        out.push(build_smartart_box_shape(
-            id,
-            format!("SmartArtNode {}", i + 1),
-            bx,
-            box_y,
-            box_w,
-            box_h,
-            spec.node_preset,
-            Vec::new(),
-            clr,
-            alpha,
-            Some(RgbColor::WHITE),
-            &graph.points[pt_idx].paragraphs,
-            text_fg,
-            solved.prim_font_pt,
-        ));
-        if spec.show_connectors && i + 1 < n && gap >= 45_720 {
-            let cid = *next_id;
-            *next_id += 1;
-            let cy_mid = box_y + box_h / 2;
-            out.push(build_connector_arrow(
-                cid,
-                bx + box_w + 9_525,
-                cy_mid,
-                bx + box_w + gap - 9_525,
-                cy_mid,
-                clr,
-                true,
-            ));
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_chevron_steps(
-    graph: &DiagramDataGraph,
-    nodes: &[usize],
-    solved: &SolvedConstraintValues,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    total_w: i64,
-    total_h: i64,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let n = nodes.len();
-    let pad_x = (total_w as f64 * 0.03) as i64;
-    let usable_w = (total_w - 2 * pad_x).max(457_200);
-    let step_w = (usable_w / (n as i64)).max(152_400);
-    let chev_w = ((step_w as f64) * 1.06).round() as i64;
-    let chev_h = ((total_h as f64) * 0.64).round() as i64;
-    let chev_y = (total_h - chev_h) / 2;
-    let preset = PresetId::from_name("chevron")
-        .unwrap_or(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT));
-
-    for (i, &pt_idx) in nodes.iter().enumerate() {
-        let (clr, alpha) = palette[i % palette.len()];
-        let bx = pad_x + (i as i64) * step_w;
-        let id = *next_id;
-        *next_id += 1;
-        out.push(build_smartart_box_shape(
-            id,
-            format!("ChevronNode {}", i + 1),
-            bx,
-            chev_y,
-            chev_w.min(total_w - bx - pad_x / 2),
-            chev_h,
-            preset,
-            Vec::new(),
-            clr,
-            alpha,
-            Some(RgbColor::WHITE),
-            &graph.points[pt_idx].paragraphs,
-            text_fg,
-            solved.prim_font_pt,
-        ));
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_snake_flow(
-    graph: &DiagramDataGraph,
-    nodes: &[usize],
-    spec: &SmartArtLayoutSpec,
-    solved: &SolvedConstraintValues,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    total_w: i64,
-    total_h: i64,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let n = nodes.len();
-    let cols = spec.snake_cols.max(2).min(n.max(2));
-    let rows = n.div_ceil(cols);
-    let pad_x = (total_w as f64 * 0.04) as i64;
-    let pad_y = (total_h as f64 * 0.06) as i64;
-    let gap_x = (total_w as f64 * 0.04) as i64;
-    let gap_y = (total_h as f64 * 0.08) as i64;
-    let box_w = ((total_w - 2 * pad_x - gap_x * ((cols - 1) as i64)) / (cols as i64)).max(152_400);
-    let box_h = ((total_h - 2 * pad_y - gap_y * ((rows.saturating_sub(1)) as i64)) / (rows as i64))
-        .max(127_000);
-
-    let mut centers: Vec<(i64, i64, i64, i64, RgbColor)> = Vec::with_capacity(n);
-    for (i, &pt_idx) in nodes.iter().enumerate() {
-        let r = i / cols;
-        let c_raw = i % cols;
-        let c = if r % 2 == 0 { c_raw } else { cols - 1 - c_raw };
-        let bx = pad_x + (c as i64) * (box_w + gap_x);
-        let by = pad_y + (r as i64) * (box_h + gap_y);
-        let (clr, alpha) = palette[i % palette.len()];
-        let id = *next_id;
-        *next_id += 1;
-        out.push(build_smartart_box_shape(
-            id,
-            format!("SnakeNode {}", i + 1),
-            bx,
-            by,
-            box_w,
-            box_h,
-            spec.node_preset,
-            Vec::new(),
-            clr,
-            alpha,
-            Some(RgbColor::WHITE),
-            &graph.points[pt_idx].paragraphs,
-            text_fg,
-            solved.prim_font_pt,
-        ));
-        centers.push((bx, by, box_w, box_h, clr));
-    }
-
-    for w in centers.windows(2) {
-        let (x0, y0, bw, bh, clr) = w[0];
-        let (x1, y1, _, _, _) = w[1];
-        let cid = *next_id;
-        *next_id += 1;
-        if y0 == y1 {
-            if x1 > x0 {
-                out.push(build_connector_arrow(
-                    cid,
-                    x0 + bw,
-                    y0 + bh / 2,
-                    x1,
-                    y1 + bh / 2,
-                    clr,
-                    true,
-                ));
-            } else {
-                out.push(build_connector_arrow(
-                    cid,
-                    x0,
-                    y0 + bh / 2,
-                    x1 + bw,
-                    y1 + bh / 2,
-                    clr,
-                    true,
-                ));
-            }
-        } else {
-            out.push(build_connector_arrow(
-                cid,
-                x0 + bw / 2,
-                y0 + bh,
-                x1 + bw / 2,
-                y1,
-                clr,
-                true,
-            ));
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_radial_cycle(
-    graph: &DiagramDataGraph,
-    nodes: &[usize],
-    spec: &SmartArtLayoutSpec,
-    solved: &SolvedConstraintValues,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    total_w: i64,
-    total_h: i64,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let n = nodes.len();
-    let cx = (total_w as f64) * 0.5;
-    let cy = (total_h as f64) * 0.5;
-    let min_dim = (total_w.min(total_h)) as f64;
-    let box_sz = (min_dim / ((n as f64) * 0.65).max(2.6)).clamp(228_600.0, min_dim * 0.34);
-    let rx = ((total_w as f64) * 0.34).max(box_sz * 0.8);
-    let ry = ((total_h as f64) * 0.33).max(box_sz * 0.7);
-
-    let mut pts_xy: Vec<(i64, i64, RgbColor)> = Vec::with_capacity(n);
-    for (i, &pt_idx) in nodes.iter().enumerate() {
-        let ang = -PI * 0.5 + (2.0 * PI * (i as f64)) / (n as f64);
-        let px = (cx + rx * ang.cos() - box_sz * 0.55).round() as i64;
-        let py = (cy + ry * ang.sin() - box_sz * 0.42).round() as i64;
-        let bw = (box_sz * 1.10).round() as i64;
-        let bh = (box_sz * 0.84).round() as i64;
-        let (clr, alpha) = palette[i % palette.len()];
-        let id = *next_id;
-        *next_id += 1;
-        out.push(build_smartart_box_shape(
-            id,
-            format!("CycleNode {}", i + 1),
-            px,
-            py,
-            bw,
-            bh,
-            spec.node_preset,
-            Vec::new(),
-            clr,
-            alpha,
-            Some(RgbColor::WHITE),
-            &graph.points[pt_idx].paragraphs,
-            text_fg,
-            solved.prim_font_pt * 0.9,
-        ));
-        pts_xy.push((px + bw / 2, py + bh / 2, clr));
-    }
-
-    if n >= 2 {
-        for i in 0..n {
-            let (x0, y0, clr) = pts_xy[i];
-            let (x1, y1, _) = pts_xy[(i + 1) % n];
-            let dx = (x1 - x0) as f64;
-            let dy = (y1 - y0) as f64;
-            let sx = (x0 as f64 + dx * 0.28).round() as i64;
-            let sy = (y0 as f64 + dy * 0.28).round() as i64;
-            let ex = (x0 as f64 + dx * 0.72).round() as i64;
-            let ey = (y0 as f64 + dy * 0.72).round() as i64;
-            let cid = *next_id;
-            *next_id += 1;
-            out.push(build_connector_arrow(cid, sx, sy, ex, ey, clr, true));
-        }
-    }
-}
-
-fn measure_subtree_leaves(graph: &DiagramDataGraph, u: usize) -> usize {
-    let ch = &graph.points[u].children;
-    if ch.is_empty() {
-        return 1;
-    }
-    ch.iter()
-        .map(|&c| measure_subtree_leaves(graph, c))
-        .sum::<usize>()
-        .max(1)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_hierarchy_org_chart(
-    graph: &DiagramDataGraph,
-    spec: &SmartArtLayoutSpec,
-    solved: &SolvedConstraintValues,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    total_w: i64,
-    total_h: i64,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let levels = graph.max_depth.max(1);
-    let pad_x = (total_w as f64 * 0.04) as i64;
-    let pad_y = (total_h as f64 * 0.06) as i64;
-    let usable_w = (total_w - 2 * pad_x).max(457_200);
-    let usable_h = (total_h - 2 * pad_y).max(457_200);
-    let level_pitch = usable_h / (levels as i64);
-    let box_h = ((level_pitch as f64) * 0.58)
-        .round()
-        .clamp(114_300.0, 762_000.0) as i64;
-
-    let total_leaves: usize = graph
-        .root_indices
-        .iter()
-        .map(|&r| measure_subtree_leaves(graph, r))
-        .sum::<usize>()
-        .max(1);
-
-    let leaf_slot_w = usable_w / (total_leaves as i64);
-    let box_w = ((leaf_slot_w as f64) * 0.80)
-        .round()
-        .clamp(152_400.0, 1_828_800.0) as i64;
-
-    let mut cur_leaf_x = pad_x;
-    for &root_idx in &graph.root_indices {
-        let leaves = measure_subtree_leaves(graph, root_idx);
-        let span_w = (leaves as i64) * leaf_slot_w;
-        emit_hierarchy_subtree(
-            graph,
-            root_idx,
-            0,
-            cur_leaf_x,
-            span_w,
-            pad_y,
-            level_pitch,
-            box_w,
-            box_h,
-            spec.node_preset,
-            solved.prim_font_pt,
-            palette,
-            text_fg,
-            next_id,
-            out,
-        );
-        cur_leaf_x += span_w;
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn emit_hierarchy_subtree(
-    graph: &DiagramDataGraph,
-    u: usize,
-    level: usize,
-    span_x: i64,
-    span_w: i64,
-    pad_y: i64,
-    level_pitch: i64,
-    box_w: i64,
-    box_h: i64,
-    preset: PresetId,
-    font_pt: f64,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let bx = span_x + (span_w - box_w) / 2;
-    let by = pad_y + (level as i64) * level_pitch;
-    let (clr, alpha) = palette[level % palette.len()];
-    let id = *next_id;
-    *next_id += 1;
-    out.push(build_smartart_box_shape(
-        id,
-        format!("OrgNode {}", u),
-        bx,
-        by,
-        box_w,
-        box_h,
-        preset,
-        Vec::new(),
-        clr,
-        alpha,
-        Some(RgbColor::WHITE),
-        &graph.points[u].paragraphs,
-        text_fg,
-        (font_pt - (level as f64) * 1.5).max(9.0),
-    ));
-
-    let p_mid_x = bx + box_w / 2;
-    let p_bot_y = by + box_h;
-
-    for (ai, &asst_idx) in graph.points[u].assistants.iter().enumerate() {
-        let ay = p_bot_y + 25_400 + (ai as i64) * (box_h * 3 / 4);
-        let ax = p_mid_x + 57_150;
-        let aid = *next_id;
-        *next_id += 1;
-        let (aclr, aalpha) = palette[(level + 1) % palette.len()];
-        out.push(build_smartart_box_shape(
-            aid,
-            format!("OrgAsst {}", asst_idx),
-            ax,
-            ay,
-            (box_w * 4 / 5).max(127_000),
-            (box_h * 3 / 4).max(95_250),
-            preset,
-            Vec::new(),
-            aclr,
-            aalpha,
-            Some(RgbColor::WHITE),
-            &graph.points[asst_idx].paragraphs,
-            text_fg,
-            (font_pt - 2.0).max(8.5),
-        ));
-        let cid = *next_id;
-        *next_id += 1;
-        out.push(build_connector_arrow(
-            cid,
-            p_mid_x,
-            p_bot_y,
-            ax,
-            ay + box_h * 3 / 8,
-            clr,
-            false,
-        ));
-    }
-
-    let children = &graph.points[u].children;
-    if children.is_empty() {
-        return;
-    }
-
-    let total_ch_leaves: usize = children
-        .iter()
-        .map(|&c| measure_subtree_leaves(graph, c))
-        .sum::<usize>()
-        .max(1);
-    let bus_y = by + box_h + (level_pitch - box_h) / 2;
-    let stem_id = *next_id;
-    *next_id += 1;
-    out.push(build_connector_arrow(
-        stem_id, p_mid_x, p_bot_y, p_mid_x, bus_y, clr, false,
-    ));
-
-    let mut ch_x = span_x;
-    let mut first_mid = p_mid_x;
-    let mut last_mid = p_mid_x;
-    let child_top_y = pad_y + ((level + 1) as i64) * level_pitch;
-
-    for (ci, &ch_idx) in children.iter().enumerate() {
-        let ch_leaves = measure_subtree_leaves(graph, ch_idx);
-        let ch_w = (span_w * (ch_leaves as i64)) / (total_ch_leaves as i64);
-        let ch_mid = ch_x + ch_w / 2;
-        if ci == 0 {
-            first_mid = ch_mid;
-        }
-        last_mid = ch_mid;
-
-        let drop_id = *next_id;
-        *next_id += 1;
-        out.push(build_connector_arrow(
-            drop_id,
-            ch_mid,
-            bus_y,
-            ch_mid,
-            child_top_y,
-            clr,
-            false,
-        ));
-
-        emit_hierarchy_subtree(
-            graph,
-            ch_idx,
-            level + 1,
-            ch_x,
-            ch_w,
-            pad_y,
-            level_pitch,
-            box_w.min((ch_w * 4 / 5).max(127_000)),
-            box_h,
-            preset,
-            font_pt,
-            palette,
-            text_fg,
-            next_id,
-            out,
-        );
-        ch_x += ch_w;
-    }
-
-    if children.len() >= 2 && last_mid > first_mid {
-        let bus_id = *next_id;
-        *next_id += 1;
-        out.push(build_connector_arrow(
-            bus_id, first_mid, bus_y, last_mid, bus_y, clr, false,
-        ));
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_pyramid_stack(
-    graph: &DiagramDataGraph,
-    nodes: &[usize],
-    solved: &SolvedConstraintValues,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    total_w: i64,
-    total_h: i64,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let n = nodes.len();
-    let pad_y = (total_h as f64 * 0.05) as i64;
-    let gap_y = 25_400i64;
-    let tier_h =
-        ((total_h - 2 * pad_y - gap_y * ((n.saturating_sub(1)) as i64)) / (n as i64)).max(114_300);
-    let max_w = ((total_w as f64) * 0.86).round() as i64;
-    let preset = PresetId::from_name("trapezoid").unwrap_or(PresetId::RECT);
-
-    for (i, &pt_idx) in nodes.iter().enumerate() {
-        let bot_frac = ((i + 1) as f64) / (n as f64);
-        let tier_w = (((max_w as f64) * (0.22 + 0.78 * bot_frac)).round() as i64).max(228_600);
-        let bx = (total_w - tier_w) / 2;
-        let by = pad_y + (i as i64) * (tier_h + gap_y);
-        let (clr, alpha) = palette[i % palette.len()];
-        let id = *next_id;
-        *next_id += 1;
-        out.push(build_smartart_box_shape(
-            id,
-            format!("PyramidTier {}", i + 1),
-            bx,
-            by,
-            tier_w,
-            tier_h,
-            preset,
-            vec![("adj".to_string(), 22_000)],
-            clr,
-            alpha,
-            Some(RgbColor::WHITE),
-            &graph.points[pt_idx].paragraphs,
-            text_fg,
-            solved.prim_font_pt,
-        ));
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_matrix_grid(
-    graph: &DiagramDataGraph,
-    nodes: &[usize],
-    spec: &SmartArtLayoutSpec,
-    solved: &SolvedConstraintValues,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    total_w: i64,
-    total_h: i64,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let n = nodes.len();
-    let cols = ((n as f64).sqrt().ceil() as usize).max(2);
-    let rows = n.div_ceil(cols);
-    let pad_x = (total_w as f64 * 0.06) as i64;
-    let pad_y = (total_h as f64 * 0.06) as i64;
-    let gap = 76_200i64;
-    let cell_w = ((total_w - 2 * pad_x - gap * ((cols - 1) as i64)) / (cols as i64)).max(152_400);
-    let cell_h = ((total_h - 2 * pad_y - gap * ((rows.saturating_sub(1)) as i64)) / (rows as i64))
-        .max(152_400);
-
-    for (i, &pt_idx) in nodes.iter().enumerate() {
-        let r = i / cols;
-        let c = i % cols;
-        let bx = pad_x + (c as i64) * (cell_w + gap);
-        let by = pad_y + (r as i64) * (cell_h + gap);
-        let (clr, alpha) = palette[i % palette.len()];
-        let id = *next_id;
-        *next_id += 1;
-        out.push(build_smartart_box_shape(
-            id,
-            format!("MatrixQuad {}", i + 1),
-            bx,
-            by,
-            cell_w,
-            cell_h,
-            spec.node_preset,
-            Vec::new(),
-            clr,
-            alpha,
-            Some(RgbColor::WHITE),
-            &graph.points[pt_idx].paragraphs,
-            text_fg,
-            solved.prim_font_pt,
-        ));
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_venn_rings(
-    graph: &DiagramDataGraph,
-    nodes: &[usize],
-    solved: &SolvedConstraintValues,
-    palette: &[(RgbColor, u8)],
-    text_fg: RgbColor,
-    total_w: i64,
-    total_h: i64,
-    next_id: &mut u32,
-    out: &mut Vec<RawSceneNode>,
-) {
-    let n = nodes.len();
-    let cx = (total_w as f64) * 0.5;
-    let cy = (total_h as f64) * 0.5;
-    let min_dim = (total_w.min(total_h)) as f64;
-    let diam = (min_dim * 0.54).clamp(228_600.0, min_dim * 0.72);
-    let offset_r = diam * 0.34;
-
-    for (i, &pt_idx) in nodes.iter().enumerate() {
-        let (px, py) = if n == 2 {
-            let dir = if i == 0 { -1.0 } else { 1.0 };
-            (cx + dir * offset_r - diam * 0.5, cy - diam * 0.5)
-        } else {
-            let ang = -PI * 0.5 + (2.0 * PI * (i as f64)) / (n.max(1) as f64);
-            (
-                cx + offset_r * ang.cos() - diam * 0.5,
-                cy + offset_r * ang.sin() - diam * 0.5,
-            )
-        };
-        let (clr, _) = palette[i % palette.len()];
-        let id = *next_id;
-        *next_id += 1;
-        out.push(build_smartart_box_shape(
-            id,
-            format!("VennCircle {}", i + 1),
-            px.round() as i64,
-            py.round() as i64,
-            diam.round() as i64,
-            diam.round() as i64,
-            PresetId::from_name("ellipse").unwrap_or(PresetId::RECT),
-            Vec::new(),
-            clr,
-            152,
-            Some(RgbColor::WHITE),
-            &graph.points[pt_idx].paragraphs,
-            text_fg,
-            solved.prim_font_pt,
-        ));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1601,7 +1156,7 @@ mod tests {
     use pptx5_xml::parse_xml;
 
     #[test]
-    fn native_smartart_engine_synthesizes_all_8_diagram_families_without_cached_drawing() {
+    fn native_smartart_engine_synthesizes_all_11_diagram_families_without_cached_drawing() {
         let data_xml = r#"<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
             <dgm:ptLst>
                 <dgm:pt modelId="0" type="doc"/>
@@ -1630,21 +1185,65 @@ mod tests {
             flip_v: false,
         };
 
-        for layout_uid in [
-            "urn:microsoft.com/office/officeart/2005/8/layout/orgChart1",
-            "urn:microsoft.com/office/officeart/2005/8/layout/hProcess7",
-            "urn:microsoft.com/office/officeart/2005/8/layout/chevron1",
-            "urn:microsoft.com/office/officeart/2005/8/layout/bendingProcess2",
-            "urn:microsoft.com/office/officeart/2005/8/layout/cycle1",
-            "urn:microsoft.com/office/officeart/2005/8/layout/pyramid1",
-            "urn:microsoft.com/office/officeart/2005/8/layout/matrix1",
-            "urn:microsoft.com/office/officeart/2005/8/layout/venn1",
+        for (layout_uid, expected_family) in [
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/orgChart1",
+                SmartArtFamily::HierarchyOrgChart,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/cycle1",
+                SmartArtFamily::CycleOrbit,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/radial1",
+                SmartArtFamily::RadialHub,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/chevron1",
+                SmartArtFamily::ChevronProcess,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/bendingProcess2",
+                SmartArtFamily::BendingSnakeProcess,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/matrix1",
+                SmartArtFamily::MatrixQuadrant,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/pyramid1",
+                SmartArtFamily::PyramidStack,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/funnel1",
+                SmartArtFamily::FunnelStack,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/venn1",
+                SmartArtFamily::VennOverlap,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/timeline1",
+                SmartArtFamily::TimelineSpine,
+            ),
+            (
+                "urn:microsoft.com/office/officeart/2005/8/layout/vList1",
+                SmartArtFamily::VerticalList,
+            ),
         ] {
             let lo_xml = format!(
                 "<dgm:layoutDef xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" uniqueId=\"{}\"><dgm:layoutNode><dgm:constrLst><dgm:constr type=\"primFontSz\" val=\"14\"/></dgm:constrLst></dgm:layoutNode></dgm:layoutDef>",
                 layout_uid
             );
             let lo_doc = parse_xml(&lo_xml).expect("layoutDef xml");
+            let graph = DiagramDataGraph::from_data_model_xml(&data_doc.root, &theme, &cmap)
+                .expect("graph");
+            let spec = SmartArtLayoutSpec::from_layout_def_and_graph(Some(&lo_doc.root), &graph);
+            assert_eq!(
+                spec.resolved_family, expected_family,
+                "family mismatch on {}",
+                layout_uid
+            );
             let grp = compile_smartart_diagram(
                 &data_doc.root,
                 Some(&lo_doc.root),
@@ -1657,7 +1256,12 @@ mod tests {
                 &cmap,
             )
             .expect("synthesized group");
-            assert!(grp.children.len() >= 4, "failed on {}", layout_uid);
+            assert!(
+                grp.children.len() >= 4,
+                "failed on {} (got {})",
+                layout_uid,
+                grp.children.len()
+            );
         }
     }
 }

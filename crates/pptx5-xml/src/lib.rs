@@ -126,11 +126,187 @@ impl fmt::Display for XmlError {
 
 impl std::error::Error for XmlError {}
 
-/// A child node inside an [`XmlElement`]: either a nested element or character data.
+/// Canonical OOXML and XML 1.0 namespace URI constants.
+pub mod ns {
+    /// Built-in XML 1.0 namespace (`xml:` prefix).
+    pub const XML: &str = "http://www.w3.org/XML/1998/namespace";
+    /// PresentationML main namespace (`p:`).
+    pub const PML: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    /// DrawingML main namespace (`a:`).
+    pub const DML: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    /// DrawingML ChartML namespace (`c:`).
+    pub const CHART: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    /// DrawingML ChartEx extended charts namespace (`cx:`).
+    pub const CHART_EX: &str = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+    /// DrawingML DiagramML namespace (`dgm:`).
+    pub const DIAGRAM: &str = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+    /// DiagramML cached drawing namespace (`dsp:`).
+    pub const DIAGRAM_DRAWING: &str = "http://schemas.microsoft.com/office/drawing/2008/diagram";
+    /// OOXML package relationships namespace (`r:`).
+    pub const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    /// OPC relationships part namespace.
+    pub const PKG_REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    /// Markup Compatibility namespace (`mc:`).
+    pub const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    /// Office MathML namespace (`m:`).
+    pub const OMML: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+    /// DrawingML 2010 extension namespace (`a14:`).
+    pub const A14: &str = "http://schemas.microsoft.com/office/drawing/2010/main";
+    /// DrawingML 2014 extension namespace (`a16:`).
+    pub const A16: &str = "http://schemas.microsoft.com/office/drawing/2014/main";
+    /// ChartML 2007/2010 extension namespace (`c14:`).
+    pub const C14: &str = "http://schemas.microsoft.com/office/drawing/2007/8/2/chart";
+    /// PresentationML 2010 extension namespace (`p14:`).
+    pub const P14: &str = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+    /// PresentationML 2012 extension namespace (`p15:`).
+    pub const P15: &str = "http://schemas.microsoft.com/office/powerpoint/2012/main";
+    /// PresentationML 2015 Morph extension namespace (`p159:`).
+    pub const P159: &str = "http://schemas.microsoft.com/office/powerpoint/2015/09/main";
+
+    /// Returns `true` if `uri` is a supported `mc:Choice` capability namespace.
+    pub fn is_supported_mc_uri(uri: &str) -> bool {
+        matches!(
+            uri,
+            A14 | A16 | C14 | P14 | P15 | P159 | OMML | CHART_EX | DIAGRAM_DRAWING
+        )
+    }
+}
+
+/// Lexical XML namespace binding stack supporting default (`xmlns="..."`) and
+/// prefixed (`xmlns:p="..."`) declarations per Namespaces in XML 1.0.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NamespaceScope {
+    frames: Vec<Vec<(Option<String>, String)>>,
+}
+
+impl NamespaceScope {
+    /// Creates an empty namespace scope (built-in `xml:` prefix is always implicitly bound).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Creates a namespace scope initialized with declarations on `el`.
+    pub fn from_element(el: &XmlElement) -> Self {
+        let mut scope = Self::new();
+        scope.push_element(el);
+        scope
+    }
+
+    /// Pushes any `xmlns` / `xmlns:*` declarations present on `el`.
+    pub fn push_element(&mut self, el: &XmlElement) {
+        let mut bindings = Vec::new();
+        for (k, v) in &el.attrs {
+            if k == "xmlns" {
+                bindings.push((None, v.clone()));
+            } else if let Some(prefix) = k.strip_prefix("xmlns:") {
+                if !prefix.is_empty() {
+                    bindings.push((Some(prefix.to_string()), v.clone()));
+                }
+            }
+        }
+        self.frames.push(bindings);
+    }
+
+    /// Pops the innermost element namespace frame.
+    pub fn pop(&mut self) {
+        self.frames.pop();
+    }
+
+    /// Returns a cloned child scope with `el`'s namespace declarations pushed.
+    pub fn child_for(&self, el: &XmlElement) -> Self {
+        let mut next = self.clone();
+        next.push_element(el);
+        next
+    }
+
+    /// Resolves `prefix` (`None` for the default namespace) to its bound namespace URI.
+    pub fn resolve_prefix(&self, prefix: Option<&str>) -> Option<&str> {
+        if prefix == Some("xml") {
+            return Some(ns::XML);
+        }
+        for frame in self.frames.iter().rev() {
+            for (p, uri) in frame.iter().rev() {
+                if p.as_deref() == prefix {
+                    return if uri.is_empty() {
+                        None
+                    } else {
+                        Some(uri.as_str())
+                    };
+                }
+            }
+        }
+        None
+    }
+
+    /// Resolves an element qualified name (`"p:sp"` or `"sp"`) to `(Option<ns_uri>, local_name)`.
+    pub fn resolve_element_name<'a>(&'a self, qname: &'a str) -> (Option<&'a str>, &'a str) {
+        match split_qname(qname) {
+            (Some(prefix), local) => (self.resolve_prefix(Some(prefix)), local),
+            (None, local) => (self.resolve_prefix(None), local),
+        }
+    }
+
+    /// Resolves an attribute qualified name to `(Option<ns_uri>, local_name)`.
+    /// Per XML Namespaces 1.0 section 6.2, unprefixed attributes are in no namespace.
+    pub fn resolve_attr_name<'a>(&'a self, qname: &'a str) -> (Option<&'a str>, &'a str) {
+        match split_qname(qname) {
+            (Some(prefix), local) => (self.resolve_prefix(Some(prefix)), local),
+            (None, local) => (None, local),
+        }
+    }
+
+    /// Finds the active prefix bound to `ns_uri` (`Some(Some("r"))` for `xmlns:r`,
+    /// `Some(None)` for default `xmlns="..."`, or `None` if unbound).
+    pub fn prefix_for_uri(&self, ns_uri: &str) -> Option<Option<&str>> {
+        if ns_uri == ns::XML {
+            return Some(Some("xml"));
+        }
+        for frame in self.frames.iter().rev() {
+            for (p, uri) in frame.iter().rev() {
+                if uri == ns_uri && self.resolve_prefix(p.as_deref()) == Some(ns_uri) {
+                    return Some(p.as_deref());
+                }
+            }
+        }
+        None
+    }
+
+    /// Finds an active non-default prefix (`xmlns:foo="..."`) bound to `ns_uri` for attributes.
+    pub fn prefixed_for_uri(&self, ns_uri: &str) -> Option<&str> {
+        if ns_uri == ns::XML {
+            return Some("xml");
+        }
+        for frame in self.frames.iter().rev() {
+            for (p, uri) in frame.iter().rev() {
+                if let Some(ref pref) = p {
+                    if uri == ns_uri && self.resolve_prefix(Some(pref.as_str())) == Some(ns_uri) {
+                        return Some(pref.as_str());
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Splits a qualified XML name into `(Option<prefix>, local_name)`.
+#[inline]
+pub fn split_qname(qname: &str) -> (Option<&str>, &str) {
+    match qname.as_bytes().iter().position(|&b| b == b':') {
+        Some(idx) => (Some(&qname[..idx]), &qname[idx + 1..]),
+        None => (None, qname),
+    }
+}
+
+/// A child node inside an [`XmlElement`] or document prolog/epilog: nested element,
+/// character data, raw CDATA section, comment, or processing instruction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum XmlNode {
     Element(XmlElement),
     Text(String),
+    CData(String),
+    Comment(String),
+    ProcessingInstruction { target: String, data: String },
 }
 
 /// Order-preserving XML element DOM node storing qualified tag name, attributes, and children.
@@ -141,11 +317,64 @@ pub struct XmlElement {
     pub children: Vec<XmlNode>,
 }
 
-/// Parsed XML document consisting of an optional XML declaration and root [`XmlElement`].
+/// Parsed XML document consisting of an optional XML declaration, prolog trivia
+/// (comments/PIs before the root), root [`XmlElement`], and epilog trivia after the root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XmlDocument {
     pub declaration: Option<String>,
+    pub prolog: Vec<XmlNode>,
     pub root: XmlElement,
+    pub epilog: Vec<XmlNode>,
+}
+
+impl XmlDocument {
+    /// Constructs a new [`XmlDocument`] with empty prolog and epilog trivia.
+    pub fn new(declaration: Option<String>, root: XmlElement) -> Self {
+        Self {
+            declaration,
+            prolog: Vec::new(),
+            root,
+            epilog: Vec::new(),
+        }
+    }
+
+    /// Returns a [`NamespaceScope`] populated with namespace declarations on `self.root`.
+    pub fn root_namespace_scope(&self) -> NamespaceScope {
+        NamespaceScope::from_element(&self.root)
+    }
+
+    /// Searches the document depth-first for the first element matching `(ns_uri, local)`
+    /// using lexical namespace scopes inherited from the root.
+    pub fn find_descendant_ns(&self, ns_uri: &str, local: &str) -> Option<&XmlElement> {
+        let mut scope = NamespaceScope::new();
+        find_descendant_ns_rec(&self.root, ns_uri, local, &mut scope, 0)
+    }
+}
+
+fn find_descendant_ns_rec<'a>(
+    el: &'a XmlElement,
+    ns_uri: &str,
+    local: &str,
+    scope: &mut NamespaceScope,
+    depth: usize,
+) -> Option<&'a XmlElement> {
+    if depth > MAX_XML_DEPTH {
+        return None;
+    }
+    scope.push_element(el);
+    let matched = el.matches_expanded(ns_uri, local, scope);
+    if matched {
+        scope.pop();
+        return Some(el);
+    }
+    for ch in el.child_elements() {
+        if let Some(hit) = find_descendant_ns_rec(ch, ns_uri, local, scope, depth + 1) {
+            scope.pop();
+            return Some(hit);
+        }
+    }
+    scope.pop();
+    None
 }
 
 /// Strips any namespace prefix from a qualified XML name (`"p:sp"` -> `"sp"`).
@@ -226,11 +455,156 @@ impl XmlElement {
         self.attrs.push((key.to_string(), val_s));
     }
 
-    /// Iterates over all direct child [`XmlElement`] nodes, skipping text nodes.
+    /// Returns the namespace prefix before `:`, if any (`"p:sp"` -> `Some("p")`).
+    #[inline]
+    pub fn prefix(&self) -> Option<&str> {
+        split_qname(&self.name).0
+    }
+
+    /// Returns all namespace declarations (`xmlns="..."` and `xmlns:prefix="..."`) on `self`.
+    pub fn declared_namespaces(&self) -> Vec<(Option<&str>, &str)> {
+        let mut out = Vec::new();
+        for (k, v) in &self.attrs {
+            if k == "xmlns" {
+                out.push((None, v.as_str()));
+            } else if let Some(p) = k.strip_prefix("xmlns:") {
+                if !p.is_empty() {
+                    out.push((Some(p), v.as_str()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Resolves `self`'s element namespace URI under `scope` (including `self`'s own `xmlns` attrs).
+    pub fn resolve_ns_uri(&self, parent_scope: &NamespaceScope) -> Option<String> {
+        let local_scope = parent_scope.child_for(self);
+        local_scope
+            .resolve_element_name(&self.name)
+            .0
+            .map(|s| s.to_string())
+    }
+
+    /// Returns `true` if `self` has local name `local` and resolves to namespace URI `ns_uri`
+    /// under `scope` (accounting for declarations on `self`).
+    pub fn matches_expanded(&self, ns_uri: &str, local: &str, scope: &NamespaceScope) -> bool {
+        if self.local_name() != local {
+            return false;
+        }
+        let eff_scope = scope.child_for(self);
+        eff_scope.resolve_element_name(&self.name).0 == Some(ns_uri)
+    }
+
+    /// Looks up an attribute by `(ns_uri, local)` using lexical namespace declarations on
+    /// `scope` plus `self`.
+    pub fn attr_ns(&self, ns_uri: &str, local: &str, scope: &NamespaceScope) -> Option<&str> {
+        let eff_scope = scope.child_for(self);
+        for (k, v) in &self.attrs {
+            if k == "xmlns" || k.starts_with("xmlns:") {
+                continue;
+            }
+            let (uri, loc) = eff_scope.resolve_attr_name(k);
+            if loc == local && uri == Some(ns_uri) {
+                return Some(v.as_str());
+            }
+        }
+        None
+    }
+
+    /// Sets or updates an attribute identified by `(ns_uri, local)`.
+    /// Reuses an existing prefix bound to `ns_uri` in `scope` or on `self`; otherwise declares
+    /// `xmlns:{preferred_prefix}="{ns_uri}"` on `self` before setting `{preferred_prefix}:{local}`.
+    pub fn set_attr_ns(
+        &mut self,
+        ns_uri: &str,
+        preferred_prefix: &str,
+        local: &str,
+        val: impl Into<String>,
+        scope: &NamespaceScope,
+    ) {
+        let eff_scope = scope.child_for(self);
+        let val_s = val.into();
+        for (k, v) in &mut self.attrs {
+            if k == "xmlns" || k.starts_with("xmlns:") {
+                continue;
+            }
+            let (uri, loc) = eff_scope.resolve_attr_name(k);
+            if loc == local && uri == Some(ns_uri) {
+                *v = val_s;
+                return;
+            }
+        }
+        let prefix = if let Some(existing) = eff_scope.prefixed_for_uri(ns_uri) {
+            existing.to_string()
+        } else {
+            let mut candidate = if preferred_prefix.is_empty() {
+                "ns0".to_string()
+            } else {
+                preferred_prefix.to_string()
+            };
+            let mut suffix = 1usize;
+            while eff_scope.resolve_prefix(Some(&candidate)).is_some() {
+                candidate = format!("{}{}", preferred_prefix, suffix);
+                suffix += 1;
+            }
+            self.attrs
+                .push((format!("xmlns:{}", candidate), ns_uri.to_string()));
+            candidate
+        };
+        self.attrs.push((format!("{}:{}", prefix, local), val_s));
+    }
+
+    /// Returns the first direct child element matching `(ns_uri, local)` under `scope`.
+    pub fn find_child_ns(
+        &self,
+        ns_uri: &str,
+        local: &str,
+        scope: &NamespaceScope,
+    ) -> Option<&XmlElement> {
+        let eff_scope = scope.child_for(self);
+        self.child_elements()
+            .find(|el| el.matches_expanded(ns_uri, local, &eff_scope))
+    }
+
+    /// Returns a mutable reference to the first direct child element matching `(ns_uri, local)`.
+    pub fn find_child_ns_mut(
+        &mut self,
+        ns_uri: &str,
+        local: &str,
+        scope: &NamespaceScope,
+    ) -> Option<&mut XmlElement> {
+        let eff_scope = scope.child_for(self);
+        for node in &mut self.children {
+            if let XmlNode::Element(el) = node {
+                if el.matches_expanded(ns_uri, local, &eff_scope) {
+                    return Some(el);
+                }
+            }
+        }
+        None
+    }
+
+    /// Returns all direct child elements matching `(ns_uri, local)` under `scope`.
+    pub fn child_elements_ns(
+        &self,
+        ns_uri: &str,
+        local: &str,
+        scope: &NamespaceScope,
+    ) -> Vec<&XmlElement> {
+        let eff_scope = scope.child_for(self);
+        self.child_elements()
+            .filter(|el| el.matches_expanded(ns_uri, local, &eff_scope))
+            .collect()
+    }
+
+    /// Iterates over all direct child [`XmlElement`] nodes, skipping text, CDATA, comments, and PIs.
     pub fn child_elements(&self) -> impl Iterator<Item = &XmlElement> {
         self.children.iter().filter_map(|n| match n {
             XmlNode::Element(el) => Some(el),
-            XmlNode::Text(_) => None,
+            XmlNode::Text(_)
+            | XmlNode::CData(_)
+            | XmlNode::Comment(_)
+            | XmlNode::ProcessingInstruction { .. } => None,
         })
     }
 
@@ -255,7 +629,10 @@ impl XmlElement {
     pub fn ensure_child_mut(&mut self, qname: &str) -> &mut XmlElement {
         let idx = self.children.iter().position(|n| match n {
             XmlNode::Element(el) => el.matches_tag(qname),
-            XmlNode::Text(_) => false,
+            XmlNode::Text(_)
+            | XmlNode::CData(_)
+            | XmlNode::Comment(_)
+            | XmlNode::ProcessingInstruction { .. } => false,
         });
         let target_idx = match idx {
             Some(i) => i,
@@ -266,7 +643,7 @@ impl XmlElement {
         };
         match &mut self.children[target_idx] {
             XmlNode::Element(el) => el,
-            XmlNode::Text(_) => unreachable!(),
+            _ => unreachable!(),
         }
     }
 
@@ -281,28 +658,44 @@ impl XmlElement {
             let node = &nodes[*idx];
             *idx += 1;
             match node {
-                XmlNode::Text(t) => out.push_str(t),
+                XmlNode::Text(t) | XmlNode::CData(t) => out.push_str(t),
                 XmlNode::Element(el) => {
                     if stack.len() < MAX_XML_DEPTH * 2 && !el.children.is_empty() {
                         stack.push((&el.children, 0));
                     }
                 }
+                XmlNode::Comment(_) | XmlNode::ProcessingInstruction { .. } => {}
             }
         }
         out
     }
 
-    pub fn effective_children(&self) -> Vec<&XmlElement> {
+    /// Resolves `mc:AlternateContent` branches using a lexical [`NamespaceScope`], matching
+    /// `Requires` prefixes against resolved namespace URIs (with legacy prefix fallback when
+    /// a fragment lacks `xmlns:` declarations).
+    pub fn effective_children_with_scope(&self, scope: &NamespaceScope) -> Vec<&XmlElement> {
+        let parent_scope = scope.child_for(self);
         let mut result = Vec::with_capacity(self.children.len());
         for child in self.child_elements() {
-            if child.local_name() == "AlternateContent" {
+            let is_alt = child.matches_expanded(ns::MC, "AlternateContent", &parent_scope)
+                || child.local_name() == "AlternateContent";
+            if is_alt {
+                let alt_scope = parent_scope.child_for(child);
                 let mut matched_choice = None;
                 for branch in child.child_elements() {
                     if branch.local_name() == "Choice" {
+                        let branch_scope = alt_scope.child_for(branch);
                         if let Some(req) = branch.attr("Requires") {
                             let supported = !req.trim().is_empty()
-                                && req.split_whitespace().all(|ns| {
-                                    matches!(ns, "a14" | "p14" | "c14" | "m" | "p15" | "a16")
+                                && req.split_whitespace().all(|pref| {
+                                    if let Some(uri) = branch_scope.resolve_prefix(Some(pref)) {
+                                        ns::is_supported_mc_uri(uri)
+                                    } else {
+                                        matches!(
+                                            pref,
+                                            "a14" | "p14" | "c14" | "m" | "p15" | "a16" | "cx"
+                                        )
+                                    }
                                 });
                             if supported {
                                 matched_choice = Some(branch);
@@ -321,6 +714,11 @@ impl XmlElement {
             }
         }
         result
+    }
+
+    pub fn effective_children(&self) -> Vec<&XmlElement> {
+        let scope = NamespaceScope::new();
+        self.effective_children_with_scope(&scope)
     }
 }
 
@@ -487,24 +885,54 @@ impl<'a> Parser<'a> {
         Ok(&self.src[start..self.pos])
     }
 
+    fn parse_pi_body(raw_inner: &str) -> Result<(String, String), XmlError> {
+        let trimmed = raw_inner.trim_start();
+        if trimmed.is_empty() {
+            return Err(XmlError::Syntax(
+                "empty processing instruction target".to_string(),
+            ));
+        }
+        let mut split_idx = trimmed.len();
+        for (i, b) in trimmed.as_bytes().iter().enumerate() {
+            if is_xml_ws(*b) {
+                split_idx = i;
+                break;
+            }
+        }
+        let target = trimmed[..split_idx].to_string();
+        let data = trimmed[split_idx..].trim_start().to_string();
+        Ok((target, data))
+    }
+
     fn parse_document(&mut self) -> Result<XmlDocument, XmlError> {
         validate_xml10_str(self.src)?;
         let mut declaration = None;
+        let mut prolog = Vec::new();
         loop {
             self.skip_ws();
             if self.starts_with(b"<?") {
-                let end = self.src[self.pos..]
+                let end = self.src[self.pos + 2..]
                     .find("?>")
                     .ok_or(XmlError::UnexpectedEof("processing instruction"))?;
-                let slice = &self.src[self.pos..self.pos + end + 2];
-                if slice.starts_with("<?xml") && declaration.is_none() {
+                let inner = &self.src[self.pos + 2..self.pos + 2 + end];
+                let slice = &self.src[self.pos..self.pos + 2 + end + 2];
+                let is_xml_decl = inner.starts_with("xml")
+                    && inner.as_bytes().get(3).map_or(true, |&b| is_xml_ws(b));
+                if is_xml_decl && declaration.is_none() && prolog.is_empty() {
                     declaration = Some(slice.to_string());
+                } else {
+                    let (target, data) = Self::parse_pi_body(inner)?;
+                    self.bump_node_budget()?;
+                    prolog.push(XmlNode::ProcessingInstruction { target, data });
                 }
-                self.pos += end + 2;
+                self.pos += 2 + end + 2;
             } else if self.starts_with(b"<!--") {
                 let end = self.src[self.pos + 4..]
                     .find("-->")
                     .ok_or(XmlError::UnexpectedEof("comment"))?;
+                let comment = &self.src[self.pos + 4..self.pos + 4 + end];
+                self.bump_node_budget()?;
+                prolog.push(XmlNode::Comment(comment.to_string()));
                 self.pos += 4 + end + 3;
             } else if self.starts_with_ignore_ascii_case(b"<!DOCTYPE")
                 || self.starts_with_ignore_ascii_case(b"<!ENTITY")
@@ -518,7 +946,46 @@ impl<'a> Parser<'a> {
             }
         }
         let root = self.parse_element(0)?;
-        Ok(XmlDocument { declaration, root })
+        let mut epilog = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.pos >= self.bytes.len() {
+                break;
+            }
+            if self.starts_with(b"<!--") {
+                let end = self.src[self.pos + 4..]
+                    .find("-->")
+                    .ok_or(XmlError::UnexpectedEof("epilog comment"))?;
+                let comment = &self.src[self.pos + 4..self.pos + 4 + end];
+                self.bump_node_budget()?;
+                epilog.push(XmlNode::Comment(comment.to_string()));
+                self.pos += 4 + end + 3;
+            } else if self.starts_with(b"<?") {
+                let end = self.src[self.pos + 2..]
+                    .find("?>")
+                    .ok_or(XmlError::UnexpectedEof("epilog processing instruction"))?;
+                let inner = &self.src[self.pos + 2..self.pos + 2 + end];
+                let (target, data) = Self::parse_pi_body(inner)?;
+                self.bump_node_budget()?;
+                epilog.push(XmlNode::ProcessingInstruction { target, data });
+                self.pos += 2 + end + 2;
+            } else if self.starts_with_ignore_ascii_case(b"<!DOCTYPE")
+                || self.starts_with_ignore_ascii_case(b"<!ENTITY")
+                || self.starts_with(b"<!")
+            {
+                return Err(XmlError::ForbiddenConstruct(
+                    "DOCTYPE and DTD declarations are forbidden",
+                ));
+            } else {
+                break;
+            }
+        }
+        Ok(XmlDocument {
+            declaration,
+            prolog,
+            root,
+            epilog,
+        })
     }
 
     fn parse_element(&mut self, depth: usize) -> Result<XmlElement, XmlError> {
@@ -612,6 +1079,9 @@ impl<'a> Parser<'a> {
                 let end = self.src[self.pos + 4..]
                     .find("-->")
                     .ok_or(XmlError::UnexpectedEof("comment"))?;
+                let comment = &self.src[self.pos + 4..self.pos + 4 + end];
+                self.bump_node_budget()?;
+                children.push(XmlNode::Comment(comment.to_string()));
                 self.pos += 4 + end + 3;
             } else if self.starts_with(b"<![CDATA[") {
                 let end = self.src[self.pos + 9..]
@@ -619,7 +1089,7 @@ impl<'a> Parser<'a> {
                     .ok_or(XmlError::UnexpectedEof("cdata"))?;
                 let cdata = &self.src[self.pos + 9..self.pos + 9 + end];
                 self.bump_node_budget()?;
-                children.push(XmlNode::Text(cdata.to_string()));
+                children.push(XmlNode::CData(cdata.to_string()));
                 self.pos += 9 + end + 3;
             } else if self.starts_with_ignore_ascii_case(b"<!DOCTYPE")
                 || self.starts_with_ignore_ascii_case(b"<!ENTITY")
@@ -629,10 +1099,14 @@ impl<'a> Parser<'a> {
                     "DOCTYPE and ENTITY declarations are forbidden",
                 ));
             } else if self.starts_with(b"<?") {
-                let end = self.src[self.pos..]
+                let end = self.src[self.pos + 2..]
                     .find("?>")
                     .ok_or(XmlError::UnexpectedEof("pi"))?;
-                self.pos += end + 2;
+                let inner = &self.src[self.pos + 2..self.pos + 2 + end];
+                let (target, data) = Self::parse_pi_body(inner)?;
+                self.bump_node_budget()?;
+                children.push(XmlNode::ProcessingInstruction { target, data });
+                self.pos += 2 + end + 2;
             } else if self.bytes[self.pos] == b'<' {
                 let child = self.parse_element(depth + 1)?;
                 children.push(XmlNode::Element(child));
@@ -675,7 +1149,44 @@ pub fn parse_xml_with_limits<S: AsRef<str>>(
 enum SerializeFrame<'a> {
     Enter(&'a XmlElement, usize),
     Text(&'a str),
+    CData(&'a str),
+    Comment(&'a str),
+    Pi(&'a str, &'a str),
     Exit(&'a str),
+}
+
+fn write_cdata_safe(data: &str, out: &mut String) {
+    out.push_str("<![CDATA[");
+    let mut rest = data;
+    while let Some(pos) = rest.find("]]>") {
+        out.push_str(&rest[..pos]);
+        out.push_str("]]]]><![CDATA[>");
+        rest = &rest[pos + 3..];
+    }
+    out.push_str(rest);
+    out.push_str("]]>");
+}
+
+fn write_trivia_node(node: &XmlNode, out: &mut String) {
+    match node {
+        XmlNode::Comment(c) => {
+            out.push_str("<!--");
+            out.push_str(c);
+            out.push_str("-->");
+        }
+        XmlNode::ProcessingInstruction { target, data } => {
+            out.push_str("<?");
+            out.push_str(target);
+            if !data.is_empty() {
+                out.push(' ');
+                out.push_str(data);
+            }
+            out.push_str("?>");
+        }
+        XmlNode::CData(c) => write_cdata_safe(c, out),
+        XmlNode::Text(t) => out.push_str(&escape_xml_text(t)),
+        XmlNode::Element(el) => write_element_iterative(el, out),
+    }
 }
 
 fn write_element_iterative(root: &XmlElement, out: &mut String) {
@@ -702,11 +1213,33 @@ fn write_element_iterative(root: &XmlElement, out: &mut String) {
                     match child {
                         XmlNode::Element(c) => stack.push(SerializeFrame::Enter(c, depth + 1)),
                         XmlNode::Text(t) => stack.push(SerializeFrame::Text(t)),
+                        XmlNode::CData(c) => stack.push(SerializeFrame::CData(c)),
+                        XmlNode::Comment(c) => stack.push(SerializeFrame::Comment(c)),
+                        XmlNode::ProcessingInstruction { target, data } => {
+                            stack.push(SerializeFrame::Pi(target, data))
+                        }
                     }
                 }
             }
             SerializeFrame::Text(t) => {
                 out.push_str(&escape_xml_text(t));
+            }
+            SerializeFrame::CData(c) => {
+                write_cdata_safe(c, out);
+            }
+            SerializeFrame::Comment(c) => {
+                out.push_str("<!--");
+                out.push_str(c);
+                out.push_str("-->");
+            }
+            SerializeFrame::Pi(target, data) => {
+                out.push_str("<?");
+                out.push_str(target);
+                if !data.is_empty() {
+                    out.push(' ');
+                    out.push_str(data);
+                }
+                out.push_str("?>");
             }
             SerializeFrame::Exit(name) => {
                 out.push_str("</");
@@ -723,7 +1256,13 @@ pub fn serialize_xml(doc: &XmlDocument) -> String {
         Some(decl) => out.push_str(decl),
         None => out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"),
     }
+    for node in &doc.prolog {
+        write_trivia_node(node, &mut out);
+    }
     write_element_iterative(&doc.root, &mut out);
+    for node in &doc.epilog {
+        write_trivia_node(node, &mut out);
+    }
     out
 }
 

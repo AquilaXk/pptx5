@@ -954,7 +954,7 @@ impl PresentationSession {
                         XmlNode::Element(e) => {
                             !matches!(e.local_name(), "normAutofit" | "spAutoFit")
                         }
-                        XmlNode::Text(_) => true,
+                        _ => true,
                     });
                     body_pr
                         .children
@@ -981,7 +981,7 @@ impl PresentationSession {
                                             rpr.set_attr("i", i_val);
                                             rpr.children.retain(|n| match n {
                                                 XmlNode::Element(e) => e.local_name() != "latin",
-                                                XmlNode::Text(_) => true,
+                                                _ => true,
                                             });
                                             let mut lat = XmlElement::new("a:latin");
                                             lat.set_attr("typeface", font_family);

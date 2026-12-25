@@ -931,12 +931,10 @@ impl PresentationSession {
             .push(XmlNode::Element(XmlElement::new("a:masterClrMapping")));
         root.children.push(XmlNode::Element(clr_ovr));
 
-        let layout_doc = XmlDocument {
-            declaration: Some(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-            ),
+        let layout_doc = XmlDocument::new(
+            Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
             root,
-        };
+        );
         tx.write_part(
             &self.package,
             &layout_path,
@@ -1076,12 +1074,12 @@ impl PresentationSession {
                     "xmlns",
                     "http://schemas.openxmlformats.org/package/2006/relationships",
                 );
-                XmlDocument {
-                    declaration: Some(
+                XmlDocument::new(
+                    Some(
                         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
                     ),
                     root,
-                }
+                )
             }
         };
         let mut updated = false;

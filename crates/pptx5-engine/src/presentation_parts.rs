@@ -251,12 +251,10 @@ fn append_external_relationship(
                 "xmlns",
                 "http://schemas.openxmlformats.org/package/2006/relationships",
             );
-            XmlDocument {
-                declaration: Some(
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-                ),
+            XmlDocument::new(
+                Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
                 root,
-            }
+            )
         }
     };
     let mut idx = 1usize;
@@ -408,7 +406,7 @@ impl PresentationSession {
                                     XmlNode::Element(el) => el
                                         .attr_u32("id")
                                         .map_or(true, |id| !target_sids.contains(&id)),
-                                    XmlNode::Text(_) => true,
+                                    _ => true,
                                 });
                             }
                         }
@@ -653,12 +651,12 @@ impl PresentationSession {
                     authors_path,
                     "application/vnd.openxmlformats-officedocument.presentationml.commentAuthors+xml",
                 )?;
-                XmlDocument {
-                    declaration: Some(
+                XmlDocument::new(
+                    Some(
                         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
                     ),
                     root,
-                }
+                )
             }
         };
 
@@ -750,12 +748,12 @@ impl PresentationSession {
                     "xmlns:p",
                     "http://schemas.openxmlformats.org/presentationml/2006/main",
                 );
-                XmlDocument {
-                    declaration: Some(
+                XmlDocument::new(
+                    Some(
                         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
                     ),
                     root,
-                }
+                )
             }
         };
 
@@ -1441,7 +1439,7 @@ impl PresentationSession {
                 .ok_or(EngineError::MissingStructure("missing cNvPr"))?;
             cnv.children.retain(|n| match n {
                 XmlNode::Element(e) => e.local_name() != local_tag,
-                XmlNode::Text(_) => true,
+                _ => true,
             });
             if let Some(el) = built_el {
                 cnv.children.push(XmlNode::Element(el));
@@ -1652,7 +1650,7 @@ impl PresentationSession {
             if let Some(existing) = target_emb {
                 existing.children.retain(|n| match n {
                     XmlNode::Element(e) => e.local_name() != style_slot.local_tag(),
-                    XmlNode::Text(_) => true,
+                    _ => true,
                 });
                 let mut slot_el = XmlElement::new(style_slot.ooxml_tag());
                 slot_el.set_attr("r:id", rid);

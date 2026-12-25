@@ -323,12 +323,10 @@ impl PresentationSession {
                 root.children.push(XmlNode::Element(el));
             }
         }
-        let doc = XmlDocument {
-            declaration: Some(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
-            ),
+        let doc = XmlDocument::new(
+            Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
             root,
-        };
+        );
         tx.write_part(
             &self.package,
             "docProps/core.xml",

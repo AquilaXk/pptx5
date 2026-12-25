@@ -190,30 +190,75 @@ fn child_rank_in_parent(parent_local: &str, child_local: &str) -> u16 {
 
 pub fn canonicalize_ooxml_element(el: &mut XmlElement) {
     let parent_local = el.local_name().to_string();
-    let has_only_elements_or_ws = el.children.iter().all(|n| match n {
-        XmlNode::Element(_) => true,
+    let has_only_elements_or_trivia = el.children.iter().all(|n| match n {
+        XmlNode::Element(_) | XmlNode::Comment(_) | XmlNode::ProcessingInstruction { .. } => true,
         XmlNode::Text(t) => t.trim().is_empty(),
+        XmlNode::CData(_) => false,
     });
 
-    if has_only_elements_or_ws
+    if has_only_elements_or_trivia
         && parent_local != "spTree"
         && parent_local != "grpSp"
         && parent_local != "p"
     {
-        el.children.sort_by_key(|n| match n {
-            XmlNode::Element(c) => child_rank_in_parent(&parent_local, c.local_name()),
-            XmlNode::Text(_) => 0,
-        });
+        // Attach each trivia node to the rank of its immediately following element so comments
+        // and PIs remain associated with their target element during OOXML canonicalization.
+        let n = el.children.len();
+        let mut ranks = vec![1000u16; n];
+        let mut next_el_rank = 1000u16;
+        for i in (0..n).rev() {
+            match &el.children[i] {
+                XmlNode::Element(c) => {
+                    next_el_rank = child_rank_in_parent(&parent_local, c.local_name());
+                    ranks[i] = next_el_rank;
+                }
+                XmlNode::Text(_)
+                | XmlNode::CData(_)
+                | XmlNode::Comment(_)
+                | XmlNode::ProcessingInstruction { .. } => {
+                    ranks[i] = next_el_rank;
+                }
+            }
+        }
+        let mut indexed: Vec<(u16, usize, XmlNode)> = el
+            .children
+            .drain(..)
+            .enumerate()
+            .map(|(i, node)| (ranks[i], i, node))
+            .collect();
+        indexed.sort_by_key(|(rank, orig_idx, _)| (*rank, *orig_idx));
+        el.children = indexed.into_iter().map(|(_, _, node)| node).collect();
     } else if parent_local == "spTree" || parent_local == "grpSp" {
-        el.children.sort_by_key(|n| match n {
-            XmlNode::Element(c) => match c.local_name() {
-                "nvGrpSpPr" => 0u16,
-                "grpSpPr" => 1u16,
-                "extLst" => 2000u16,
-                _ => 10u16,
-            },
-            XmlNode::Text(_) => 0u16,
-        });
+        let n = el.children.len();
+        let mut ranks = vec![10u16; n];
+        let mut next_el_rank = 10u16;
+        for i in (0..n).rev() {
+            match &el.children[i] {
+                XmlNode::Element(c) => {
+                    next_el_rank = match c.local_name() {
+                        "nvGrpSpPr" => 0u16,
+                        "grpSpPr" => 1u16,
+                        "extLst" => 2000u16,
+                        _ => 10u16,
+                    };
+                    ranks[i] = next_el_rank;
+                }
+                XmlNode::Text(_)
+                | XmlNode::CData(_)
+                | XmlNode::Comment(_)
+                | XmlNode::ProcessingInstruction { .. } => {
+                    ranks[i] = next_el_rank;
+                }
+            }
+        }
+        let mut indexed: Vec<(u16, usize, XmlNode)> = el
+            .children
+            .drain(..)
+            .enumerate()
+            .map(|(i, node)| (ranks[i], i, node))
+            .collect();
+        indexed.sort_by_key(|(rank, orig_idx, _)| (*rank, *orig_idx));
+        el.children = indexed.into_iter().map(|(_, _, node)| node).collect();
     }
 
     for node in &mut el.children {
