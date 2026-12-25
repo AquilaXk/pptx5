@@ -1,4 +1,4 @@
-# cargo-deny policy for pptx5 (zero external dependencies, permissive clean-room)
+# cargo-deny policy for pptx5 (zero external dependencies, permissive pure-Rust)
 
 [graph]
 all-features = true

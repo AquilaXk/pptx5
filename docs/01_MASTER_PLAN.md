@@ -1,8 +1,8 @@
-# pptx5 Clean-Room Master Plan
+# pptx5 Master Plan
 
-## Scope and Clean-Room Governance
+## Scope and Engineering Governance
 
-`pptx5` targets ECMA-376 PresentationML and DrawingML (`.pptx`) exclusively. Specification analysis covers algorithm flow, ECMA-376 edge cases, and permissive upstream `.pptx` fixture corpora (MIT and Apache-2.0, attributed in `THIRD_PARTY_NOTICES.md`). Copyleft (GPL/AGPL) source code is strictly excluded from inspection. Automated structural verification (`scripts/cleanroom_audit.py`) enforces zero identifier carryover, zero forbidden brand/repo mentions, zero external Cargo dependencies, zero `allow(unsafe_code)`, and zero `unsafe` blocks across all 11 workspace crates.
+`pptx5` targets ECMA-376 PresentationML and DrawingML (`.pptx`) exclusively. Specification analysis covers algorithm flow, ECMA-376 edge cases, and permissive upstream `.pptx` fixture corpora (MIT and Apache-2.0, attributed in `THIRD_PARTY_NOTICES.md`). Copyleft (GPL/AGPL) source code is strictly excluded from inspection. Automated structural verification (`scripts/hygiene_audit.py`) enforces zero identifier carryover, zero forbidden brand/repo mentions, zero external Cargo dependencies, zero `allow(unsafe_code)`, and zero `unsafe` blocks across all 11 workspace crates.
 
 ## Phase Roadmap and Completion Status
 

@@ -208,7 +208,7 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
     assert!(sess.redo());
 
     sess.set_core_properties(&CoreProperties {
-        title: "Clean-Room Parity Suite".to_string(),
+        title: "Pure-Rust Parity Suite".to_string(),
         subject: "ECMA-376".to_string(),
         creator: "pptx5".to_string(),
         keywords: "rust,wasm,ooxml".to_string(),
@@ -217,7 +217,7 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
         revision: "7".to_string(),
     })
     .expect("set_core_properties");
-    assert_eq!(sess.core_properties().title, "Clean-Room Parity Suite");
+    assert_eq!(sess.core_properties().title, "Pure-Rust Parity Suite");
 
     sess.set_notes_slide_text(s1, "Speaker notes line 1\nSpeaker notes line 2")
         .expect("set_notes_slide_text");
@@ -362,14 +362,11 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
                 ),
         )
         .unwrap();
-    std::fs::write(
-        "/tmp/pr6_greenfield.pptx",
-        clean_deck.export_pptx().unwrap(),
-    )
-    .unwrap();
-    std::fs::write(
-        "/tmp/pr6_ours.png",
-        clean_deck.render_slide_png(0, 96.0).unwrap(),
-    )
-    .unwrap();
+    let tmp_dir = std::env::temp_dir();
+    let pptx_out = tmp_dir.join("pr6_greenfield.pptx");
+    let png_out = tmp_dir.join("pr6_ours.png");
+    std::fs::write(&pptx_out, clean_deck.export_pptx().unwrap()).unwrap();
+    std::fs::write(&png_out, clean_deck.render_slide_png(0, 96.0).unwrap()).unwrap();
+    let _ = std::fs::remove_file(&pptx_out);
+    let _ = std::fs::remove_file(&png_out);
 }

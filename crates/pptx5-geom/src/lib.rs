@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Clean-room ECMA-376 DrawingML Geometry Engine:
+//! Pure-Rust ECMA-376 DrawingML Geometry Engine:
 //! 17-operator Guide Evaluator, 187 Preset Geometries, <a:custGeom> Compiler, and PathArena.
 
 /// Contiguous path command arena and adaptive curve flattener.

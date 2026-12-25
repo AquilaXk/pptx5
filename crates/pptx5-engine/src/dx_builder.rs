@@ -159,6 +159,177 @@ impl PresentationBuilder {
     pub fn to_pptx_bytes(self) -> Result<Vec<u8>, EngineError> {
         self.session.export_pptx()
     }
+
+    /// Creates a rich 3-slide sample presentation (title, styled table, chart, shapes, CJK text, speaker notes).
+    pub fn sample() -> Result<Self, EngineError> {
+        let session = build_sample_presentation()?;
+        Ok(Self {
+            session,
+            used_initial_slide: true,
+        })
+    }
+}
+
+/// Builds a rich multi-slide widescreen 16:9 sample presentation containing a title slide,
+/// styled table, clustered column chart, vector shapes, CJK text, and speaker notes.
+pub fn build_sample_presentation() -> Result<PresentationSession, EngineError> {
+    let mut session = PresentationBuilder::new_widescreen()?
+        .slide(|s| {
+            s.shape_inches(
+                PresetId::RECT,
+                [0.0, 0.0, 13.333, 1.35],
+                Some(RgbColor {
+                    r: 23,
+                    g: 37,
+                    b: 84,
+                }),
+                None,
+            )?;
+            s.title("pptx5 Sample Presentation")?;
+            s.shape_inches(
+                PresetId::RECT,
+                [0.6, 1.85, 11.9, 1.2],
+                Some(RgbColor {
+                    r: 239,
+                    g: 246,
+                    b: 255,
+                }),
+                Some("Pure-Rust ECMA-376 Engine · 한국어 CJK 텍스트 · Deterministic Rendering"),
+            )?;
+            s.shape_inches(
+                PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
+                [0.6, 3.55, 3.7, 2.5],
+                Some(RgbColor {
+                    r: 37,
+                    g: 99,
+                    b: 235,
+                }),
+                Some("4x4 MSAA Rasterizer"),
+            )?;
+            s.shape_inches(
+                PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
+                [4.75, 3.55, 3.7, 2.5],
+                Some(RgbColor {
+                    r: 13,
+                    g: 148,
+                    b: 136,
+                }),
+                Some("Cost-Based Optimizer"),
+            )?;
+            s.shape_inches(
+                PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
+                [8.9, 3.55, 3.7, 2.5],
+                Some(RgbColor {
+                    r: 234,
+                    g: 88,
+                    b: 12,
+                }),
+                Some("Zero-Copy WASM SDK"),
+            )?;
+            Ok(())
+        })?
+        .slide(|s| {
+            s.title("Quarterly Metrics & Styled Table")?;
+            let tbl = crate::TableBuilder::on_slide(1, 300, 4, 3)
+                .name("SampleMetricsTable")
+                .at_emu(548_640, 1_550_000)
+                .col_widths_emu(&[4_000_000, 3_400_000, 3_400_000])
+                .row_heights_emu(&[680_000, 620_000, 620_000, 620_000])
+                .cell_text(0, 0, "Metric")
+                .cell_text(0, 1, "Q1")
+                .cell_text(0, 2, "Q2")
+                .cell_text(1, 0, "Parse (ms)")
+                .cell_text(1, 1, "4.8")
+                .cell_text(1, 2, "3.9")
+                .cell_text(2, 0, "Render 1280x720 (ms)")
+                .cell_text(2, 1, "2.6")
+                .cell_text(2, 2, "2.1")
+                .cell_text(3, 0, "Visual Parity (%)")
+                .cell_text(3, 1, "94.1")
+                .cell_text(3, 2, "96.4");
+            s.apply_table(tbl)?;
+            s.shape_inches(
+                PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
+                [0.6, 5.2, 11.8, 1.3],
+                Some(RgbColor {
+                    r: 241,
+                    g: 245,
+                    b: 249,
+                }),
+                Some("지표 요약: 무손실 OPC 왕복과 결정적 PDF/PNG 출력 검증"),
+            )?;
+            Ok(())
+        })?
+        .slide(|s| {
+            s.title("Performance Chart & Vector Shapes")?;
+            let chart =
+                crate::ChartBuilder::on_slide(2, 500, crate::ChartKindSpec::ClusteredColumn)
+                    .categories(["Q1", "Q2", "Q3", "Q4"])
+                    .at_emu(548_640, 1_450_000)
+                    .size_emu(7_400_000, 4_500_000)
+                    .add_series(
+                        crate::ChartSeriesSpec::new("Throughput", vec![48.0, 64.0, 78.0, 92.0])
+                            .color_rgb(RgbColor {
+                                r: 37,
+                                g: 99,
+                                b: 235,
+                            }),
+                    )
+                    .add_series(
+                        crate::ChartSeriesSpec::new("Target", vec![50.0, 60.0, 75.0, 90.0])
+                            .color_rgb(RgbColor {
+                                r: 16,
+                                g: 185,
+                                b: 129,
+                            }),
+                    );
+            s.apply_chart(chart)?;
+            s.shape_inches(
+                PresetId::from_name("ellipse").unwrap_or(PresetId::RECT),
+                [9.1, 1.75, 3.3, 1.8],
+                Some(RgbColor {
+                    r: 245,
+                    g: 158,
+                    b: 11,
+                }),
+                Some("DrawingML Vector"),
+            )?;
+            s.shape_inches(
+                PresetId::from_name("diamond").unwrap_or(PresetId::RECT),
+                [9.4, 3.95, 2.7, 2.3],
+                Some(RgbColor {
+                    r: 99,
+                    g: 102,
+                    b: 241,
+                }),
+                Some("성능 차트 및 도형"),
+            )?;
+            Ok(())
+        })?
+        .build();
+
+    session.set_core_properties(&crate::CoreProperties {
+        title: "pptx5 Sample Presentation".to_string(),
+        subject: "ECMA-376 PresentationML Sample Deck".to_string(),
+        creator: "pptx5".to_string(),
+        keywords: "pptx,ooxml,ecma-376,rust,wasm".to_string(),
+        description: "Multi-slide sample deck with title, styled table, chart, shapes, CJK text, and speaker notes.".to_string(),
+        last_modified_by: "pptx5".to_string(),
+        revision: "1".to_string(),
+    })?;
+    session.set_notes_slide_text(
+        0,
+        "Slide 1 speaker notes: pptx5 pure-Rust engine overview and CJK text rendering.",
+    )?;
+    session.set_notes_slide_text(
+        1,
+        "Slide 2 speaker notes: quarterly metrics and DrawingML table layout.",
+    )?;
+    session.set_notes_slide_text(
+        2,
+        "Slide 3 speaker notes: ChartML clustered column and DrawingML vector shapes.",
+    )?;
+    Ok(session)
 }
 
 /// Fluent slide-scoped authoring handle created by `PresentationBuilder::slide`.

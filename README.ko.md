@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/pptx5-logo.svg" width="80" alt="pptx5">
+</p>
+
 <h1 align="center">pptx5</h1>
 
 <p align="center">
@@ -15,10 +19,11 @@
 
 <p align="center">
   <a href="#빠른-시작"><b>빠른 시작</b></a> ·
-  <a href="#npm--webassembly-sdk"><b>npm SDK</b></a> ·
+  <a href="#api-및-cli"><b>API &amp; CLI</b></a> ·
+  <a href="#벤치마크-및-시각-일치율"><b>벤치마크</b></a> ·
   <a href="#아키텍처"><b>아키텍처</b></a> ·
-  <a href="#개발"><b>개발</b></a> ·
-  <a href="README.md">English</a> | 한국어
+  <a href="#문서"><b>문서</b></a> ·
+  <a href="README.md">English</a> | <b>한국어</b>
 </p>
 
 `pptx5`는 **외부 의존성 없는 11개 Rust 크레이트**와 무의존 **WebAssembly npm 패키지**(`@aquilaxk/pptx5-wasm`)로 ECMA-376 PresentationML(`.pptx`) 문서를 파싱, 조회, 편집, 렌더링, 내보내기합니다. 중복을 제거한 **208개 업스트림 `.pptx` 코퍼스**로 검증합니다.
@@ -27,37 +32,23 @@
 
 - **외부 의존성 0개.** `Cargo.lock`에는 워크스페이스 크레이트 11개만 들어 있으며 `@aquilaxk/pptx5-wasm`도 외부 npm 런타임 의존성을 두지 않습니다.
 - **메모리 안전성과 Fail-Closed 입력 방어.** 11개 크레이트 전체에 `#![forbid(unsafe_code)]`를 적용했고(`unsafe` 블록 `0`개, `allow(unsafe_code)` `0`개, 라이브러리 `.unwrap()`·`todo!()` `0`개) `ArchiveLimits`가 ZIP·XML·코덱 폭탄이나 손상된 입력을 거부합니다.
-- **4x4 MSAA 벡터·래스터 엔진.** 순수 Rust 소프트웨어 래스터라이저와 SVG 내보내기를 갖추었습니다. 64비트 `DirtyTileBitboard` 증분 다시 그리기로 `1280x720` 편집을 중앙값 `1.340 ms`에 끝내며, 네이티브 `pptx5_cli` PNG와 브라우저 `wasm32` RGBA8 사이에서 **100.000% `0-LSB` 바이트 일치**를 확인합니다.
-- **비용 기반 쿼리 옵티마이저.** `Balanced`, `LowLatency`, `LowMemory`, `InteractiveTile` 프로필을 고르는 슬라이드 쿼리 플래너와 `explain-query`, BM25 전문 검색, 의미 기반 문서 비교(`diff`), 접근성 점검을 제공합니다.
-- **작성 SDK와 다중 포맷 내보내기.** 실행 취소·다시 실행, 차트, 표, 발표자 노트를 포함한 슬라이드를 작성·수정하고 `.pptx`, `.pdf`, `.odp`, 단독 실행 HTML 플레이어, SVG, Markdown, 스토리보드 JSON으로 내보냅니다.
+- **4x4 MSAA 벡터·래스터 엔진과 호스트 글꼴 독립성.** 64비트 `DirtyTileBitboard` 증분 다시 그리기로 `1280x720` 편집을 중앙값 `1.340 ms`에 끝내며, 번들 SIL OFL 1.1 `Carlito` 글꼴(`PPTX5_FONT_DIR`)을 지원하고 네이티브 `pptx5_cli` PNG와 브라우저 `wasm32` RGBA8 사이에서 **100.000% `0-LSB` 바이트 일치**를 보장합니다.
+- **비용 기반 쿼리 옵티마이저.** `Balanced`, `LowLatency`, `LowMemory`, `InteractiveTile` 프로필을 고르는 슬라이드 쿼리 플래너와 `explain-query`, BM25 전문 검색, 의미 기반 비교(`diff`), 픽셀 비교(`render-diff`), WCAG 2.1 접근성 점검을 제공합니다.
+- **작성 SDK와 다중 포맷 내보내기.** 실행 취소·다시 실행, 차트, 표, CJK 텍스트, 발표자 노트를 포함한 샘플(`init-sample` 및 WASM `createSample()`)을 작성·수정하고 `.pptx`, 결정적 `.pdf`, `.odp`, 단독 실행 HTML 플레이어, SVG, Markdown, 스토리보드 JSON으로 내보냅니다.
 - **브라우저 WebGPU/Canvas2D 런타임과 샌드박스 임베드.** WebGPU에서 Canvas2D로 자동 폴백하는 `createSlideRenderer`, React·Vue·CustomElement(`<pptx5-slide-surface>`) 어댑터, CSP 안전 Studio, **19/19 호스트 오피스 셸 `MessagePort` 임베드 규약**(`pptx5-connect`, `host-fonts-v1`, `document-change-events-v1`, 64 MiB transferable `ArrayBuffer` `loadFile`)을 포함합니다.
 
-<details>
-<summary>헤드리스 참조 렌더러 시각 일치율 (96 DPI, 비어 있지 않은 36개 슬라이드 / 23개 문서)</summary>
+## 지원 포맷 및 출력
 
-`.github/workflows/regression.yml`에서 양방향 대칭 `±1px`(`(our->ref) AND (ref->our)`) 지표와 CI 회귀 기준(`--min-w16 90.0 --min-fg-w16 55.0 --min-ssim 0.88`)으로 측정한 결과입니다.
-
-| 지표 | 36슬라이드 / 23문서 평균 |
-| :--- | ---: |
-| 전체 슬라이드 정확 일치 (`0-LSB`) | **89.001%** |
-| 전체 슬라이드 `within16` | **93.890%** |
-| 전체 슬라이드 대칭 `±1px within16` | **94.377%** |
-| **전경 영역 `within16`** | **61.118%** |
-| **전경 영역 대칭 `±1px within16`** | **65.044%** |
-| 평균 절대 오차 (`MAE`, 0–255) | **6.215** |
-| 구조적 유사도 (`SSIM`) | **0.9080** |
-
-주요 업스트림 슬라이드 결과:
-- `shp-autoshape-adjustments.pptx#0`: `w16 99.96%`, `FG±1 93.97%`, `MAE 0.019`, `SSIM 0.9998`
-- `SmartArt.pptx#0`: `w16 99.55%`, `FG_w16 98.27%`, `MAE 0.231`, `SSIM 0.9984`
-- `dml-effect.pptx#0`: `w16 99.70%`, `FG±1 94.01%`, `MAE 0.169`, `SSIM 0.9969`
-- `test.pptx#2`: `w16 99.28%`, `FG±1 99.33%`, `MAE 0.924`, `SSIM 0.9840`
-- `objects.pptx#16` (SmartArt): `w16 98.90%`, `FG±1 90.90%`, `MAE 1.247`, `SSIM 0.9842`
-- `docs__example__table-stale-frame__source.pptx#0`: `w16 99.02%`, `FG±1 95.50%`, `MAE 0.848`, `SSIM 0.9805`
-- `pie-chart.pptx#0`: `w16 95.83%`, `FG_w16 73.58%`, `MAE 5.835`, `SSIM 0.9301`
-- `docs__example__embedded-font__source.pptx#0`: `w16 96.07%`, `FG±1 96.04%`, `MAE 4.683`, `SSIM 0.9292`
-
-</details>
+| 포맷 / 출력 | 읽기 | 쓰기 | 렌더링 | 비고 / 표준 |
+| :--- | :---: | :---: | :---: | :--- |
+| **ECMA-376 PresentationML** (`.pptx`) | 지원 | 지원 | 지원 | 무손실 OPC ZIP/XML 왕복, 187개 프리셋 도형, `<a:custGeom>`, 41종 WordArt, 9단계 텍스트 캐스케이드, 78개 표 스타일, SmartArt, 73종 차트 + `.xlsx` 동기화, 22종 OMML 수식, SMIL `<p:timing>`, 52종 화면 전환 + Morph |
+| **PNG / RGBA8 / BGRA8** | 지원 | 지원 | 지원 | 순수 Rust 4x4 MSAA 래스터라이저, 64비트 `DirtyTileBitboard`, 제로카피 WASM 선형 메모리, `render-diff` 픽셀·MAE·RMSE·PSNR·SSIM 검증 |
+| **SVG** (`.svg`) | 지원 | 지원 | 지원 | 벡터 슬라이드 내보내기(`pptx5_cli render` / `exportSlideSvg`) 및 `asvg:svgBlip` 디코딩 |
+| **벡터 PDF 1.4** (`.pdf`) | — | 지원 | — | 바이트 단위 재현 가능한 다중 페이지 벡터 PDF 내보내기(`export-pdf` / `pptx5_export_pdf`) |
+| **ODF 1.2 프레젠테이션** (`.odp`) | — | 지원 | — | 표, 그라데이션, 발표자 노트, 화면 전환을 포함한 벡터 ODF 1.2 내보내기 |
+| **단독 실행 HTML5 플레이어** (`.html`) | — | 지원 | 지원 | CSS3 전환, 클릭 단계 SMIL, `?mode=list` 목록 보기, 실시간 검색 포함 단일 파일 플레이어 |
+| **Markdown 및 스토리보드 JSON** | — | 지원 | — | 구조화 개요(`export_presentation_markdown_outline`) 및 발표 시간 추정 스토리보드 JSON |
+| **내장 미디어 및 글꼴** | 지원 | 지원 | 지원 | PNG·JPEG·GIF·BMP·TIFF·WMF/EMF/EMF+, CFBF OLE10, SFNT TrueType/CFF + ODTTF 내장 글꼴, 번들 OFL `Carlito`(`PPTX5_FONT_DIR`) |
 
 ## 빠른 시작
 
@@ -70,9 +61,12 @@ git clone https://github.com/AquilaXk/pptx5.git
 cd pptx5
 cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 
-./target/release/pptx5_cli inspect deck.pptx
-./target/release/pptx5_cli render deck.pptx 0 slide0.png slide0.svg 96
-./target/release/pptx5_cli export-pdf deck.pptx deck.pdf
+export PPTX5_FONT_DIR="$PWD/assets/fonts"
+./target/release/pptx5_cli init-sample -o sample.pptx
+./target/release/pptx5_cli validate sample.pptx
+./target/release/pptx5_cli inspect sample.pptx
+./target/release/pptx5_cli render sample.pptx 0 slide0.png slide0.svg 96
+./target/release/pptx5_cli export-pdf sample.pptx sample.pdf
 ```
 
 ### npm SDK 및 대화형 Studio
@@ -81,15 +75,31 @@ cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 npm install @aquilaxk/pptx5-wasm
 ```
 
-소스 체크아웃에서 무의존 CSP 안전 대화형 Studio를 실행합니다.
+소스 체크아웃에서 전체 빌드·검증 파이프라인을 실행하거나 CSP 안전 Studio를 띄울 수 있습니다.
 
 ```bash
+./scripts/build_all.sh
 npm run dev   # http://127.0.0.1:4175
 ```
 
-## npm & WebAssembly SDK
+## API 및 CLI
 
-`@aquilaxk/pptx5-wasm`은 컴파일된 ESM 모듈, TypeScript 타입 선언, `--remap-path-prefix`로 빌드한 결정적 `pptx5_wasm.wasm` 바이너리(**75개 export**, 호스트 경로 노출 `0`건), `HtmlCanvas2dSink`, `BrowserWebGpuSink`, React·Vue·CustomElement 어댑터, 호스트 오피스 셸 `MessagePort` 임베드 런타임을 함께 배포합니다. 하위 경로 export와 임베드 규약 상세는 [web/README.md](web/README.md)에 있습니다.
+### Rust 파사드 (`pptx5`)
+
+```rust
+use pptx5::{build_sample_presentation, inspect_presentation, validate_presentation};
+
+let session = build_sample_presentation()?;
+let report = inspect_presentation(&session)?;
+assert_eq!(report.slide_count, 3);
+assert!(validate_presentation(&session)?.valid);
+let pdf = session.export_vector_pdf()?;
+assert!(pdf.starts_with(b"%PDF-1."));
+```
+
+### npm & WebAssembly SDK (`@aquilaxk/pptx5-wasm`)
+
+`@aquilaxk/pptx5-wasm`은 컴파일된 ESM 모듈(12개 하위 경로 export), TypeScript 타입 선언, `--remap-path-prefix`로 빌드한 결정적 `pptx5_wasm.wasm` 바이너리(**76개 export**, 호스트 경로 노출 `0`건), `HtmlCanvas2dSink`, `BrowserWebGpuSink`, React·Vue·CustomElement 어댑터, 호스트 오피스 셸 `MessagePort` 임베드 런타임을 함께 배포합니다. 자세한 사용법은 [web/README.md](web/README.md)에 있습니다.
 
 ```ts
 import {
@@ -99,15 +109,15 @@ import {
   instantiatePptx5Wasm,
 } from "@aquilaxk/pptx5-wasm";
 
-const wasm = await instantiatePptx5Wasm(new URL("./pptx5_wasm.wasm", import.meta.url));
+const wasm = await instantiatePptx5Wasm(new URL("./dist/pptx5_wasm.wasm", import.meta.url));
 const created = Pptx5WasmBridge.create(wasm);
 if (!created.ok) throw new Error(created.reason);
 
 const bridge = created.value;
-const opened = bridge.openSession(pptxBytes);
-if (!opened.ok) throw new Error(opened.reason);
+const sample = bridge.createSample();
+if (!sample.ok) throw new Error(sample.reason);
 
-const handle = opened.value;
+const handle = sample.value;
 const mounted = bridge.mountSlide({ handle, slideIndex: 0, dpi: 96 });
 if (!mounted.ok) throw new Error(mounted.reason);
 
@@ -134,76 +144,106 @@ if (builder.ok) {
 }
 ```
 
+<details>
+<summary>전체 CLI 하위 명령어 및 @aquilaxk/pptx5-wasm 하위 경로 export 목록</summary>
+
+| CLI 명령어 | 용도 |
+| :--- | :--- |
+| `pptx5_cli init-sample -o <out.pptx>` | 제목·표·차트·도형·CJK 텍스트·발표자 노트를 포함한 3슬라이드 샘플 생성 |
+| `pptx5_cli render <in.pptx> <slide> <out.png> <out.svg> [dpi]` | 슬라이드를 4x4 MSAA RGBA PNG와 벡터 SVG로 렌더링 |
+| `pptx5_cli render-diff <a.png> <b.png> [--threshold <pct>] [--diff-out <out.png>]` | 픽셀·MAE·RMSE·PSNR·SSIM JSON 비교 및 차이 PNG 생성(임계값 초과 시 종료 코드 `2`) |
+| `pptx5_cli inspect <in.pptx>` / `validate <in.pptx>` / `diff <a.pptx> <b.pptx>` | 구조 검사, OPC + PresentationML 검증, 의미 기반 슬라이드 비교 |
+| `pptx5_cli explain-query <in.pptx> <slide> [profile] [vp...]` / `explain` | 비용 기반 쿼리 옵티마이저 실행 계획 확인 |
+| `pptx5_cli export-pdf` / `export-html` / `export-odp` / `roundtrip` | 결정적 PDF 1.4, 단독 실행 HTML5 플레이어, ODF 1.2 `.odp`, 무손실 왕복 저장 |
+| `pptx5_cli bench [<in.pptx>] [iters] [--json]` / `bench_table` / `bench_chart` / `bench_dirty` / `bench-swar` | 구조화 JSON 및 텍스트 마이크로 벤치마크 |
+
+**`@aquilaxk/pptx5-wasm` export (12개):** `.`, `./bridge`, `./sdk`, `./editor`, `./renderers`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/custom-element`, `./wasm`, `./provenance`.
+
+</details>
+
+## 벤치마크 및 시각 일치율
+
+슬라이드별 상세 일치율 표, 런타임 간 결정성 검증, `PPTX5_FONT_DIR` 사용법은 [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md)에 정리했습니다.
+
+| 검증 지표 | 측정 결과 |
+| :--- | ---: |
+| 네이티브 CLI PNG == 브라우저 WASM RGBA8 (업스트림 3슬라이드) | **100.000% `0-LSB`** (`0` 바이트 차이) |
+| 자체 왕복 시각 게이트 (`init-sample` -> `roundtrip` -> `render-diff`) | **`0.0000%`** 불일치 (**SSIM `1.000000`**) |
+| 벡터 PDF 결정성 (`export-pdf` 2회 실행 + `cmp -s`) | **100% 바이트 동일** |
+| 헤드리스 참조 전체 슬라이드 `within16` (96 DPI, 36슬라이드 / 23문서) | **93.890%** (`±1px` **94.377%**) |
+| 헤드리스 참조 전경 영역 `within16` / `±1px` | **61.118%** / **65.044%** |
+| 헤드리스 참조 평균 `MAE` (0–255) / `SSIM` | **6.215** / **0.9080** |
+
+순수 Rust 벤치마크 (`cargo bench --workspace --locked`):
+
+| 단계 | 중앙값 |
+| :--- | ---: |
+| SWAR XML 프리 스캔 (`320 KiB`) | `148.46 us` |
+| `objects.pptx` 파싱·열기 | `6.98 ms` |
+| 레이아웃 해석 (`objects.pptx#3` 표) | `194.75 us` |
+| 비용 기반 옵티마이저 (`4`개 프로필) | `4.04 us` |
+| `1280x720` 전체 4x4 MSAA 소프트웨어 래스터 | `2.210 ms` |
+| 64비트 `DirtyTileBitboard` 증분 편집 | `1.340 ms` |
+
 ## 아키텍처
 
-`pptx5`는 엄격한 계층형 크레이트 의존 그래프를 유지합니다. `pptx5-raster`는 `pptx5-opc`, `pptx5-geom`, `pptx5-model`, `pptx5-layout`에만 의존하며(공유 컴파일 씬 타입은 `pptx5-layout::compiled_scene`에 두어 `pptx5-raster -> pptx5-query` 역의존을 차단) `pptx5-wasm`과 `pptx5-cli`는 `pptx5` 파사드 크레이트를 통해 진입합니다.
+`pptx5`는 엄격한 계층형 크레이트 의존 그래프를 유지합니다. `pptx5-raster`는 `pptx5-opc`, `pptx5-geom`, `pptx5-model`, `pptx5-layout`에만 의존하며(공유 컴파일 씬 타입은 `pptx5-layout::compiled_scene`에 두어 `pptx5-raster -> pptx5-query` 역의존을 차단) `pptx5-wasm`과 `pptx5-cli`는 `pptx5` 파사드 크레이트를 통해 진입합니다. 자세한 구조는 [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md)에 있습니다.
 
 <details>
 <summary>저장소 구조</summary>
 
-```
+```text
 pptx5/
+├── assets/
+│   ├── pptx5-logo.svg   # 프로젝트 벡터 로고
+│   └── fonts/           # 번들 SIL OFL 1.1 Carlito 참조 글꼴 (PPTX5_FONT_DIR)
 ├── crates/
 │   ├── pptx5-opc/       # Fail-Closed ZIP/OPC 컨테이너 파서, 관계 해석 및 아카이브 한도
 │   ├── pptx5-xml/       # SWAR XML 프리 스캐너, 제로카피 토크나이저 및 네임스페이스 해석기
 │   ├── pptx5-geom/      # EMU 연산, 프리셋 도형 경로, 변환 행렬 및 2D/3D 프리미티브
 │   ├── pptx5-model/     # PresentationML DOM, 테마, 표, 차트, SmartArt 및 텍스트 런
-│   ├── pptx5-layout/    # 마스터·레이아웃 상속, 텍스트 줄바꿈 및 컴파일 씬 IR
+│   ├── pptx5-layout/    # 마스터·레이아웃 상속, 텍스트 줄바꿈, FontRegistry 및 컴파일 씬 IR
 │   ├── pptx5-query/     # 비용 기반 쿼리 플래너, BM25 검색, 의미 diff 및 접근성 점검
 │   ├── pptx5-raster/    # 4x4 MSAA 소프트웨어 래스터라이저, DirtyTileBitboard 및 SVG/PDF 코덱
 │   ├── pptx5-engine/    # PresentationSession, 증분 편집기, 실행 취소·다시 실행 및 내보내기
-│   ├── pptx5/           # 통합 파사드 크레이트 및 작성 SDK
+│   ├── pptx5/           # 통합 파사드 크레이트, 작성 SDK 및 실행 가능한 doctest
 │   ├── pptx5-cli/       # 네이티브 CLI 바이너리 (pptx5_cli)
-│   └── pptx5-wasm/      # 제로카피 wasm32-unknown-unknown cdylib (75개 export)
+│   └── pptx5-wasm/      # 제로카피 wasm32-unknown-unknown cdylib (76개 export)
 ├── web/                 # @aquilaxk/pptx5-wasm ESM 런타임, WebGPU/Canvas2D, 임베드 및 Studio
 ├── benches/             # 순수 Rust 워크스페이스 벤치마크 (engine_benchmarks.rs)
-├── docs/                # 아키텍처 및 엔진 동등성 계획 문서
-├── scripts/             # 클린룸 감사, WASM 런타임 점검 및 시각 일치율 검증 스크립트
+├── docs/                # 아키텍처 명세, 픽셀 일치율 보고서 및 정책 결정 기록
+├── scripts/             # 위생 감사, build_all.sh, WASM 런타임 점검 및 시각 일치율 스크립트
 └── tests/               # SHA-256으로 검증된 208개 업스트림 .pptx 코퍼스 픽스처
 ```
 
 </details>
 
-### 검증된 11개 크레이트 지표
-
-- **워크스페이스와 안전성:** 11개 워크스페이스 크레이트(`0.7.0`, MSRV `1.80`), `Cargo.lock` 외부 크레이트 `0`개, 전역 기본 Clippy 린트 억제 없는 중앙 `[workspace.lints]`, `11/11` 크레이트 `#![forbid(unsafe_code)]`, 확장 공개 오류·API 열거형에 `#[non_exhaustive]` 적용, 2,000줄 초과 소스 파일 `0`개(최대 `1,899` LOC), 공개 rustdoc 문서화율 `53.1%`(`886 / 1,670` 공개 항목).
-- **코드 규모와 테스트:** 프로덕션 Rust `82,213` LOC, TypeScript 소스 `4,256` LOC, Rust 테스트 `11,663` LOC(Rust 테스트/프로덕션 비율 `14.19%`). 전체 코퍼스 왕복 + 실행 취소/다시 실행, `pptx5_cli` 바이너리 테스트 18건, 무의존 델타 디버깅 속성 축소기와 코퍼스 변이 퍼저(`crates/pptx5-engine/tests/proptest_and_fuzz.rs`)를 포함해 **Rust 테스트 297건 통과(`0`건 실패, `0`건 건너뜀)**, **npm E2E 테스트 10/10건 통과**(`0`건 건너뜀, 실제 업스트림 슬라이드 3건에서 네이티브==WASM 100.000% `0-LSB` 일치).
-- **업스트림 코퍼스:** `tests/fixtures/upstream_samples/MANIFEST.sha256.tsv`에 SHA-256으로 고정한 중복 제거 `.pptx` 문서 `208`건(누락 `0`, 불일치 `0`, 중복 `0`). 업스트림 라이선스·출처 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다.
-- **순수 Rust 벤치마크 (`cargo bench --workspace --locked`):**
-  - SWAR XML 프리 스캔 (`320 KiB`): 중앙값 `148.46 us`
-  - `objects.pptx` 파싱·열기: 중앙값 `6.98 ms`
-  - 레이아웃 해석 (`objects.pptx#3` 표): 중앙값 `194.75 us`
-  - 비용 기반 옵티마이저 (`4`개 프로필): 중앙값 `4.04 us`
-  - `1280x720` 전체 4x4 MSAA 소프트웨어 래스터: 중앙값 `2.210 ms`
-  - 64비트 `DirtyTileBitboard` 증분 편집: 중앙값 `1.340 ms`
-
 ## 개발
 
 ```bash
-# Rust 검사, 테스트, 문서 빌드, 벤치마크
+# 전체 로컬 빌드 및 검증 파이프라인
+./scripts/build_all.sh
+
+# 개별 검사
+python3 scripts/hygiene_audit.py
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
-cargo test --release --workspace --locked
-cargo bench --workspace --locked
-
-# 결정적 WASM 빌드, 출처 증명 검증, npm 테스트, 패키지 점검
-RUSTFLAGS="--remap-path-prefix=$PWD=/pptx5 --remap-path-prefix=$HOME=/home" \
-  cargo build --release -p pptx5-wasm --target wasm32-unknown-unknown --locked
-npm run build
-npm run verify:provenance
-npm test
-npm run pack:check
-node web/dev-server.mjs --check
-node scripts/verify_wasm_runtime.mjs
-
-# 클린룸·무의존·unsafe·코퍼스 SHA-256 감사
-python3 scripts/cleanroom_audit.py
+cargo test --workspace --all-targets --locked
+cargo test --workspace --doc --locked
 ```
 
-- **CI와 정적 분석.** `.github/workflows/ci.yml`이 클린룸 감사, 포맷 검사, 엄격 Clippy, 엄격 rustdoc, 벤치마크, MSRV(`1.80.0`), 다중 OS 테스트(Linux·macOS·Windows), 비순환 WASM 출처 증명 + npm E2E 테스트, SonarCloud(`sonar-project.properties`)를 실행합니다.
-- **보안과 공급망.** `.github/workflows/security.yml`이 Trivy(`trivy.yaml` 기반 `vuln`·`secret`·`misconfig`)와 버전 고정 Semgrep(`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`)을 실행합니다. 릴리스 태그에서는 CycloneDX SBOM, `SHA256SUMS.txt`, Sigstore provenance를 포함한 npm OIDC Trusted Publishing을 수행합니다.
-- **기여 및 변경 이력.** [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [CHANGELOG.md](CHANGELOG.md)를 참고하십시오.
+- **CI와 정적 분석.** `.github/workflows/ci.yml`이 위생 감사, 포맷 검사, 엄격 Clippy, 엄격 rustdoc, 벤치마크, MSRV(`1.80.0`), 다중 OS 테스트(Linux·macOS·Windows), 자체 왕복 시각·PDF 결정성 게이트, CLI 벤치마크 요약, 비순환 WASM 출처 증명 + 12개 ESM export 스모크 + npm E2E 테스트, SonarCloud(`sonar-project.properties`)를 실행합니다.
+- **보안과 공급망.** `.github/workflows/security.yml`이 커밋 SHA로 고정된 Trivy(`trivy.yaml` 기반 `vuln`·`secret`·`misconfig`)와 버전 고정 Semgrep(`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`)을 실행합니다. 릴리스 태그에서는 CycloneDX SBOM, `SHA256SUMS.txt`, Sigstore provenance를 포함한 npm OIDC Trusted Publishing을 수행합니다.
+
+## 문서
+
+- [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — 11개 크레이트 계층 아키텍처와 보안 불변 조건
+- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 시각 일치율 표, 결정성 검증 및 `PPTX5_FONT_DIR`
+- [docs/policy-decisions.md](docs/policy-decisions.md) — 엔지니어링 정책 및 기본값 결정 기록
+- [docs/01_MASTER_PLAN.md](docs/01_MASTER_PLAN.md), [docs/02_ECMA376_ARCHITECTURE.md](docs/02_ECMA376_ARCHITECTURE.md), [docs/03_CORE_ENGINE_100_PARITY_PLAN.md](docs/03_CORE_ENGINE_100_PARITY_PLAN.md) — 서브시스템 계획 문서
+- [web/README.md](web/README.md) — `@aquilaxk/pptx5-wasm` SDK 및 임베드 프로토콜 안내
+- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ## 피드백
 

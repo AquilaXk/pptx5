@@ -3,13 +3,14 @@
 //! Semantic Diff, Validation, Cost-Based Query Optimization, Exporters, and Benchmarks.
 
 use pptx5::engine::{
-    diff_presentations, explain_slide_cost_plan, inspect_presentation, validate_presentation,
-    EditCommand, Emu, IncrementalSlideEditor, OptimizationProfile, PresentationSession, Projection,
-    RgbColor, ShapePatchBuilder,
+    build_sample_presentation, diff_presentations, explain_slide_cost_plan, inspect_presentation,
+    validate_presentation, EditCommand, Emu, IncrementalSlideEditor, OptimizationProfile,
+    PresentationSession, Projection, RgbColor, ShapePatchBuilder,
 };
 use pptx5::model::{AabbEmu, PackedRgba};
 use pptx5::opc::{audit_opc_package, ArchiveLimits, OpcPackage};
 use pptx5::raster::swar_blend::{blend_premul_span_swar_2x, PremulRgba};
+use pptx5::raster::{compare_raster_surfaces, decode_png_rgba, encode_png_rgba, RasterSurface};
 use pptx5::xml::prescan_xml_swar;
 use std::env;
 use std::fs;
@@ -54,7 +55,9 @@ fn print_help() {
     println!(
         "pptx5_cli — Pure-Rust ECMA-376 PresentationML Engine CLI\n\n\
          COMMANDS:\n  \
+           init-sample -o <out.pptx>\n  \
            render <in.pptx> <slide_idx> <out.png> <out.svg> [dpi]\n  \
+           render-diff <a.png> <b.png> [--threshold <pct>] [--diff-out <out.png>]\n  \
            inspect <in.pptx>\n  \
            diff <a.pptx> <b.pptx>\n  \
            validate <in.pptx>\n  \
@@ -64,7 +67,7 @@ fn print_help() {
            export-odp <in.pptx> <out.odp>\n  \
            export-pdf <in.pptx> <out.pdf>\n  \
            roundtrip <in.pptx> <out.pptx> <slide0.svg>\n  \
-           bench <in.pptx> [iterations]\n  \
+           bench [<in.pptx>] [iterations] [--json]\n  \
            bench_table <in.pptx> [iterations]\n  \
            bench_chart <in.pptx> [iterations]\n  \
            bench_dirty <in.pptx> [iterations]\n  \
@@ -80,6 +83,179 @@ fn main() {
     }
 
     match args[1].as_str() {
+        "init-sample" => {
+            let mut out_path: Option<&str> = None;
+            let mut i = 2usize;
+            while i < args.len() {
+                if (args[i] == "-o" || args[i] == "--output") && i + 1 < args.len() {
+                    out_path = Some(&args[i + 1]);
+                    i += 2;
+                } else if !args[i].starts_with('-') && out_path.is_none() {
+                    out_path = Some(&args[i]);
+                    i += 1;
+                } else {
+                    exit_err("usage: pptx5_cli init-sample -o <out.pptx>");
+                }
+            }
+            let out_path =
+                out_path.unwrap_or_else(|| exit_err("usage: pptx5_cli init-sample -o <out.pptx>"));
+            let session = build_sample_presentation()
+                .unwrap_or_else(|e| exit_err(&format!("init-sample failed: {}", e)));
+            let slides = session.slide_count();
+            let bytes = session
+                .export_pptx()
+                .unwrap_or_else(|e| exit_err(&format!("export sample pptx failed: {}", e)));
+            fs::write(out_path, &bytes)
+                .unwrap_or_else(|e| exit_err(&format!("write '{}' failed: {}", out_path, e)));
+            println!(
+                "INIT_SAMPLE_OK slides={} bytes={} path={}",
+                slides,
+                bytes.len(),
+                out_path
+            );
+        }
+        "render-diff" => {
+            if args.len() < 4 {
+                exit_err(
+                    "usage: pptx5_cli render-diff <a.png> <b.png> [--threshold <pct>] [--diff-out <out.png>]",
+                );
+            }
+            let path_a = &args[2];
+            let path_b = &args[3];
+            let mut threshold: Option<f64> = None;
+            let mut diff_out: Option<&str> = None;
+            let mut i = 4usize;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--threshold" if i + 1 < args.len() => {
+                        let v = args[i + 1].parse::<f64>().unwrap_or_else(|_| {
+                            exit_err(&format!("invalid threshold '{}'", args[i + 1]))
+                        });
+                        if !v.is_finite() || v < 0.0 {
+                            exit_err(&format!("invalid threshold '{}'", args[i + 1]));
+                        }
+                        threshold = Some(v);
+                        i += 2;
+                    }
+                    "--diff-out" if i + 1 < args.len() => {
+                        diff_out = Some(&args[i + 1]);
+                        i += 2;
+                    }
+                    other => exit_err(&format!("unknown render-diff option '{}'", other)),
+                }
+            }
+
+            let raw_a = read_bytes(path_a);
+            let raw_b = read_bytes(path_b);
+            let dec_a = decode_png_rgba(&raw_a)
+                .unwrap_or_else(|| exit_err(&format!("failed to decode PNG '{}'", path_a)));
+            let dec_b = decode_png_rgba(&raw_b)
+                .unwrap_or_else(|| exit_err(&format!("failed to decode PNG '{}'", path_b)));
+
+            let same_dims = dec_a.width == dec_b.width && dec_a.height == dec_b.height;
+            let w = dec_a.width.min(dec_b.width) as usize;
+            let h = dec_a.height.min(dec_b.height) as usize;
+            let surf_a = RasterSurface {
+                width: dec_a.width,
+                height: dec_a.height,
+                pixels: dec_a.pixels,
+                scissor: pptx5::model::PixelScissor::full(dec_a.width, dec_a.height),
+            };
+            let surf_b = RasterSurface {
+                width: dec_b.width,
+                height: dec_b.height,
+                pixels: dec_b.pixels,
+                scissor: pptx5::model::PixelScissor::full(dec_b.width, dec_b.height),
+            };
+            let parity = compare_raster_surfaces(&surf_a, &surf_b);
+
+            let total_pixels = (w * h).max(1);
+            let mut mismatch_pixels = 0usize;
+            let mut sum_sq = 0u64;
+            let mut diff_pixels = if diff_out.is_some() {
+                vec![PackedRgba::WHITE; w * h]
+            } else {
+                Vec::new()
+            };
+
+            for y in 0..h {
+                let ra = y * (surf_a.width as usize);
+                let rb = y * (surf_b.width as usize);
+                let ro = y * w;
+                for x in 0..w {
+                    let pa = surf_a.pixels[ra + x];
+                    let pb = surf_b.pixels[rb + x];
+                    let dr = (pa.r() as i32 - pb.r() as i32).unsigned_abs();
+                    let dg = (pa.g() as i32 - pb.g() as i32).unsigned_abs();
+                    let db = (pa.b() as i32 - pb.b() as i32).unsigned_abs();
+                    let da = (pa.a() as i32 - pb.a() as i32).unsigned_abs();
+                    let mx = dr.max(dg).max(db).max(da);
+                    sum_sq += (dr * dr + dg * dg + db * db) as u64;
+                    if mx > 0 {
+                        mismatch_pixels += 1;
+                    }
+                    if !diff_pixels.is_empty() {
+                        if mx > 0 {
+                            let boost = (mx.saturating_mul(4)).min(255) as u8;
+                            diff_pixels[ro + x] = PackedRgba::new(
+                                boost.max(180),
+                                32u8.saturating_sub((mx / 8) as u8),
+                                32u8.saturating_sub((mx / 8) as u8),
+                                255,
+                            );
+                        } else {
+                            let luma =
+                                ((pa.r() as u32 * 77 + pa.g() as u32 * 150 + pa.b() as u32 * 29)
+                                    >> 8) as u8;
+                            let dim = (luma / 2).saturating_add(120);
+                            diff_pixels[ro + x] = PackedRgba::new(dim, dim, dim, 255);
+                        }
+                    }
+                }
+            }
+
+            if let Some(out_png) = diff_out {
+                let encoded = encode_png_rgba(w as u32, h as u32, &diff_pixels)
+                    .unwrap_or_else(|e| exit_err(&format!("encode diff PNG failed: {}", e)));
+                fs::write(out_png, &encoded)
+                    .unwrap_or_else(|e| exit_err(&format!("write '{}' failed: {}", out_png, e)));
+            }
+
+            let mismatch_percent = if !same_dims {
+                100.0
+            } else {
+                (mismatch_pixels as f64) * 100.0 / (total_pixels as f64)
+            };
+            let rmse = ((sum_sq as f64) / ((total_pixels * 3) as f64)).sqrt();
+            let passed = same_dims && threshold.map_or(true, |t| mismatch_percent <= t);
+            let thresh_json = match threshold {
+                Some(t) => format!("{:.4}", t),
+                None => "null".to_string(),
+            };
+
+            println!(
+                "{{\"width_a\":{},\"height_a\":{},\"width_b\":{},\"height_b\":{},\"same_dimensions\":{},\"mismatch_pixels\":{},\"total_pixels\":{},\"mismatch_percent\":{:.4},\"mae\":{:.4},\"rmse\":{:.4},\"psnr\":{:.4},\"ssim_approx\":{:.6},\"within16_percent\":{:.4},\"threshold\":{},\"passed\":{}}}",
+                surf_a.width,
+                surf_a.height,
+                surf_b.width,
+                surf_b.height,
+                same_dims,
+                mismatch_pixels,
+                total_pixels,
+                mismatch_percent,
+                parity.mae,
+                rmse,
+                parity.psnr_db,
+                parity.ssim,
+                parity.within16_pct,
+                thresh_json,
+                passed
+            );
+
+            if !passed {
+                process::exit(2);
+            }
+        }
         "render" => {
             if args.len() < 6 {
                 exit_err("usage: pptx5_cli render <in.pptx> <slide_idx> <out.png> <out.svg> [dpi]");
@@ -272,50 +448,171 @@ fn main() {
             println!("EXPORT_PDF_OK bytes={}", pdf.len());
         }
         "bench" => {
-            if args.len() < 3 {
-                exit_err("usage: pptx5_cli bench <in.pptx> [iterations]");
+            let mut json_mode = false;
+            let mut positional: Vec<&str> = Vec::new();
+            for arg in &args[2..] {
+                if arg == "--json" {
+                    json_mode = true;
+                } else {
+                    positional.push(arg.as_str());
+                }
             }
-            let iters = args
-                .get(3)
-                .and_then(|s| s.parse::<usize>().ok())
-                .unwrap_or(20)
-                .max(1);
-            let session = open_session(&args[2]);
 
-            let t0 = Instant::now();
-            let mut full_rows = 0usize;
-            for _ in 0..iters {
-                let out = session
-                    .query(0)
-                    .full_render()
-                    .run()
-                    .unwrap_or_else(|e| exit_err(&format!("bench full failed: {}", e)));
-                full_rows += out.nodes.len();
+            if json_mode {
+                let mut deck_path: Option<&str> = None;
+                let mut iters: usize = 10;
+                for p in &positional {
+                    if let Ok(n) = p.parse::<usize>() {
+                        iters = n.max(1);
+                    } else if deck_path.is_none() {
+                        deck_path = Some(*p);
+                    }
+                }
+                let (source_label, raw_bytes) = if let Some(p) = deck_path {
+                    (p.to_string(), read_bytes(p))
+                } else {
+                    let s = build_sample_presentation()
+                        .unwrap_or_else(|e| exit_err(&format!("sample build failed: {}", e)));
+                    let b = s
+                        .export_pptx()
+                        .unwrap_or_else(|e| exit_err(&format!("sample export failed: {}", e)));
+                    ("builtin:init-sample".to_string(), b)
+                };
+
+                let t_parse = Instant::now();
+                let mut last_slides = 0usize;
+                for _ in 0..iters {
+                    let s = PresentationSession::open(&raw_bytes, ArchiveLimits::default())
+                        .unwrap_or_else(|e| exit_err(&format!("bench open failed: {}", e)));
+                    last_slides = s.slide_count();
+                }
+                let parse_ms = (t_parse.elapsed().as_secs_f64() * 1000.0) / (iters as f64);
+
+                let session = PresentationSession::open(&raw_bytes, ArchiveLimits::default())
+                    .unwrap_or_else(|e| exit_err(&format!("bench open failed: {}", e)));
+
+                let t_full = Instant::now();
+                let mut full_rows = 0usize;
+                for _ in 0..iters {
+                    let out = session
+                        .query(0)
+                        .full_render()
+                        .run()
+                        .unwrap_or_else(|e| exit_err(&format!("bench full failed: {}", e)));
+                    full_rows += out.nodes.len();
+                }
+                let full_us = t_full.elapsed().as_micros() as f64 / (iters as f64);
+
+                let t_opt = Instant::now();
+                let mut opt_rows = 0usize;
+                for _ in 0..iters {
+                    let out = session
+                        .query(0)
+                        .in_rect_emu(0, 0, 2_286_000, 1_714_500)
+                        .projection(Projection::BOUNDS_ONLY)
+                        .run()
+                        .unwrap_or_else(|e| exit_err(&format!("bench opt failed: {}", e)));
+                    opt_rows += out.nodes.len();
+                }
+                let opt_us = t_opt.elapsed().as_micros() as f64 / (iters as f64);
+
+                let render_iters = iters.clamp(1, 5);
+                let t_png = Instant::now();
+                let mut png_bytes = 0usize;
+                for _ in 0..render_iters {
+                    let png = session
+                        .render_slide_png(0, 96.0)
+                        .unwrap_or_else(|e| exit_err(&format!("bench png failed: {}", e)));
+                    png_bytes = png.len();
+                }
+                let png_ms = (t_png.elapsed().as_secs_f64() * 1000.0) / (render_iters as f64);
+
+                let t_svg = Instant::now();
+                let mut svg_bytes = 0usize;
+                for _ in 0..render_iters {
+                    let svg = session
+                        .render_slide_svg(0)
+                        .unwrap_or_else(|e| exit_err(&format!("bench svg failed: {}", e)));
+                    svg_bytes = svg.len();
+                }
+                let svg_ms = (t_svg.elapsed().as_secs_f64() * 1000.0) / (render_iters as f64);
+
+                let t_pdf = Instant::now();
+                let mut pdf_bytes = 0usize;
+                for _ in 0..render_iters {
+                    let pdf = session
+                        .export_vector_pdf()
+                        .unwrap_or_else(|e| exit_err(&format!("bench pdf failed: {}", e)));
+                    pdf_bytes = pdf.len();
+                }
+                let pdf_ms = (t_pdf.elapsed().as_secs_f64() * 1000.0) / (render_iters as f64);
+
+                let escaped_source = source_label.replace('\\', "\\\\").replace('"', "\\\"");
+                println!(
+                    "{{\"source\":\"{}\",\"slides\":{},\"input_bytes\":{},\"iterations\":{},\"parse_ms\":{:.3},\"query_full_us\":{:.2},\"query_opt_us\":{:.2},\"query_speedup\":{:.2},\"full_rows\":{},\"opt_rows\":{},\"render_png_ms\":{:.3},\"png_bytes\":{},\"render_svg_ms\":{:.3},\"svg_bytes\":{},\"export_pdf_ms\":{:.3},\"pdf_bytes\":{}}}",
+                    escaped_source,
+                    last_slides,
+                    raw_bytes.len(),
+                    iters,
+                    parse_ms,
+                    full_us,
+                    opt_us.max(0.01),
+                    full_us / opt_us.max(0.01),
+                    full_rows,
+                    opt_rows,
+                    png_ms,
+                    png_bytes,
+                    svg_ms,
+                    svg_bytes,
+                    pdf_ms,
+                    pdf_bytes
+                );
+            } else {
+                if positional.is_empty() {
+                    exit_err("usage: pptx5_cli bench <in.pptx> [iterations] [--json]");
+                }
+                let iters = positional
+                    .get(1)
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(20)
+                    .max(1);
+                let session = open_session(positional[0]);
+
+                let t0 = Instant::now();
+                let mut full_rows = 0usize;
+                for _ in 0..iters {
+                    let out = session
+                        .query(0)
+                        .full_render()
+                        .run()
+                        .unwrap_or_else(|e| exit_err(&format!("bench full failed: {}", e)));
+                    full_rows += out.nodes.len();
+                }
+                let full_us = t0.elapsed().as_micros() as f64 / (iters as f64);
+
+                let t1 = Instant::now();
+                let mut opt_rows = 0usize;
+                for _ in 0..iters {
+                    let out = session
+                        .query(0)
+                        .in_rect_emu(0, 0, 2_286_000, 1_714_500)
+                        .projection(Projection::BOUNDS_ONLY)
+                        .run()
+                        .unwrap_or_else(|e| exit_err(&format!("bench opt failed: {}", e)));
+                    opt_rows += out.nodes.len();
+                }
+                let opt_us = t1.elapsed().as_micros() as f64 / (iters as f64);
+
+                println!(
+                    "BENCH iters={} full_avg_us={:.2} opt_pushdown_avg_us={:.2} speedup={:.2}x full_rows={} opt_rows={}",
+                    iters,
+                    full_us,
+                    opt_us.max(0.01),
+                    full_us / opt_us.max(0.01),
+                    full_rows,
+                    opt_rows
+                );
             }
-            let full_us = t0.elapsed().as_micros() as f64 / (iters as f64);
-
-            let t1 = Instant::now();
-            let mut opt_rows = 0usize;
-            for _ in 0..iters {
-                let out = session
-                    .query(0)
-                    .in_rect_emu(0, 0, 2_286_000, 1_714_500)
-                    .projection(Projection::BOUNDS_ONLY)
-                    .run()
-                    .unwrap_or_else(|e| exit_err(&format!("bench opt failed: {}", e)));
-                opt_rows += out.nodes.len();
-            }
-            let opt_us = t1.elapsed().as_micros() as f64 / (iters as f64);
-
-            println!(
-                "BENCH iters={} full_avg_us={:.2} opt_pushdown_avg_us={:.2} speedup={:.2}x full_rows={} opt_rows={}",
-                iters,
-                full_us,
-                opt_us.max(0.01),
-                full_us / opt_us.max(0.01),
-                full_rows,
-                opt_rows
-            );
         }
         "bench_table" => {
             if args.len() < 3 {

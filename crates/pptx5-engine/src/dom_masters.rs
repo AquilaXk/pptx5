@@ -138,7 +138,7 @@ pub struct CustomThemePaletteSpec {
 impl Default for CustomThemePaletteSpec {
     fn default() -> Self {
         Self {
-            name: "CleanRoom Corporate".to_string(),
+            name: "Standard Corporate".to_string(),
             dk1: RgbColor {
                 r: 0x0F,
                 g: 0x17,

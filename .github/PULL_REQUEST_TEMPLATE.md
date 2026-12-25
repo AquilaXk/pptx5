@@ -4,7 +4,7 @@
 
 ## Verification Checklist
 
-- [ ] `python3 scripts/cleanroom_audit.py` passes (`violations=0`, `ext_deps=0`, `11/11` `#![forbid(unsafe_code)]`)
+- [ ] `python3 scripts/hygiene_audit.py` passes (`violations=0`, `ext_deps=0`, `11/11` `#![forbid(unsafe_code)]`)
 - [ ] `cargo fmt --all -- --check` passes
 - [ ] `CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets --locked -- -D warnings` passes
 - [ ] `CARGO_BUILD_JOBS=2 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` passes

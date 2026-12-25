@@ -348,6 +348,34 @@ pub extern "C" fn pptx5_wasm_apply_copilot_edits_staged(handle: u32) -> u32 {
     })
 }
 
+/// Creates a rich multi-slide sample presentation (title, styled table, chart, shapes, CJK text, notes)
+/// and returns its non-zero session handle (`0` on error).
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
+pub extern "C" fn pptx5_session_create_sample() -> u32 {
+    let session = match pptx5::engine::build_sample_presentation() {
+        Ok(s) => s,
+        Err(_) => return 0,
+    };
+    REGISTRY.with(|rc| {
+        let mut reg = rc.borrow_mut();
+        let h = reg.next_handle;
+        reg.next_handle = reg.next_handle.wrapping_add(1).max(1);
+        reg.slots.insert(
+            h,
+            crate::WasmSessionSlot {
+                session,
+                editor: None,
+                dirty_rects_flat: Vec::new(),
+                export_buf: Vec::new(),
+                preview_rgba: Vec::new(),
+                preview_w: 0,
+                preview_h: 0,
+            },
+        );
+        h
+    })
+}
+
 /// Validates staged `.pptx` bytes Fail-Closed without allocating a persistent session handle.
 /// Returns `1` if the archive opens and passes structural validation, `0` otherwise.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
@@ -441,5 +469,19 @@ mod tests {
         assert!(pptx5_export_pptx(handle) > 512);
         assert_eq!(pptx5_session_close(handle), 1);
         assert_eq!(pptx5_wasm_validate(handle), 0);
+    }
+
+    #[test]
+    fn wasm_create_sample_builds_valid_multi_slide_deck() {
+        let h = pptx5_session_create_sample();
+        assert!(h > 0);
+        assert_eq!(pptx5_slide_count(h), 3);
+        assert_eq!(pptx5_wasm_validate(h), 1);
+        assert_eq!(pptx5_editor_mount_slide(h, 0, 96.0), 1);
+        assert_eq!(pptx5_fb_width(h), 1280);
+        assert_eq!(pptx5_fb_height(h), 720);
+        assert!(pptx5_export_pptx(h) > 2048);
+        assert!(pptx5_export_pdf(h) > 512);
+        assert_eq!(pptx5_session_close(h), 1);
     }
 }

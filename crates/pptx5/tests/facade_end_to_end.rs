@@ -50,7 +50,7 @@ fn build_rich_three_slide_deck() -> Vec<u8> {
     PresentationBuilder::new_widescreen()
         .expect("widescreen")
         .slide(|s| {
-            s.title("Clean-Room Presentation Engine")?;
+            s.title("Pure-Rust Presentation Engine")?;
             s.shape_inches(
                 PresetId::RECT,
                 [0.8, 1.8, 5.0, 1.6],
@@ -154,7 +154,7 @@ fn facade_svg_pdf_odp_and_html_exporters_emit_well_formed_outputs() {
 
     let html = session.export_standalone_html_player().expect("html");
     assert!(html.contains("<svg"));
-    assert!(html.contains("Clean-Room Presentation Engine"));
+    assert!(html.contains("Pure-Rust Presentation Engine"));
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn facade_diff_cost_plan_markdown_storyboard_accessibility_and_geom_arena() {
     let session_orig = PresentationSession::open(&bytes_a, ArchiveLimits::default()).expect("orig");
 
     let md = export_presentation_markdown_outline(&session_orig).expect("md");
-    assert!(md.contains("Clean-Room Presentation Engine"));
+    assert!(md.contains("Pure-Rust Presentation Engine"));
     assert!(md.contains("Service Tiers"));
 
     let sb = build_presentation_storyboard(&session_orig, 150.0).expect("sb");

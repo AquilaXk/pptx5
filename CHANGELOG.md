@@ -25,4 +25,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Security & Hardening
 - Removed redundant `wasm32` `allow(unsafe_code)` from `crates/pptx5-wasm/src/lib.rs`, maintaining `0` `unsafe` blocks and `0` `allow(unsafe_code)` across all 11/11 crates.
 - Fixed circular provenance verification in CI and Release workflows so compiled artifacts are verified strictly against committed `PROVENANCE.json`.
-- Expanded `scripts/cleanroom_audit.py` to enforce zero forbidden external brand/repo references across documentation, Rust crates, and web sources.
+- Expanded `scripts/hygiene_audit.py` to enforce zero forbidden external brand/repo references across documentation, Rust crates, and web sources.

@@ -4,8 +4,8 @@
  *
  * Uses Node's built-in `module.stripTypeScriptTypes` to emit clean ESM `.js` files into `web/dist/`
  * (rewriting extensionless relative imports to `.js`), emits matching `.d.ts` declarations, syncs
- * the freshly compiled `pptx5_wasm.wasm` binary into `web/dist/pptx5_wasm.wasm` and
- * `web/pptx5_wasm.wasm`, and generates Fail-Closed `web/PROVENANCE.json`.
+ * the freshly compiled `pptx5_wasm.wasm` binary into `web/dist/pptx5_wasm.wasm`, and generates
+ * Fail-Closed `web/PROVENANCE.json`.
  */
 
 import { execFileSync } from "node:child_process";
@@ -58,7 +58,7 @@ function rewriteRelativeImportsToJs(code) {
 
 /**
  * Generates clean `.d.ts` ambient declaration files directly from the strict TypeScript source
- * so zero external `tsc` dependency is needed in offline/clean-room environments.
+ * so zero external `tsc` dependency is needed in offline/from-scratch environments.
  */
 function emitDeclarationFromTs(tsSource) {
   const rewritten = rewriteRelativeImportsToJs(tsSource);
@@ -253,7 +253,7 @@ function main() {
     });
   }
 
-  // Sync fresh wasm32 binary into web/dist/pptx5_wasm.wasm AND web/pptx5_wasm.wasm
+  // Sync fresh wasm32 binary into web/dist/pptx5_wasm.wasm
   const targetWasm = path.join(
     ROOT_DIR,
     "target",
@@ -262,15 +262,11 @@ function main() {
     "pptx5_wasm.wasm",
   );
   const distWasm = path.join(DIST_DIR, "pptx5_wasm.wasm");
-  const legacyWasm = path.join(WEB_DIR, "pptx5_wasm.wasm");
 
   if (fs.existsSync(targetWasm)) {
     fs.copyFileSync(targetWasm, distWasm);
-    fs.copyFileSync(targetWasm, legacyWasm);
-  } else if (fs.existsSync(legacyWasm)) {
-    fs.copyFileSync(legacyWasm, distWasm);
-  } else {
-    throw new Error(`No compiled pptx5_wasm.wasm found at ${targetWasm} or ${legacyWasm}`);
+  } else if (!fs.existsSync(distWasm)) {
+    throw new Error(`No compiled pptx5_wasm.wasm found at ${targetWasm} or ${distWasm}`);
   }
 
   const wasmBuf = fs.readFileSync(distWasm);
@@ -310,6 +306,7 @@ function main() {
     "pptx5_export_pdf",
     "pptx5_verify_bytes_staged",
     "pptx5_register_font_staged",
+    "pptx5_session_create_sample",
   ];
   const missing = requiredDx.filter((name) => !exports.includes(name));
   if (missing.length > 0) {

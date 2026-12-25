@@ -1,4 +1,4 @@
-//! Full-Stack Clean-Room ECMA-376 PresentationML (`.pptx`) DOM Authoring SDK:
+//! Full-Stack Pure-Rust ECMA-376 PresentationML (`.pptx`) DOM Authoring SDK:
 //! Blank Presentation Bootstrap, `define_slide_master`, Slide Lifecycle (`add`/`delete`/`duplicate`/`reorder`),
 //! `FreeformBuilder`, `ConnectorBuilder`, FIPS 180-4 SHA-1 Deduplicated Pictures & Dual `asvg:svgBlip`,
 //! Video/Audio Media Poster Insertion, `CoreProperties`, `notesSlides`, `ppaction://hlinksldjump`,

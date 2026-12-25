@@ -101,8 +101,20 @@ fn normalize_family_key(name: &str) -> String {
     out
 }
 
-fn discover_platform_font_dirs() -> Vec<PathBuf> {
+fn discover_env_font_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
+    if let Some(raw) = env::var_os("PPTX5_FONT_DIR") {
+        for p in env::split_paths(&raw) {
+            if !p.as_os_str().is_empty() && !dirs.contains(&p) {
+                dirs.push(p);
+            }
+        }
+    }
+    dirs
+}
+
+fn discover_platform_font_dirs() -> Vec<PathBuf> {
+    let mut dirs = discover_env_font_dirs();
     let mut push_unique = |p: PathBuf| {
         if !dirs.contains(&p) {
             dirs.push(p);
@@ -152,6 +164,23 @@ fn discover_platform_font_dirs() -> Vec<PathBuf> {
         push_unique(PathBuf::from(sys));
     }
 
+    // Bundled OFL reference fonts (cross-platform fallback when host fonts are absent)
+    push_unique(PathBuf::from("assets").join("fonts"));
+    if let Some(ws_assets) = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+    {
+        push_unique(ws_assets.join("assets").join("fonts"));
+    }
+    if let Ok(exe) = env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            push_unique(exe_dir.join("assets").join("fonts"));
+            if let Some(root) = exe_dir.parent().and_then(Path::parent) {
+                push_unique(root.join("assets").join("fonts"));
+            }
+        }
+    }
+
     dirs
 }
 
@@ -199,6 +228,7 @@ impl FontRegistry {
             ("segoeui.ttf", 0, false, false),
             ("Arial.ttf", 0, false, false),
             ("arial.ttf", 0, false, false),
+            ("Carlito-Regular.ttf", 0, false, false),
         ]);
         self.cjk_fallback = self.try_load_filenames(&[
             ("NotoSansCJK-Regular.ttc", 1, false, false),
@@ -355,6 +385,17 @@ impl FontRegistry {
     }
 
     fn try_load_filenames(&mut self, candidates: &[(&str, usize, bool, bool)]) -> Option<u16> {
+        let env_dirs = discover_env_font_dirs();
+        if !env_dirs.is_empty() {
+            for dir in &env_dirs {
+                for &(file_name, idx, b, i) in candidates {
+                    let full = dir.join(file_name);
+                    if let Some(id) = self.load_font_file(&full, idx, b, i) {
+                        return Some(id);
+                    }
+                }
+            }
+        }
         let dirs = self.search_dirs.clone();
         for &(file_name, idx, b, i) in candidates {
             for dir in &dirs {
@@ -454,6 +495,7 @@ impl FontRegistry {
                 ("Arial.ttf", 0, false, false),
                 ("arial.ttf", 0, false, false),
                 ("LiberationSans-Regular.ttf", 0, false, false),
+                ("Carlito-Regular.ttf", 0, false, false),
                 ("segoeui.ttf", 0, false, false),
                 ("DejaVuSans.ttf", 0, false, false),
             ]),
@@ -462,22 +504,28 @@ impl FontRegistry {
                 ("Arial Bold.ttf", 0, true, false),
                 ("arialbd.ttf", 0, true, false),
                 ("LiberationSans-Bold.ttf", 0, true, false),
+                ("Carlito-Bold.ttf", 0, true, false),
                 ("segoeuib.ttf", 0, true, false),
                 ("Arial.ttf", 0, false, false),
+                ("Carlito-Regular.ttf", 0, false, false),
             ]),
             (LogicalFamily::Sans, false, true) => self.try_load_filenames(&[
                 ("Arial Italic.ttf", 0, false, true),
                 ("ariali.ttf", 0, false, true),
                 ("LiberationSans-Italic.ttf", 0, false, true),
+                ("Carlito-Italic.ttf", 0, false, true),
                 ("Arial.ttf", 0, false, false),
                 ("arial.ttf", 0, false, false),
+                ("Carlito-Regular.ttf", 0, false, false),
             ]),
             (LogicalFamily::Sans, true, true) => self.try_load_filenames(&[
                 ("Arial Bold Italic.ttf", 0, true, true),
                 ("arialbi.ttf", 0, true, true),
                 ("LiberationSans-BoldItalic.ttf", 0, true, true),
+                ("Carlito-BoldItalic.ttf", 0, true, true),
                 ("Arial-Bold.ttf", 0, true, false),
                 ("arialbd.ttf", 0, true, false),
+                ("Carlito-Bold.ttf", 0, true, false),
             ]),
             (LogicalFamily::Serif, false, false) => self.try_load_filenames(&[
                 ("times.ttf", 0, false, false),

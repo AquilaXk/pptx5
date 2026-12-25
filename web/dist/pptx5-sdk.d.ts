@@ -174,6 +174,7 @@ export declare class Pptx5SlideAuthor {
 }
 export declare class Pptx5PresentationBuilder {
   public static create(options:;
+  public static createSample(options:;
   public static openBytes(options:;
   public sessionHandle(): SessionHandle;
   public slideCount(): number;

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   Pptx5WasmBridge,
   Pptx5PresentationBuilder,
+  createSample,
   instantiatePptx5Wasm,
   isPptx5WasmExports,
 } from "../dist/index.js";
@@ -41,6 +42,7 @@ test("WASM binary exposes >= 75 exports including all dx_exports.rs + Copilot + 
     "pptx5_export_pdf",
     "pptx5_verify_bytes_staged",
     "pptx5_register_font_staged",
+    "pptx5_session_create_sample",
   ]) {
     assert.ok(names.includes(sym), `missing required WASM export: ${sym}`);
   }
@@ -132,4 +134,34 @@ test("High-level Pptx5PresentationBuilder SDK authors slides, shapes, notes, and
   assert.equal(written.ok, true);
   assert.ok(written.value.byteLength > 1000);
   pres.dispose();
+});
+
+test("WASM createSample() creates a rich 3-slide deck via bridge, helper, and builder SDK", async () => {
+  const { exportsObj } = await loadExports();
+  const bridge = Pptx5WasmBridge.create(exportsObj).value;
+
+  const viaBridge = bridge.createSample();
+  assert.equal(viaBridge.ok, true);
+  assert.equal(bridge.slideCount(viaBridge.value), 3);
+  assert.equal(bridge.validate({ handle: viaBridge.value }), true);
+  const mounted = bridge.mountSlide({ handle: viaBridge.value, slideIndex: 0, dpi: 96 });
+  assert.equal(mounted.ok, true);
+  assert.equal(mounted.value.width, 1280);
+  assert.equal(mounted.value.height, 720);
+  const pdf = bridge.exportPdf({ handle: viaBridge.value });
+  assert.ok(pdf.byteLength > 500);
+  bridge.closeSession(viaBridge.value);
+
+  const viaHelper = createSample(exportsObj);
+  assert.equal(viaHelper.ok, true);
+  assert.equal(bridge.slideCount(viaHelper.value), 3);
+  bridge.closeSession(viaHelper.value);
+
+  const viaSdk = Pptx5PresentationBuilder.createSample({ wasm: exportsObj });
+  assert.equal(viaSdk.ok, true);
+  assert.equal(viaSdk.value.slideCount(), 3);
+  const bytes = viaSdk.value.writePptx();
+  assert.equal(bytes.ok, true);
+  assert.ok(bytes.value.byteLength > 2000);
+  viaSdk.value.dispose();
 });

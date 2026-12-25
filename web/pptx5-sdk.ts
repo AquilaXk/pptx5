@@ -575,6 +575,18 @@ export class Pptx5PresentationBuilder {
     return { ok: true, value: new Pptx5PresentationBuilder(options.wasm, rawHandle) };
   }
 
+  public static createSample(options: {
+    readonly wasm: Pptx5SdkExtendedWasm;
+  }): SdkResult<Pptx5PresentationBuilder> {
+    const rawHandle = options.wasm.pptx5_session_create_sample();
+    if (!isSessionHandle(rawHandle)) {
+      return { ok: false, error: "Failed to create sample presentation session in WASM" };
+    }
+    const inst = new Pptx5PresentationBuilder(options.wasm, rawHandle);
+    inst.initialBlankConsumed = true;
+    return { ok: true, value: inst };
+  }
+
   public static openBytes(options: {
     readonly wasm: Pptx5SdkExtendedWasm;
     readonly pptxBytes: Uint8Array;

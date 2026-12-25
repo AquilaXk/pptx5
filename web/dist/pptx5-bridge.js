@@ -171,6 +171,7 @@ export function isShapeId(value        )                   {
                                                                
                                            
                                                                        
+                                        
                                                                
                                                                  
                                                                     
@@ -249,6 +250,7 @@ const REQUIRED_FN_NAMES = [
   "pptx5_export_svg",
   "pptx5_export_ptr",
   "pptx5_session_new_blank",
+  "pptx5_session_create_sample",
   "pptx5_slide_add",
   "pptx5_slide_delete",
   "pptx5_anim_step_count",
@@ -562,6 +564,14 @@ export class Pptx5WasmBridge {
     );
     if (!isSessionHandle(rawHandle)) {
       return { ok: false, reason: "Failed to create blank presentation in WASM" };
+    }
+    return { ok: true, value: rawHandle };
+  }
+
+         createSample()                              {
+    const rawHandle = this.wasm.pptx5_session_create_sample();
+    if (!isSessionHandle(rawHandle)) {
+      return { ok: false, reason: "Failed to create sample presentation in WASM" };
     }
     return { ok: true, value: rawHandle };
   }
@@ -885,4 +895,12 @@ export class Pptx5WasmBridge {
     }
     return event;
   }
+}
+
+export function createSample(wasm                  )                              {
+  const rawHandle = wasm.pptx5_session_create_sample();
+  if (!isSessionHandle(rawHandle)) {
+    return { ok: false, reason: "Failed to create sample presentation in WASM" };
+  }
+  return { ok: true, value: rawHandle };
 }

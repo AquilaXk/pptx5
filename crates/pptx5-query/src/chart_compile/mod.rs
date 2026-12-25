@@ -1,4 +1,4 @@
-//! Phase 5 Clean-Room DrawingML ChartML (`c:chartSpace`) Vector & Glyph Compiler:
+//! Phase 5 Pure-Rust DrawingML ChartML (`c:chartSpace`) Vector & Glyph Compiler:
 //! Supports Clustered/Stacked/100%-Stacked Column & Horizontal Bar, Line (Straight &
 //! Catmull-Rom Cubic Bezier Smooth), Area, Pie (Exploded) & Doughnut, Scatter (with OLS
 //! Linear Regression Trendline), Bubble, Radar, Stock (HLC/OHLC), Multi-Plot Combo Charts,

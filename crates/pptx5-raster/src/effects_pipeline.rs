@@ -1,4 +1,4 @@
-//! Full Clean-Room DrawingML Effects Pipeline (`a:effectLst` & `a:blip`):
+//! Full Pure-Rust DrawingML Effects Pipeline (`a:effectLst` & `a:blip`):
 //! - Separable Q16 & float Gaussian blur engine
 //! - Outer Shadow (`a:outerShdw`) & Inner Shadow (`a:innerShdw`)
 //! - Glow Halo (`a:glow`) with radial falloff

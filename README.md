@@ -1,7 +1,11 @@
+<p align="center">
+  <img src="assets/pptx5-logo.svg" width="80" alt="pptx5">
+</p>
+
 <h1 align="center">pptx5</h1>
 
 <p align="center">
-  Clean-room pure-Rust ECMA-376 PresentationML (<code>.pptx</code>) engine, 4x4 MSAA renderer, and WebAssembly SDK.
+  Pure-Rust ECMA-376 PresentationML (<code>.pptx</code>) engine, 4x4 MSAA renderer, and WebAssembly SDK.
 </p>
 
 <p align="center">
@@ -15,10 +19,11 @@
 
 <p align="center">
   <a href="#quick-start"><b>Quick start</b></a> ·
-  <a href="#npm--webassembly-sdk"><b>npm SDK</b></a> ·
+  <a href="#api--cli"><b>API &amp; CLI</b></a> ·
+  <a href="#benchmarks--visual-parity"><b>Benchmarks</b></a> ·
   <a href="#architecture"><b>Architecture</b></a> ·
-  <a href="#development"><b>Development</b></a> ·
-  English | <a href="README.ko.md">한국어</a>
+  <a href="#documentation"><b>Docs</b></a> ·
+  <b>English</b> | <a href="README.ko.md">한국어</a>
 </p>
 
 `pptx5` parses, queries, edits, renders, and exports ECMA-376 PresentationML (`.pptx`) decks across **11 zero-dependency Rust crates** and a zero-dependency **WebAssembly npm package** (`@aquilaxk/pptx5-wasm`), verified against **208 deduplicated upstream `.pptx` decks**.
@@ -27,37 +32,23 @@
 
 - **Zero external dependencies.** `Cargo.lock` contains only the 11 workspace crates, and `@aquilaxk/pptx5-wasm` ships with zero external npm runtime dependencies.
 - **Memory-safe and fail-closed.** `#![forbid(unsafe_code)]` across all 11 crates (`0` `unsafe` blocks, `0` `allow(unsafe_code)`, `0` library `.unwrap()` or `todo!()`), backed by strict `ArchiveLimits` ZIP/XML/codec bomb guards that refuse malformed or oversized inputs.
-- **4x4 MSAA vector/raster engine.** Pure-Rust software rasterizer and SVG exporter with 64-bit `DirtyTileBitboard` incremental redraw (`1.340 ms` median incremental edit at `1280x720`) and **100.000% `0-LSB` exact byte parity** between native `pptx5_cli` PNG and browser `wasm32` RGBA8 output.
-- **Trade-off-aware query optimizer.** Cost-based slide query planner (`Balanced`, `LowLatency`, `LowMemory`, `InteractiveTile`) with `explain-query`, full-text BM25 search, semantic deck diff, and accessibility auditing.
-- **Fluent authoring & multi-format export.** Create or mutate decks with undo/redo, charts, tables, and notes, and export to `.pptx`, `.pdf`, `.odp`, standalone HTML player, SVG, Markdown, and storyboard JSON.
+- **4x4 MSAA vector/raster engine & host-font determinism.** Pure-Rust software rasterizer and SVG exporter with 64-bit `DirtyTileBitboard` incremental redraw (`1.340 ms` median incremental edit at `1280x720`), bundled SIL OFL 1.1 `Carlito` fonts (`PPTX5_FONT_DIR`), and **100.000% `0-LSB` exact byte parity** between native `pptx5_cli` PNG and browser `wasm32` RGBA8 output.
+- **Trade-off-aware query optimizer.** Cost-based slide query planner (`Balanced`, `LowLatency`, `LowMemory`, `InteractiveTile`) with `explain-query`, full-text BM25 search, semantic deck diff, visual `render-diff`, and WCAG 2.1 accessibility auditing.
+- **Fluent authoring & multi-format export.** Create or mutate decks with undo/redo, charts, tables, CJK text, and notes (`init-sample` & WASM `createSample()`), and export to `.pptx`, deterministic `.pdf`, `.odp`, standalone HTML player, SVG, Markdown, and storyboard JSON.
 - **Browser WebGPU/Canvas2D runtime & sandbox embed.** `createSlideRenderer` (WebGPU with automatic Canvas2D fallback), React/Vue/CustomElement (`<pptx5-slide-surface>`) adapters, CSP-safe interactive Studio, and the **19/19 host office shell `MessagePort` embed contract** (`pptx5-connect`, `host-fonts-v1`, `document-change-events-v1`, 64 MiB transferable `ArrayBuffer` `loadFile`).
 
-<details>
-<summary>Headless reference renderer visual parity (96 DPI, 36 non-blank slides / 23 decks)</summary>
+## Supported Formats & Outputs
 
-Measured with bidirectional symmetric `±1px` (`(our->ref) AND (ref->our)`), zero blank slides, and enforced CI regression thresholds (`--min-w16 90.0 --min-fg-w16 55.0 --min-ssim 0.88`) in `.github/workflows/regression.yml`:
-
-| Metric | 36-Slide / 23-Deck Mean |
-| :--- | ---: |
-| Whole-Slide Exact `0-LSB` | **89.001%** |
-| Whole-Slide `within16` | **93.890%** |
-| Whole-Slide Symmetric `±1px within16` | **94.377%** |
-| **Foreground-Only `within16`** | **61.118%** |
-| **Foreground-Only Symmetric `±1px within16`** | **65.044%** |
-| Mean Absolute Error (`MAE`, 0–255) | **6.215** |
-| Structural Similarity (`SSIM`) | **0.9080** |
-
-Selected upstream highlights:
-- `shp-autoshape-adjustments.pptx#0`: `w16 99.96%`, `FG±1 93.97%`, `MAE 0.019`, `SSIM 0.9998`
-- `SmartArt.pptx#0`: `w16 99.55%`, `FG_w16 98.27%`, `MAE 0.231`, `SSIM 0.9984`
-- `dml-effect.pptx#0`: `w16 99.70%`, `FG±1 94.01%`, `MAE 0.169`, `SSIM 0.9969`
-- `test.pptx#2`: `w16 99.28%`, `FG±1 99.33%`, `MAE 0.924`, `SSIM 0.9840`
-- `objects.pptx#16` (SmartArt): `w16 98.90%`, `FG±1 90.90%`, `MAE 1.247`, `SSIM 0.9842`
-- `docs__example__table-stale-frame__source.pptx#0`: `w16 99.02%`, `FG±1 95.50%`, `MAE 0.848`, `SSIM 0.9805`
-- `pie-chart.pptx#0`: `w16 95.83%`, `FG_w16 73.58%`, `MAE 5.835`, `SSIM 0.9301`
-- `docs__example__embedded-font__source.pptx#0`: `w16 96.07%`, `FG±1 96.04%`, `MAE 4.683`, `SSIM 0.9292`
-
-</details>
+| Format / Output | Read | Write | Render | Notes / Standards |
+| :--- | :---: | :---: | :---: | :--- |
+| **ECMA-376 PresentationML** (`.pptx`) | Yes | Yes | Yes | Lossless OPC ZIP/XML round-trip, 187 preset shapes, `<a:custGeom>`, 41 WordArt warps, 9-level text cascade, 78 table styles, SmartArt, 73 chart types + `.xlsx` sync, 22 OMML math constructs, SMIL `<p:timing>`, 52 transitions + Morph |
+| **PNG / RGBA8 / BGRA8** | Yes | Yes | Yes | Pure-Rust 4x4 MSAA rasterizer, 64-bit `DirtyTileBitboard`, zero-copy WASM linear memory, `render-diff` pixel/MAE/RMSE/PSNR/SSIM verifier |
+| **SVG** (`.svg`) | Yes | Yes | Yes | Vector slide export (`pptx5_cli render` / `exportSlideSvg`) and `asvg:svgBlip` decoding |
+| **Vector PDF 1.4** (`.pdf`) | — | Yes | — | Byte-reproducible multi-page vector PDF export (`export-pdf` / `pptx5_export_pdf`) |
+| **ODF 1.2 Presentation** (`.odp`) | — | Yes | — | Vector OpenDocument Presentation export with tables, gradients, notes, and transitions |
+| **Standalone HTML5 Player** (`.html`) | — | Yes | Yes | Single-file player with CSS3 transitions, click-step SMIL, `?mode=list` grid, and live search |
+| **Markdown & Storyboard JSON** | — | Yes | — | Structured slide outline (`export_presentation_markdown_outline`) and speaking-duration storyboard JSON |
+| **Embedded Media & Fonts** | Yes | Yes | Yes | PNG, JPEG, GIF, BMP, TIFF, WMF/EMF/EMF+, CFBF OLE10, SFNT TrueType/CFF + ODTTF embedded fonts, bundled OFL `Carlito` (`PPTX5_FONT_DIR`) |
 
 ## Quick start
 
@@ -70,9 +61,12 @@ git clone https://github.com/AquilaXk/pptx5.git
 cd pptx5
 cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 
-./target/release/pptx5_cli inspect deck.pptx
-./target/release/pptx5_cli render deck.pptx 0 slide0.png slide0.svg 96
-./target/release/pptx5_cli export-pdf deck.pptx deck.pdf
+export PPTX5_FONT_DIR="$PWD/assets/fonts"
+./target/release/pptx5_cli init-sample -o sample.pptx
+./target/release/pptx5_cli validate sample.pptx
+./target/release/pptx5_cli inspect sample.pptx
+./target/release/pptx5_cli render sample.pptx 0 slide0.png slide0.svg 96
+./target/release/pptx5_cli export-pdf sample.pptx sample.pdf
 ```
 
 ### npm SDK & interactive Studio
@@ -81,15 +75,31 @@ cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 npm install @aquilaxk/pptx5-wasm
 ```
 
-Launch the zero-dependency CSP-safe interactive Studio from a source checkout:
+Build the full native CLI, WASM bundle, provenance, and E2E suite from source, or start the CSP-safe Studio:
 
 ```bash
+./scripts/build_all.sh
 npm run dev   # http://127.0.0.1:4175
 ```
 
-## npm & WebAssembly SDK
+## API & CLI
 
-`@aquilaxk/pptx5-wasm` ships compiled ESM modules, TypeScript declarations, the deterministic `--remap-path-prefix` `pptx5_wasm.wasm` binary (**75 exports**, `0` host path leaks), `HtmlCanvas2dSink`, `BrowserWebGpuSink`, React/Vue/CustomElement adapters, and the host office shell `MessagePort` embed runtime. See [web/README.md](web/README.md) for full subpath exports and embed protocol usage.
+### Rust facade (`pptx5`)
+
+```rust
+use pptx5::{build_sample_presentation, inspect_presentation, validate_presentation};
+
+let session = build_sample_presentation()?;
+let report = inspect_presentation(&session)?;
+assert_eq!(report.slide_count, 3);
+assert!(validate_presentation(&session)?.valid);
+let pdf = session.export_vector_pdf()?;
+assert!(pdf.starts_with(b"%PDF-1."));
+```
+
+### npm & WebAssembly SDK (`@aquilaxk/pptx5-wasm`)
+
+`@aquilaxk/pptx5-wasm` ships compiled ESM modules (12 subpath exports), TypeScript declarations, the deterministic `--remap-path-prefix` `pptx5_wasm.wasm` binary (**76 exports**, `0` host path leaks), `HtmlCanvas2dSink`, `BrowserWebGpuSink`, React/Vue/CustomElement adapters, and the host office shell `MessagePort` embed runtime. See [web/README.md](web/README.md) for full subpath exports and embed protocol usage.
 
 ```ts
 import {
@@ -99,15 +109,15 @@ import {
   instantiatePptx5Wasm,
 } from "@aquilaxk/pptx5-wasm";
 
-const wasm = await instantiatePptx5Wasm(new URL("./pptx5_wasm.wasm", import.meta.url));
+const wasm = await instantiatePptx5Wasm(new URL("./dist/pptx5_wasm.wasm", import.meta.url));
 const created = Pptx5WasmBridge.create(wasm);
 if (!created.ok) throw new Error(created.reason);
 
 const bridge = created.value;
-const opened = bridge.openSession(pptxBytes);
-if (!opened.ok) throw new Error(opened.reason);
+const sample = bridge.createSample();
+if (!sample.ok) throw new Error(sample.reason);
 
-const handle = opened.value;
+const handle = sample.value;
 const mounted = bridge.mountSlide({ handle, slideIndex: 0, dpi: 96 });
 if (!mounted.ok) throw new Error(mounted.reason);
 
@@ -134,76 +144,106 @@ if (builder.ok) {
 }
 ```
 
+<details>
+<summary>All CLI subcommands &amp; @aquilaxk/pptx5-wasm subpath exports</summary>
+
+| CLI Command | Purpose |
+| :--- | :--- |
+| `pptx5_cli init-sample -o <out.pptx>` | Generate a 3-slide sample deck (title, styled table, chart, shapes, CJK text, speaker notes) |
+| `pptx5_cli render <in.pptx> <slide> <out.png> <out.svg> [dpi]` | Render a slide to 4x4 MSAA RGBA PNG and vector SVG |
+| `pptx5_cli render-diff <a.png> <b.png> [--threshold <pct>] [--diff-out <out.png>]` | JSON pixel/MAE/RMSE/PSNR/SSIM comparison + diff PNG; exits `2` over threshold |
+| `pptx5_cli inspect <in.pptx>` / `validate <in.pptx>` / `diff <a.pptx> <b.pptx>` | Structural inspection, OPC + PresentationML validation, and semantic slide diff |
+| `pptx5_cli explain-query <in.pptx> <slide> [profile] [vp...]` / `explain` | Cost-based query optimizer plan inspection |
+| `pptx5_cli export-pdf` / `export-html` / `export-odp` / `roundtrip` | Deterministic PDF 1.4, standalone HTML5 player, ODF 1.2 `.odp`, and lossless round-trip |
+| `pptx5_cli bench [<in.pptx>] [iters] [--json]` / `bench_table` / `bench_chart` / `bench_dirty` / `bench-swar` | Structured JSON and text micro-benchmarks |
+
+**`@aquilaxk/pptx5-wasm` exports (12):** `.`, `./bridge`, `./sdk`, `./editor`, `./renderers`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/custom-element`, `./wasm`, `./provenance`.
+
+</details>
+
+## Benchmarks & Visual Parity
+
+Full per-slide parity tables, cross-runtime determinism checks, and `PPTX5_FONT_DIR` usage live in [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md).
+
+| Verification Metric | Verified Result |
+| :--- | ---: |
+| Native CLI PNG == Browser WASM RGBA8 (`3` upstream slides) | **100.000% `0-LSB`** (`0` byte diffs) |
+| Self-Roundtrip Visual Gate (`init-sample` -> `roundtrip` -> `render-diff`) | **`0.0000%`** mismatch (**SSIM `1.000000`**) |
+| Vector PDF Determinism (`export-pdf` × 2 + `cmp -s`) | **100% byte-identical** |
+| Headless Reference Whole-Slide `within16` (`36` slides / `23` decks @ 96 DPI) | **93.890%** (`±1px` **94.377%**) |
+| Headless Reference Foreground-Only `within16` / `±1px` | **61.118%** / **65.044%** |
+| Headless Reference Mean `MAE` (0–255) & `SSIM` | **6.215** / **0.9080** |
+
+Pure-Rust benchmarks (`cargo bench --workspace --locked`):
+
+| Stage | Median Timing |
+| :--- | ---: |
+| SWAR XML prescan (`320 KiB`) | `148.46 us` |
+| Parse/open `objects.pptx` | `6.98 ms` |
+| Layout resolve (`objects.pptx#3` tables) | `194.75 us` |
+| Cost-based optimizer (`4` profiles) | `4.04 us` |
+| Full `1280x720` 4x4 MSAA software raster | `2.210 ms` |
+| 64-bit `DirtyTileBitboard` incremental edit | `1.340 ms` |
+
 ## Architecture
 
-`pptx5` enforces a strict layered crate graph: `pptx5-raster` depends only on `pptx5-opc`, `pptx5-geom`, `pptx5-model`, and `pptx5-layout` (shared compiled scene types live in `pptx5-layout::compiled_scene`, with zero `pptx5-raster -> pptx5-query` leak), while `pptx5-wasm` and `pptx5-cli` route through the `pptx5` facade crate.
+`pptx5` enforces a strict layered crate graph: `pptx5-raster` depends only on `pptx5-opc`, `pptx5-geom`, `pptx5-model`, and `pptx5-layout` (shared compiled scene types live in `pptx5-layout::compiled_scene`, with zero `pptx5-raster -> pptx5-query` leak), while `pptx5-wasm` and `pptx5-cli` route through the `pptx5` facade crate. See [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) for the full architecture specification.
 
 <details>
 <summary>Repository layout</summary>
 
-```
+```text
 pptx5/
+├── assets/
+│   ├── pptx5-logo.svg   # Project vector logo
+│   └── fonts/           # Bundled SIL OFL 1.1 Carlito reference fonts (PPTX5_FONT_DIR)
 ├── crates/
 │   ├── pptx5-opc/       # Fail-closed ZIP/OPC container parser, relationships & archive limits
 │   ├── pptx5-xml/       # SWAR XML prescanner, zero-copy tokenizer & namespace resolver
 │   ├── pptx5-geom/      # EMU math, preset geometry paths, transforms & 2D/3D primitives
 │   ├── pptx5-model/     # PresentationML DOM, themes, tables, charts, SmartArt & text runs
-│   ├── pptx5-layout/    # Master/layout inheritance, text wrapping & compiled scene IR
+│   ├── pptx5-layout/    # Master/layout inheritance, text wrapping, FontRegistry & scene IR
 │   ├── pptx5-query/     # Cost-based query planner, BM25 search, semantic diff & a11y audit
 │   ├── pptx5-raster/    # 4x4 MSAA software rasterizer, DirtyTileBitboard & SVG/PDF codecs
 │   ├── pptx5-engine/    # PresentationSession, incremental editor, undo/redo & exporters
-│   ├── pptx5/           # Unified facade crate & fluent authoring SDK
+│   ├── pptx5/           # Unified facade crate, fluent authoring SDK & executable doctests
 │   ├── pptx5-cli/       # Native CLI binary (pptx5_cli)
-│   └── pptx5-wasm/      # Zero-copy wasm32-unknown-unknown cdylib (75 exports)
+│   └── pptx5-wasm/      # Zero-copy wasm32-unknown-unknown cdylib (76 exports)
 ├── web/                 # @aquilaxk/pptx5-wasm ESM runtime, WebGPU/Canvas2D, embed & Studio
 ├── benches/             # Pure-Rust workspace benchmarks (engine_benchmarks.rs)
-├── docs/                # Architecture and engine parity plans
-├── scripts/             # Clean-room audit, WASM runtime check & parity verification
+├── docs/                # Architecture spec, pixel parity report & policy decisions
+├── scripts/             # Hygiene audit, build_all.sh, WASM runtime check & visual parity
 └── tests/               # 208 SHA-256 verified upstream .pptx corpus fixtures
 ```
 
 </details>
 
-### Verified 11-crate metrics
-
-- **Workspace & safety:** 11 workspace crates (`0.7.0`, MSRV `1.80`), `0` external crates in `Cargo.lock`, centralized `[workspace.lints]` with zero globally suppressed default Clippy lints, `11/11` crates with `#![forbid(unsafe_code)]`, `#[non_exhaustive]` on extensible public error/API enums, `0` source files over 2,000 LOC (max `1,899` LOC), `53.1%` public rustdoc coverage (`886 / 1,670` public items).
-- **Codebase & tests:** `82,213` production Rust LOC, `4,256` TypeScript source LOC, `11,663` Rust test LOC (`14.19%` test/prod Rust ratio), **297 Rust tests passed (`0` failed, `0` ignored)** including full-corpus round-trip + undo/redo, 18 `pptx5_cli` tests, and a zero-dependency delta-debugging property shrinker and corpus mutation fuzzer (`crates/pptx5-engine/tests/proptest_and_fuzz.rs`), plus **10/10 npm E2E tests** (`0` skipped, 100.000% `0-LSB` native==WASM parity across 3 non-blank upstream slides).
-- **Upstream corpus:** `208` deduplicated `.pptx` decks verified by SHA-256 in `tests/fixtures/upstream_samples/MANIFEST.sha256.tsv` (`0` missing, `0` mismatch, `0` duplicates), with full upstream attributions in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- **Pure-Rust benchmarks (`cargo bench --workspace --locked`):**
-  - SWAR XML prescan (`320 KiB`): `148.46 us` median
-  - Parse/open `objects.pptx`: `6.98 ms` median
-  - Layout resolve (`objects.pptx#3` tables): `194.75 us` median
-  - Cost-based optimizer (`4` profiles): `4.04 us` median
-  - Full `1280x720` 4x4 MSAA software raster: `2.210 ms` median
-  - 64-bit `DirtyTileBitboard` incremental edit: `1.340 ms` median
-
 ## Development
 
 ```bash
-# Rust checks, tests, docs, and benchmarks
+# Full local verification pipeline
+./scripts/build_all.sh
+
+# Individual checks
+python3 scripts/hygiene_audit.py
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
-cargo test --release --workspace --locked
-cargo bench --workspace --locked
-
-# Deterministic WASM build, provenance check, npm tests, and tarball check
-RUSTFLAGS="--remap-path-prefix=$PWD=/pptx5 --remap-path-prefix=$HOME=/home" \
-  cargo build --release -p pptx5-wasm --target wasm32-unknown-unknown --locked
-npm run build
-npm run verify:provenance
-npm test
-npm run pack:check
-node web/dev-server.mjs --check
-node scripts/verify_wasm_runtime.mjs
-
-# Clean-room, zero-3P, unsafe, and corpus SHA-256 audit
-python3 scripts/cleanroom_audit.py
+cargo test --workspace --all-targets --locked
+cargo test --workspace --doc --locked
 ```
 
-- **CI & static analysis.** `.github/workflows/ci.yml` runs the clean-room audit, formatting, strict Clippy, strict rustdoc, benchmarks, MSRV (`1.80.0`), cross-OS tests (Linux, macOS, Windows), non-circular WASM provenance + npm E2E checks, and SonarCloud (`sonar-project.properties`).
-- **Security & supply chain.** `.github/workflows/security.yml` runs Trivy (`vuln`, `secret`, `misconfig` via `trivy.yaml`) and pinned Semgrep (`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`). Release tags generate CycloneDX SBOMs, `SHA256SUMS.txt`, and npm OIDC Trusted Publishing with Sigstore provenance.
-- **Contributing & release history.** See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [CHANGELOG.md](CHANGELOG.md).
+- **CI & static analysis.** `.github/workflows/ci.yml` runs the hygiene audit, formatting, strict Clippy, strict rustdoc, benchmarks, MSRV (`1.80.0`), cross-OS tests (Linux, macOS, Windows), self-contained roundtrip visual & PDF determinism gate, CLI benchmark summary, non-circular WASM provenance + 12-export ESM smoke + npm E2E checks, and SonarCloud (`sonar-project.properties`).
+- **Security & supply chain.** `.github/workflows/security.yml` runs pinned Trivy (`vuln`, `secret`, `misconfig` via `trivy.yaml`) and pinned Semgrep (`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`) with all GitHub Actions pinned by 40-char commit SHA. Release tags generate CycloneDX SBOMs, `SHA256SUMS.txt`, and npm OIDC Trusted Publishing with Sigstore provenance.
+
+## Documentation
+
+- [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — 11-crate layered architecture & security invariants
+- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — Visual parity tables, determinism & `PPTX5_FONT_DIR`
+- [docs/policy-decisions.md](docs/policy-decisions.md) — Engineering policies & default decisions
+- [docs/01_MASTER_PLAN.md](docs/01_MASTER_PLAN.md), [docs/02_ECMA376_ARCHITECTURE.md](docs/02_ECMA376_ARCHITECTURE.md), [docs/03_CORE_ENGINE_100_PARITY_PLAN.md](docs/03_CORE_ENGINE_100_PARITY_PLAN.md) — Subsystem plans
+- [web/README.md](web/README.md) — `@aquilaxk/pptx5-wasm` SDK & embed protocol reference
+- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ## Feedback
 

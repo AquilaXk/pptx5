@@ -186,7 +186,7 @@ fn full_200_plus_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
                         .align(TextAlign::Center)
                         .auto_number("arabicPeriod", 1)
                         .add_run(
-                            RichRunSpec::text("Clean-Room Rust ")
+                            RichRunSpec::text("Pure-Rust Engine ")
                                 .size_pt(20.0)
                                 .bold(true)
                                 .color_hex("1F497D"),
@@ -422,7 +422,7 @@ fn phase4_dx_table_builder_cell_patch_hit_test_and_lossless_undo_redo() {
     let slide0_part = session.resolve_slide(0).unwrap().part_path;
 
     let builder = TableBuilder::on_slide(0, 9001, 4, 3)
-        .name("CleanRoomMatrix")
+        .name("SpecMatrix")
         .at_emu(457_200, 1_828_800)
         .col_widths_emu(&[1_500_000, 1_500_000, 1_500_000])
         .row_heights_emu(&[360_000, 0, 360_000, 360_000])

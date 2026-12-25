@@ -20,7 +20,11 @@ edition = "2021"
 rust-version = "1.80"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/AquilaXk/pptx5"
+homepage = "https://github.com/AquilaXk/pptx5"
+readme = "README.md"
 authors = ["pptx5 contributors"]
+keywords = ["pptx", "presentationml", "ooxml", "ecma-376", "wasm"]
+categories = ["parsing", "rendering", "encoding", "wasm"]
 
 [workspace.dependencies]
 pptx5-opc = { path = "crates/pptx5-opc", version = "0.7.0" }

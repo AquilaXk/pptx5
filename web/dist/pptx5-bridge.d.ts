@@ -123,6 +123,7 @@ export interface Pptx5WasmExports {
   pptx5_export_svg(handle: number, slideIndex: number): number;
   pptx5_export_ptr(handle: number): number;
   pptx5_session_new_blank(widthEmu: bigint, heightEmu: bigint): number;
+  pptx5_session_create_sample(): number;
   pptx5_slide_add(handle: number, layoutIndex: number): number;
   pptx5_slide_delete(handle: number, slideIndex: number): number;
   pptx5_anim_step_count(handle: number, slideIndex: number): number;
@@ -186,6 +187,7 @@ export declare class Pptx5WasmBridge {
   public exportPptx(options:;
   public exportSlideSvg(options:;
   public createBlankPresentation(options?:;
+  public createSample(): BridgeResult<SessionHandle>;
   public addSlide(options:;
   public deleteSlide(options:;
   public animationStepCount(options:;
@@ -205,3 +207,4 @@ export declare class Pptx5WasmBridge {
   public readParagraphRange(options:;
   public applyCopilotEdits(options:;
 }
+export declare function createSample(wasm: Pptx5WasmExports): BridgeResult<SessionHandle>;

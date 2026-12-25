@@ -1712,7 +1712,7 @@ mod tests {
         let ole_spec = OlePackageSpec::new(
             OleObjectKind::PdfDocument,
             "Architecture.pdf",
-            b"%PDF-1.7 CleanRoom Spec".to_vec(),
+            b"%PDF-1.7 Pure-Rust Spec".to_vec(),
         );
         sess.add_ole_object(
             s_idx,
@@ -1725,7 +1725,7 @@ mod tests {
         assert_eq!(oles.len(), 1);
         assert_eq!(
             oles[0].decoded_ole10.as_ref().unwrap().data,
-            b"%PDF-1.7 CleanRoom Spec"
+            b"%PDF-1.7 Pure-Rust Spec"
         );
     }
 }

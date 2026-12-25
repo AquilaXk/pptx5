@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Comprehensive Clean-Room, Hygiene, Zero-3P, Unsafe & Corpus Integrity Gate for pptx5.
+"""Comprehensive Hygiene, Zero-3P, Unsafe & Corpus Integrity Gate for pptx5.
 
 Audits:
   1. Cargo.lock contains ZERO external crates (workspace members only).
   2. All 11/11 workspace crate roots enforce unconditional `#![forbid(unsafe_code)]` and 0 `unsafe` tokens exist in prod `src/`.
   3. Zero `todo!()` / `unimplemented!()` in production Rust `src/`.
-  4. Clean-room fingerprint scan & forbidden external brand/repo string scan across `README.md`, `docs/`, `crates/**/*.rs`, and `web/`.
+  4. Provenance fingerprint scan & forbidden external brand/repo string scan across `README.md`, `docs/`, `crates/**/*.rs`, and `web/`.
   5. Strict SHA-256 verification of `tests/fixtures/upstream_samples/MANIFEST.sha256.tsv`:
      - >= 200 unique real upstream `.pptx` fixtures
      - 0 missing or extra untracked `.pptx` files
@@ -276,11 +276,11 @@ def main() -> int:
 
     if violations:
         for v in violations:
-            print(f"CLEANROOM VIOLATION: {v}", file=sys.stderr)
+            print(f"HYGIENE VIOLATION: {v}", file=sys.stderr)
         return 1
 
     print(
-        f"CLEANROOM_AUDIT=PASS crates={len(crate_dirs)} forbid_unsafe={len(crate_dirs)}/{len(crate_dirs)} "
+        f"HYGIENE_AUDIT=PASS crates={len(crate_dirs)} forbid_unsafe={len(crate_dirs)}/{len(crate_dirs)} "
         f"ext_deps=0 prod_rust_loc={prod_rust_loc} ts_loc={ts_loc} test_rust_loc={test_rust_loc} "
         f"upstream_corpus={corpus_count} violations=0"
     )

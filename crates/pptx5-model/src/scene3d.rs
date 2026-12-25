@@ -485,9 +485,9 @@ impl Mat4x4 {
             ((cam.zoom_100k as f64) / 100_000.0).clamp(0.1, 8.0)
         };
         if (zoom - 1.0).abs() > 1e-6 {
-            for r in 0..3 {
-                for c in 0..3 {
-                    rot.m[r][c] *= zoom;
+            for row in &mut rot.m[..3] {
+                for cell in &mut row[..3] {
+                    *cell *= zoom;
                 }
             }
         }

@@ -597,3 +597,164 @@ fn cli_render_high_dpi_scales_canvas_proportionally() {
         img96.height
     );
 }
+
+#[test]
+fn cli_init_sample_roundtrip_render_diff_and_deterministic_pdf() {
+    let ws = TempWorkspace::new("init_sample_diff");
+    let sample_pptx = ws.path("sample.pptx");
+    let rt_pptx = ws.path("sample_rt.pptx");
+    let rt_svg = ws.path("sample_rt.svg");
+    let png_a = ws.path("a.png");
+    let svg_a = ws.path("a.svg");
+    let png_b = ws.path("b.png");
+    let svg_b = ws.path("b.svg");
+    let pdf_a = ws.path("a.pdf");
+    let pdf_b = ws.path("b.pdf");
+
+    let init = run_cli(&["init-sample", "-o", sample_pptx.to_str().unwrap()]);
+    assert!(
+        init.status.success(),
+        "init-sample failed: {}",
+        stderr_str(&init)
+    );
+    assert!(stdout_str(&init).contains("INIT_SAMPLE_OK slides=3"));
+
+    let val = run_cli(&["validate", sample_pptx.to_str().unwrap()]);
+    assert!(
+        val.status.success(),
+        "validate failed: {}",
+        stderr_str(&val)
+    );
+    assert!(stdout_str(&val).contains("VALIDATE=PASS slides=3"));
+
+    let rt = run_cli(&[
+        "roundtrip",
+        sample_pptx.to_str().unwrap(),
+        rt_pptx.to_str().unwrap(),
+        rt_svg.to_str().unwrap(),
+    ]);
+    assert!(rt.status.success(), "roundtrip failed: {}", stderr_str(&rt));
+
+    let r_a = run_cli(&[
+        "render",
+        sample_pptx.to_str().unwrap(),
+        "0",
+        png_a.to_str().unwrap(),
+        svg_a.to_str().unwrap(),
+        "96",
+    ]);
+    let r_b = run_cli(&[
+        "render",
+        rt_pptx.to_str().unwrap(),
+        "0",
+        png_b.to_str().unwrap(),
+        svg_b.to_str().unwrap(),
+        "96",
+    ]);
+    assert!(r_a.status.success() && r_b.status.success());
+
+    let diff_ok = run_cli(&[
+        "render-diff",
+        png_a.to_str().unwrap(),
+        png_b.to_str().unwrap(),
+        "--threshold",
+        "2.0",
+    ]);
+    assert!(
+        diff_ok.status.success(),
+        "render-diff should pass on roundtrip: stdout={} stderr={}",
+        stdout_str(&diff_ok),
+        stderr_str(&diff_ok)
+    );
+    let diff_json = stdout_str(&diff_ok);
+    assert!(
+        diff_json.contains("\"mismatch_percent\":0.0000"),
+        "{}",
+        diff_json
+    );
+    assert!(
+        diff_json.contains("\"ssim_approx\":1.000000"),
+        "{}",
+        diff_json
+    );
+    assert!(diff_json.contains("\"passed\":true"), "{}", diff_json);
+
+    let p1 = run_cli(&[
+        "export-pdf",
+        sample_pptx.to_str().unwrap(),
+        pdf_a.to_str().unwrap(),
+    ]);
+    let p2 = run_cli(&[
+        "export-pdf",
+        sample_pptx.to_str().unwrap(),
+        pdf_b.to_str().unwrap(),
+    ]);
+    assert!(p1.status.success() && p2.status.success());
+    assert_eq!(
+        fs::read(&pdf_a).expect("pdf a"),
+        fs::read(&pdf_b).expect("pdf b"),
+        "export-pdf must be byte-for-byte deterministic"
+    );
+}
+
+#[test]
+fn cli_render_diff_exits_2_over_threshold_and_writes_diff_png() {
+    let ws = TempWorkspace::new("render_diff_fail");
+    let png_a = ws.path("red.png");
+    let png_b = ws.path("blue.png");
+    let diff_png = ws.path("diff.png");
+
+    let red = vec![pptx5::model::PackedRgba::new(220, 40, 40, 255); 16 * 16];
+    let blue = vec![pptx5::model::PackedRgba::new(40, 80, 220, 255); 16 * 16];
+    fs::write(
+        &png_a,
+        pptx5::raster::encode_png_rgba(16, 16, &red).expect("red"),
+    )
+    .expect("write red");
+    fs::write(
+        &png_b,
+        pptx5::raster::encode_png_rgba(16, 16, &blue).expect("blue"),
+    )
+    .expect("write blue");
+
+    let out = run_cli(&[
+        "render-diff",
+        png_a.to_str().unwrap(),
+        png_b.to_str().unwrap(),
+        "--threshold",
+        "1.0",
+        "--diff-out",
+        diff_png.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "expected exit code 2 when mismatch exceeds threshold"
+    );
+    let json = stdout_str(&out);
+    assert!(json.contains("\"mismatch_percent\":100.0000"), "{}", json);
+    assert!(json.contains("\"passed\":false"), "{}", json);
+    let diff_dec = pptx5::raster::decode_png_rgba(&fs::read(&diff_png).expect("diff png"))
+        .expect("decode diff png");
+    assert_eq!((diff_dec.width, diff_dec.height), (16, 16));
+}
+
+#[test]
+fn cli_bench_json_outputs_structured_metrics() {
+    let out = run_cli(&["bench", "--json", "2"]);
+    assert!(
+        out.status.success(),
+        "bench --json failed: {}",
+        stderr_str(&out)
+    );
+    let json = stdout_str(&out);
+    assert!(
+        json.contains("\"source\":\"builtin:init-sample\""),
+        "{}",
+        json
+    );
+    assert!(json.contains("\"slides\":3"), "{}", json);
+    assert!(json.contains("\"parse_ms\":"), "{}", json);
+    assert!(json.contains("\"render_png_ms\":"), "{}", json);
+    assert!(json.contains("\"export_pdf_ms\":"), "{}", json);
+}

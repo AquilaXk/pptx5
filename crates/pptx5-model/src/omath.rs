@@ -1,4 +1,4 @@
-//! Phase 5 Clean-Room Office MathML (`m:oMath`, `m:oMathPara`, `a14:m`) AST Parser,
+//! Phase 5 Pure-Rust Office MathML (`m:oMath`, `m:oMathPara`, `a14:m`) AST Parser,
 //! Compact Formula Expression Builder, and Lossless OOXML Serializer.
 
 use crate::{RgbColor, RunStylePatch, ThemePalette};

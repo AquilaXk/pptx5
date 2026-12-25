@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Clean-room ECMA-376 PresentationML (`.pptx`) Engine Core (Phase 5).
+//! Pure-Rust ECMA-376 PresentationML (`.pptx`) Engine Core (Phase 5).
 //! Unifies OPC lossless storage, 9-level Rich Text & Master/Layout/Slide inheritance,
 //! Pure-Rust Dual SFNT (`glyf` + `CFF `) Vector Glyph Layout, 187 ECMA-376 Preset & Custom Geometries,
 //! DrawingML Tables (`a:tbl` 13-region style cascade, cell merges, collapsed borders),
@@ -90,9 +90,10 @@ pub use template_merge::{
 };
 
 pub use dx_builder::{
-    diff_presentations, explain_slide_cost_plan, inspect_presentation, validate_presentation,
-    ContextualDiagnostic, PresentationBuilder, PresentationInspectReport, RenderConfig,
-    SemanticDiffReport, SlideBuilder, SlideDiffEntry, ValidationIssue, ValidationReport,
+    build_sample_presentation, diff_presentations, explain_slide_cost_plan, inspect_presentation,
+    validate_presentation, ContextualDiagnostic, PresentationBuilder, PresentationInspectReport,
+    RenderConfig, SemanticDiffReport, SlideBuilder, SlideDiffEntry, ValidationIssue,
+    ValidationReport,
 };
 pub use morph_engine::{
     composite_slide_transition, interpolate_morph_pair, match_morph_shapes,

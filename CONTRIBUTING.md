@@ -1,6 +1,6 @@
 # Contributing to pptx5
 
-Thank you for your interest in contributing to `pptx5`. This project is a clean-room, zero-external-dependency pure-Rust ECMA-376 PresentationML (`.pptx`) engine, renderer, query optimizer, and WebAssembly runtime.
+Thank you for your interest in contributing to `pptx5`. This project is a zero-external-dependency pure-Rust ECMA-376 PresentationML (`.pptx`) engine, renderer, query optimizer, and WebAssembly runtime.
 
 ## Core Engineering Invariants
 
@@ -9,7 +9,7 @@ Every pull request must preserve the following invariants:
 1. **Zero External Dependencies**: `Cargo.lock` must contain workspace crates only, and `web/package.json` must remain zero-dependency.
 2. **Safe Rust Everywhere**: All 11 workspace crates enforce `forbid(unsafe_code)` with zero `allow(unsafe_code)` and zero `unsafe` blocks. Do not introduce `unsafe` code.
 3. **Production Error Hygiene**: Zero `.unwrap()`, `todo!()`, or `unimplemented!()` in library production code. All untrusted input paths (OPC/ZIP, XML, image/font/vector codecs) must fail closed with explicit size, entry, and recursion limits.
-4. **Clean-Room Standards**: Implement against the ECMA-376 specification and standard algorithms without copying identifiers or source code from external implementations. Keep third-party test fixture attributions strictly inside `THIRD_PARTY_NOTICES.md`.
+4. **Spec-Compliant Engineering**: Implement against the ECMA-376 specification and standard algorithms without copying identifiers or source code from external implementations. Keep third-party test fixture and font attributions strictly inside `THIRD_PARTY_NOTICES.md`.
 
 ## Local Development Workflow
 
@@ -18,7 +18,7 @@ Every pull request must preserve the following invariants:
 3. Run the verification suite before opening a pull request:
 
 ```bash
-python3 scripts/cleanroom_audit.py
+python3 scripts/hygiene_audit.py
 cargo fmt --all -- --check
 CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets --locked -- -D warnings
 CARGO_BUILD_JOBS=2 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked

@@ -16,6 +16,12 @@ This repository vendors black-box `.pptx` test fixtures under `tests/fixtures/up
 | `PPTXjs/` | `https://github.com/meshesha/PPTXjs` (`test/fixtures/`) | MIT | 1 | Multimedia presentation (`Sample_12.pptx`) |
 | `pptxtojson_ghpages/` | `https://github.com/pipipi-pikachu/pptxtojson` (`gh-pages`) | MIT | 1 | 19-slide presentation (`test.pptx`) |
 
-**Policy on legacy binary `.ppt`:** `pptx5` is a clean-room ECMA-376 OpenXML (`.pptx`) presentation engine. Legacy binary OLE2/PPT97-2003 (`.ppt`) files are intentionally out of scope (rejected Fail-Closed with structured error diagnostics). All 208 unique `.pptx` fixtures above are SHA-256 verified in `tests/fixtures/upstream_samples/MANIFEST.sha256.tsv`.
+**Policy on legacy binary `.ppt`:** `pptx5` is a pure-Rust ECMA-376 OpenXML (`.pptx`) presentation engine. Legacy binary OLE2/PPT97-2003 (`.ppt`) files are intentionally out of scope (rejected Fail-Closed with structured error diagnostics). All 208 unique `.pptx` fixtures above are SHA-256 verified in `tests/fixtures/upstream_samples/MANIFEST.sha256.tsv`.
 
-All original copyrights and license terms of the upstream fixture authors remain intact under their respective MIT and Apache-2.0 licenses.
+## Bundled Reference Fonts (`assets/fonts/`)
+
+| Files | Upstream Font Family | License | Notice |
+| :--- | :--- | :--- | :--- |
+| `Carlito-Regular.ttf`, `Carlito-Bold.ttf`, `Carlito-Italic.ttf`, `Carlito-BoldItalic.ttf` | Carlito (Crosextra metric-compatible sans-serif family) | SIL Open Font License 1.1 (`OFL-1.1`) | Full license text bundled at `assets/fonts/OFL-Carlito.txt` |
+
+All original copyrights and license terms of the upstream fixture and font authors remain intact under their respective MIT, Apache-2.0, and SIL OFL 1.1 licenses.

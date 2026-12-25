@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Clean-room Open Packaging Conventions (ECMA-376 Part 2) ZIP container,
+//! Pure-Rust Open Packaging Conventions (ECMA-376 Part 2) ZIP container,
 //! 100% pure-Rust cross-platform DEFLATE/ZLIB/CRC32 codec (zero FFI, Windows MSVC + WASM32 ready),
 //! fail-closed `ZipSecurityPolicy` bomb/traversal/overlap/ZIP64/encryption hardening,
 //! on-demand lazy entry decompression with bounded LRU caching, and OASIS ODF 1.2 Stored `mimetype`.
@@ -946,7 +946,7 @@ mod tests {
         for i in 0..512 {
             payload.extend_from_slice(
                 format!(
-                    "<p:sp id=\"{}\"><a:t>CleanRoom Pure Rust DEFLATE {}</a:t></p:sp>",
+                    "<p:sp id=\"{}\"><a:t>Pure-Rust DEFLATE {}</a:t></p:sp>",
                     i,
                     i % 7
                 )

@@ -171,6 +171,7 @@ export interface Pptx5WasmExports {
   pptx5_export_svg(handle: number, slideIndex: number): number;
   pptx5_export_ptr(handle: number): number;
   pptx5_session_new_blank(widthEmu: bigint, heightEmu: bigint): number;
+  pptx5_session_create_sample(): number;
   pptx5_slide_add(handle: number, layoutIndex: number): number;
   pptx5_slide_delete(handle: number, slideIndex: number): number;
   pptx5_anim_step_count(handle: number, slideIndex: number): number;
@@ -249,6 +250,7 @@ const REQUIRED_FN_NAMES = [
   "pptx5_export_svg",
   "pptx5_export_ptr",
   "pptx5_session_new_blank",
+  "pptx5_session_create_sample",
   "pptx5_slide_add",
   "pptx5_slide_delete",
   "pptx5_anim_step_count",
@@ -562,6 +564,14 @@ export class Pptx5WasmBridge {
     );
     if (!isSessionHandle(rawHandle)) {
       return { ok: false, reason: "Failed to create blank presentation in WASM" };
+    }
+    return { ok: true, value: rawHandle };
+  }
+
+  public createSample(): BridgeResult<SessionHandle> {
+    const rawHandle = this.wasm.pptx5_session_create_sample();
+    if (!isSessionHandle(rawHandle)) {
+      return { ok: false, reason: "Failed to create sample presentation in WASM" };
     }
     return { ok: true, value: rawHandle };
   }
@@ -885,4 +895,12 @@ export class Pptx5WasmBridge {
     }
     return event;
   }
+}
+
+export function createSample(wasm: Pptx5WasmExports): BridgeResult<SessionHandle> {
+  const rawHandle = wasm.pptx5_session_create_sample();
+  if (!isSessionHandle(rawHandle)) {
+    return { ok: false, reason: "Failed to create sample presentation in WASM" };
+  }
+  return { ok: true, value: rawHandle };
 }

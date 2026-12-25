@@ -1,11 +1,15 @@
 [package]
 name = "pptx5"
-description = "Clean-room pure-Rust ECMA-376 PresentationML (.pptx) engine, renderer, query optimizer, and authoring facade"
+description = "Pure-Rust ECMA-376 PresentationML (.pptx) engine, renderer, query optimizer, and authoring facade"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 pptx5-opc = { workspace = true }

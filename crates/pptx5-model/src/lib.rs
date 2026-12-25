@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Clean-room OOXML PresentationML & DrawingML Domain Model.
+//! Pure-Rust OOXML PresentationML & DrawingML Domain Model.
 
 /// 2D affine transforms and slide-space bounding box predicates.
 pub mod affine;

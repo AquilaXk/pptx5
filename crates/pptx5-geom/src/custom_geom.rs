@@ -1,4 +1,4 @@
-//! Clean-room ECMA-376 <a:custGeom> Custom Geometry DAG & Path Compiler.
+//! Pure-Rust ECMA-376 <a:custGeom> Custom Geometry DAG & Path Compiler.
 
 use crate::arena::{ArenaPathRef, PathArena, SubpathFlags};
 use crate::{GeomError, GuideTable, UNITS_PER_DEGREE};

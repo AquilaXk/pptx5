@@ -12,9 +12,11 @@
 //! - [`raster`]: 4x4 MSAA software rasterizer, dirty-tile bitboard, DrawingML effects, WebGPU batching (`pptx5-raster`).
 //! - [`engine`]: Stateful `PresentationSession`, fluent authoring builders, PDF/HTML/ODP/SVG exporters, and DX tools (`pptx5-engine`).
 //!
-//! ## Example
+//! ## Examples
 //!
-//! ```no_run
+//! ### 1. Build and Reopen a Presentation
+//!
+//! ```
 //! use pptx5::{ArchiveLimits, PresentationBuilder, PresentationSession};
 //!
 //! let bytes = PresentationBuilder::new_widescreen()
@@ -29,6 +31,77 @@
 //! let session = PresentationSession::open(&bytes, ArchiveLimits::default()).expect("open");
 //! assert_eq!(session.slide_count(), 1);
 //! ```
+//!
+//! ### 2. Generate the Rich Multi-Slide Sample, Validate, and Export Deterministic PDF
+//!
+//! ```
+//! use pptx5::{build_sample_presentation, inspect_presentation, validate_presentation};
+//!
+//! let session = build_sample_presentation().expect("sample deck");
+//! let report = inspect_presentation(&session).expect("inspect");
+//! assert_eq!(report.slide_count, 3);
+//! assert!(report.total_tables >= 1);
+//! assert!(report.total_charts >= 1);
+//! assert!(validate_presentation(&session).expect("validate").valid);
+//!
+//! let pdf_a = session.export_vector_pdf().expect("pdf a");
+//! let pdf_b = session.export_vector_pdf().expect("pdf b");
+//! assert_eq!(pdf_a, pdf_b);
+//! assert!(pdf_a.starts_with(b"%PDF-1."));
+//! ```
+//!
+//! ### 3. Cost-Based Query Plan & BM25 Full-Text Search
+//!
+//! ```
+//! use pptx5::{
+//!     build_sample_presentation, explain_slide_cost_plan, OptimizationProfile, Projection,
+//!     SlideBm25Index,
+//! };
+//!
+//! let session = build_sample_presentation().expect("sample deck");
+//! let plan = explain_slide_cost_plan(
+//!     &session,
+//!     0,
+//!     OptimizationProfile::Balanced,
+//!     None,
+//!     Projection::FULL_RENDER,
+//! )
+//! .expect("cost plan");
+//! assert!(!plan.format_detailed().is_empty());
+//!
+//! let index = SlideBm25Index::build(&session).expect("bm25 index");
+//! let hits = index.search("Quarterly Metrics", 3);
+//! assert!(!hits.is_empty());
+//! assert_eq!(hits[0].slide_index, 1);
+//! ```
+//!
+//! ### 4. Render PNG & Verify Exact 0-LSB Surface Parity
+//!
+//! ```
+//! use pptx5::{
+//!     build_sample_presentation, compare_raster_surfaces, decode_png_rgba, RasterSurface,
+//! };
+//!
+//! let session = build_sample_presentation().expect("sample deck");
+//! let png_a = session.render_slide_png(0, 72.0).expect("render a");
+//! let png_b = session.render_slide_png(0, 72.0).expect("render b");
+//! let dec_a = decode_png_rgba(&png_a).expect("decode a");
+//! let dec_b = decode_png_rgba(&png_b).expect("decode b");
+//! let surf_a = RasterSurface {
+//!     width: dec_a.width,
+//!     height: dec_a.height,
+//!     pixels: dec_a.pixels,
+//!     scissor: pptx5::model::PixelScissor::full(dec_a.width, dec_a.height),
+//! };
+//! let surf_b = RasterSurface {
+//!     width: dec_b.width,
+//!     height: dec_b.height,
+//!     pixels: dec_b.pixels,
+//!     scissor: pptx5::model::PixelScissor::full(dec_b.width, dec_b.height),
+//! };
+//! let metrics = compare_raster_surfaces(&surf_a, &surf_b);
+//! assert_eq!(metrics.exact_0lsb_pct, 100.0);
+//! ```
 
 pub use pptx5_engine as engine;
 pub use pptx5_geom as geom;
@@ -40,17 +113,18 @@ pub use pptx5_raster as raster;
 pub use pptx5_xml as xml;
 
 pub use pptx5_engine::{
-    audit_presentation_accessibility, build_presentation_storyboard, diff_presentations,
-    explain_slide_cost_plan, export_presentation_markdown_outline, inspect_presentation,
-    validate_presentation, AccessibilityAuditReport, ChartBuilder, ChartKindSpec, ChartSeriesSpec,
-    ChartValuePatchBuilder, EditCommand, Emu, EngineError, IncrementalSlideEditor,
-    OptimizationProfile, PresentationBuilder, PresentationSession, Projection, RenderConfig,
-    ResolvedSlide, RgbColor, ShapePatchBuilder, SlideBm25Index, SlideBuilder, TableBuilder,
-    TableCellPatchBuilder,
+    audit_presentation_accessibility, build_presentation_storyboard, build_sample_presentation,
+    diff_presentations, explain_slide_cost_plan, export_presentation_markdown_outline,
+    inspect_presentation, validate_presentation, AccessibilityAuditReport, ChartBuilder,
+    ChartKindSpec, ChartSeriesSpec, ChartValuePatchBuilder, EditCommand, Emu, EngineError,
+    IncrementalSlideEditor, OptimizationProfile, PresentationBuilder, PresentationSession,
+    Projection, RenderConfig, ResolvedSlide, RgbColor, ShapePatchBuilder, SlideBm25Index,
+    SlideBuilder, TableBuilder, TableCellPatchBuilder,
 };
 pub use pptx5_opc::{audit_opc_package, ArchiveLimits, OpcError, OpcPackage};
 pub use pptx5_raster::{
-    compute_canvas_dimensions, rasterize_compiled_scene, CanvasRoundingMode, RasterSurface,
+    compare_raster_surfaces, compute_canvas_dimensions, decode_png_rgba, encode_png_rgba,
+    rasterize_compiled_scene, CanvasRoundingMode, RasterSurface, SurfaceParityMetrics,
 };
 pub use pptx5_xml::{prescan_xml_swar, XmlDocument, XmlElement, XmlError};
 

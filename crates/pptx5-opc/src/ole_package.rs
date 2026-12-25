@@ -646,7 +646,7 @@ mod tests {
 
     #[test]
     fn cfbf_ole10_container_roundtrips_binary_payload_and_icon_poster() {
-        let sample = b"CleanRoom OLE10 binary payload \x00\xFF\x42\x99".to_vec();
+        let sample = b"Pure-Rust OLE10 binary payload \x00\xFF\x42\x99".to_vec();
         let cfbf = build_cfbf_ole10_container("Report.pdf", "Report.pdf", &sample);
         assert_eq!(&cfbf[0..8], &CFBF_MAGIC);
         let extracted = extract_cfbf_ole10_payload(&cfbf).expect("extract ole10");
