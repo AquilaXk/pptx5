@@ -51,9 +51,9 @@ pub mod html_player;
 pub mod modern_parts;
 /// OASIS OpenDocument Presentation (`.odp`) exporter.
 pub mod odp_exporter;
-/// Multi-page pure-Rust vector PDF 1.4 exporter.
+/// Multi-page pure-Rust vector PDF 1.7 exporter adapter.
 pub mod pdf_exporter;
-/// Low-level PDF path, gradient, and image stream emitters.
+/// Unified PDF 1.7 vector & searchable Unicode text layer writer.
 pub mod pdf_vector_writer;
 /// Core presentation part transactions, notes, and workbook embedding helpers.
 pub mod presentation_parts;
@@ -70,7 +70,9 @@ pub use modern_parts::{
     DrawingGuide, GuideOrientation, ModernCommentReply, ModernCommentThread, ShapeTransformOrient,
 };
 pub use odp_exporter::OdpExportOptions;
-pub use pdf_vector_writer::{write_vector_pdf_document, PdfVectorExportOptions};
+pub use pdf_vector_writer::{
+    extract_pdf_searchable_text, write_vector_pdf_document, PdfVectorExportOptions,
+};
 pub use pptx5_query::{SearchSourceKind, TextSearchIndex, TextSearchMatch, TextSearchOptions};
 pub use speaker_script::{
     audit_presentation_hyperlinks, build_presentation_storyboard, HyperlinkAuditRecord,

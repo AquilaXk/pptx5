@@ -510,3 +510,95 @@ fn uncached_smartart_corpus_decks_compile_and_render_after_stripping_cached_draw
         assert!(rebuilt_non_white > 200);
     }
 }
+
+#[test]
+fn unified_pdf_writer_emits_searchable_unicode_text_layer_for_shapes_tables_charts_and_cjk() {
+    let table = TableBuilder::on_slide(0, 801, 2, 2)
+        .at_px(60.0, 260.0)
+        .col_widths_emu(&[2_286_000, 2_286_000])
+        .row_heights_emu(&[500_000, 500_000])
+        .cell_text(0, 0, "Quarter")
+        .cell_text(0, 1, "Revenue")
+        .cell_text(1, 0, "Q1-FY26")
+        .cell_text(1, 1, "482M");
+    let chart = ChartBuilder::on_slide(1, 802, ChartKindSpec::ClusteredColumn)
+        .at_px(80.0, 120.0)
+        .size_px(640.0, 380.0)
+        .title("Regional Growth")
+        .legend(LegendPos::Bottom)
+        .categories(["APAC", "EMEA", "AMER"])
+        .add_series(ChartSeriesSpec::new("Bookings", vec![12.0, 18.0, 25.0]));
+
+    let bytes = PresentationBuilder::new_widescreen()
+        .expect("ws")
+        .slide(|s| {
+            s.title("Unified PDF Searchable Text")?;
+            s.shape_inches(
+                PresetId::RECT,
+                [0.8, 1.5, 8.0, 1.2],
+                Some(rgb(242, 246, 252)),
+                Some("Hello searchable PDF layer — 한국어 및 日本語 테스트"),
+            )?;
+            s.apply_table(table)?;
+            Ok(())
+        })
+        .expect("s0")
+        .slide(|s| {
+            s.title("Chart Metrics Slide")?;
+            s.apply_chart(chart)?;
+            Ok(())
+        })
+        .expect("s1")
+        .to_pptx_bytes()
+        .expect("bytes");
+
+    let session = PresentationSession::open(&bytes, ArchiveLimits::default()).expect("open");
+    let pdf_a = session.export_vector_pdf().expect("pdf a");
+    let pdf_b = session.export_vector_pdf().expect("pdf b");
+    assert_eq!(pdf_a, pdf_b, "PDF output must be byte-deterministic");
+    assert!(pdf_a.starts_with(b"%PDF-1.7"));
+
+    let raw_str = String::from_utf8_lossy(&pdf_a);
+    assert!(raw_str.contains("/Subtype /Type0"));
+    assert!(raw_str.contains("/Encoding /Identity-H"));
+    assert!(raw_str.contains("/ToUnicode "));
+    assert!(raw_str.contains("beginbfrange") || raw_str.contains("beginbfchar"));
+    assert!(raw_str.contains("/FlateDecode"));
+
+    let extracted = pptx5_engine::extract_pdf_searchable_text(&pdf_a);
+    assert!(
+        extracted.contains("Unified PDF Searchable Text"),
+        "missing title in extracted PDF text: {extracted:?}"
+    );
+    assert!(
+        extracted.contains("한국어"),
+        "missing Korean text in extracted PDF text: {extracted:?}"
+    );
+    assert!(
+        extracted.contains("日本語"),
+        "missing Japanese text in extracted PDF text: {extracted:?}"
+    );
+    assert!(
+        extracted.contains("Q1-FY26") && extracted.contains("482M"),
+        "missing table cell text in extracted PDF text: {extracted:?}"
+    );
+    assert!(
+        extracted.contains("Chart Metrics Slide") && extracted.contains("Regional Growth"),
+        "missing slide 2 chart/title text in extracted PDF text: {extracted:?}"
+    );
+
+    // Verify uncompressed stream exposes invisible text rendering mode (`3 Tr`) + Tj operators
+    // and uses the exact same unified writer via `export_vector_pdf_with_options`.
+    let mut custom_opts = pptx5_engine::PdfVectorExportOptions::default()
+        .with_title("Custom Title")
+        .with_author("pptx5");
+    custom_opts.compress_streams = false;
+    let custom_pdf = session
+        .export_vector_pdf_with_options(&custom_opts)
+        .expect("custom pdf");
+    let uncompressed_str = String::from_utf8_lossy(&custom_pdf);
+    assert!(uncompressed_str.contains(" 3 Tr "));
+    let extracted_custom = pptx5_engine::extract_pdf_searchable_text(&custom_pdf);
+    assert!(extracted_custom.contains("Unified PDF Searchable Text"));
+    assert!(extracted_custom.contains("Q1-FY26"));
+}
