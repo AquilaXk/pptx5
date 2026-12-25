@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "package": "pptx5-web",
   "version": "0.7.0",
-  "commit": "761312765121b0489c6667becaee7abf832d7f18",
+  "commit": "f07a33c03a23aa5e88bb29ed93e11908e497e4ff",
   "rustToolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "nodeVersion": "v26.15.0",
   "rustflags": "--remap-path-prefix=$WORKSPACE=/pptx5 --remap-path-prefix=$HOME=/home",
@@ -112,8 +112,8 @@
     },
     {
       "path": "dist/pptx5_wasm.wasm",
-      "bytes": 2911666,
-      "sha256": "d6a87ae92bc5bda13f768df4ccc8950eb6ac771d0935e92b375de135f72d2dcd"
+      "bytes": 2911657,
+      "sha256": "91d3fdd1cf839cead367b6a3eff2d3ad5d7b06418f1ec9074f9253d89f95f967"
     },
     {
       "path": "LICENSE",

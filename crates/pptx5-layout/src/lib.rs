@@ -736,44 +736,46 @@ fn shape_and_wrap_paragraphs(
                                 }
                             }
                         }
-                        // LookupType 4 ligature substitution (collapses multi-glyph sequences).
-                        let mut k = 0usize;
+                        // LookupType 4 ligature substitution (collapses multi-glyph sequences;
+                        // disabled in WordArtVert where characters stack one-per-row).
                         let mut seg_len = seg_end - seg_start;
-                        while k + 1 < seg_len {
-                            let rem_gids: Vec<u16> = tokens[seg_start + k..seg_start + seg_len]
-                                .iter()
-                                .map(|t| t.metrics.glyph_id)
-                                .collect();
-                            if let Some((lig_gid, consumed)) =
-                                fonts.substitute_ligature_gsub(fid, &rem_gids)
-                            {
-                                let drop_n = (consumed - 1).min(seg_len - k - 1);
-                                let mut extra = String::with_capacity(drop_n);
-                                for dropped in
-                                    &tokens[seg_start + k + 1..seg_start + k + 1 + drop_n]
+                        if vert_mode != TextVerticalMode::WordArtVert {
+                            let mut k = 0usize;
+                            while k + 1 < seg_len {
+                                let rem_gids: Vec<u16> = tokens[seg_start + k..seg_start + seg_len]
+                                    .iter()
+                                    .map(|t| t.metrics.glyph_id)
+                                    .collect();
+                                if let Some((lig_gid, consumed)) =
+                                    fonts.substitute_ligature_gsub(fid, &rem_gids)
                                 {
-                                    extra.push(dropped.display_ch);
-                                    if let Some(ref nested) = dropped.ligature_extra_text {
-                                        extra.push_str(nested);
+                                    let drop_n = (consumed - 1).min(seg_len - k - 1);
+                                    let mut extra = String::with_capacity(drop_n);
+                                    for dropped in
+                                        &tokens[seg_start + k + 1..seg_start + k + 1 + drop_n]
+                                    {
+                                        extra.push(dropped.display_ch);
+                                        if let Some(ref nested) = dropped.ligature_extra_text {
+                                            extra.push_str(nested);
+                                        }
                                     }
-                                }
-                                let tok = &mut tokens[seg_start + k];
-                                tok.metrics = fonts.metrics_for_glyph_id(fid, lig_gid, tok.metrics);
-                                if vert_mode != TextVerticalMode::WordArtVert {
+                                    let tok = &mut tokens[seg_start + k];
+                                    tok.metrics =
+                                        fonts.metrics_for_glyph_id(fid, lig_gid, tok.metrics);
                                     tok.advance_emu = (tok.metrics.advance_norm
                                         * tok.font_size_emu
                                         + tracking_emu_run)
                                         .max(0.0);
+                                    if !extra.is_empty() {
+                                        tok.ligature_extra_text
+                                            .get_or_insert_with(String::new)
+                                            .push_str(&extra);
+                                    }
+                                    tokens.drain(seg_start + k + 1..seg_start + k + 1 + drop_n);
+                                    seg_len -= drop_n;
                                 }
-                                if !extra.is_empty() {
-                                    tok.ligature_extra_text
-                                        .get_or_insert_with(String::new)
-                                        .push_str(&extra);
-                                }
-                                tokens.drain(seg_start + k + 1..seg_start + k + 1 + drop_n);
-                                seg_len -= drop_n;
+                                k += 1;
                             }
-                            k += 1;
                         }
                         seg_start += seg_len;
                     } else {

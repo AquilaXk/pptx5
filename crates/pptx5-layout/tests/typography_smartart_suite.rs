@@ -130,8 +130,11 @@ fn vertical_text_swaps_insets_so_vertical_fits_without_splitting_word() {
         &mut cse,
         &mut stats,
     );
-    assert_eq!(layout.glyphs.len(), 8);
-    // All 8 glyphs must sit on a single vertical line (nearly constant X in shape space)
+    // Word stays intact on a single line (7 glyphs if OpenType 'ti' ligature fires, else 8)
+    assert_eq!(layout.svg_spans.len(), 1);
+    assert_eq!(layout.svg_spans[0].text, "vertical");
+    assert!((7..=8).contains(&layout.glyphs.len()));
+    // All glyphs must sit on a single vertical line (nearly constant X in shape space)
     let x_vals: Vec<f64> = layout
         .glyphs
         .iter()
