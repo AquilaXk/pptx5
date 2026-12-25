@@ -215,6 +215,9 @@ fn build_chart_model(kind: PlotKind, multi_series: bool, with_analytics: bool) -
             vary_colors: false,
             axis_ids: vec![1, 2],
             series,
+            drop_lines: None,
+            hi_low_lines: None,
+            up_down_bars: None,
         }],
         axes: vec![
             ChartAxisModel {
@@ -405,25 +408,240 @@ fn chart_compile_3d_bar_pie_line_area_surface_and_of_pie_families() {
 #[test]
 fn chart_compile_chartex_waterfall_treemap_funnel_and_stock_families() {
     let q = SceneQuery::full_render();
-    for kind in [
-        PlotKind::Waterfall,
-        PlotKind::Treemap,
-        PlotKind::Funnel,
-        PlotKind::Sunburst,
-        PlotKind::BoxWhisker,
-        PlotKind::Histogram { bin_count: Some(5) },
-        PlotKind::Stock,
-    ] {
+    let specs: &[(PlotKind, usize, usize, usize)] = &[
+        // (kind, min_filled_paths, min_distinct_fill_colors, min_text_primitives)
+        (PlotKind::Waterfall, 4, 2, 4),
+        (PlotKind::Treemap, 4, 3, 4),
+        (PlotKind::Funnel, 4, 3, 4),
+        (PlotKind::Sunburst, 4, 3, 2),
+        (PlotKind::BoxWhisker, 3, 2, 3),
+        (PlotKind::Histogram { bin_count: Some(5) }, 4, 1, 3),
+        (PlotKind::Stock, 0, 0, 3),
+    ];
+    for &(kind, min_filled, min_colors, min_texts) in specs {
         let model = build_chart_model(kind, true, false);
         let c = compile_with_defaults(&model, &q);
+        let mut path_count = 0usize;
+        let mut filled_count = 0usize;
+        let mut text_count = 0usize;
+        let mut distinct_colors: Vec<(u8, u8, u8)> = Vec::new();
+        for p in &c.primitives {
+            match p {
+                ChartPrimitive::Path { fill, .. } => {
+                    path_count += 1;
+                    if let pptx5_model::FillStyle::Solid { color, alpha } = fill {
+                        if *alpha > 0 {
+                            filled_count += 1;
+                            let rgb = (color.r, color.g, color.b);
+                            if !distinct_colors.contains(&rgb) {
+                                distinct_colors.push(rgb);
+                            }
+                        }
+                    }
+                }
+                ChartPrimitive::Text { .. } => {
+                    text_count += 1;
+                }
+            }
+        }
         assert!(
-            c.primitives
-                .iter()
-                .any(|p| matches!(p, ChartPrimitive::Path { .. })),
-            "ChartEx/Stock plot {:?} must emit paths",
+            path_count >= 4,
+            "ChartEx/Stock plot {:?} emitted too few paths ({path_count})",
+            kind
+        );
+        assert!(
+            filled_count >= min_filled,
+            "ChartEx/Stock plot {:?} emitted {filled_count} filled primitives < {min_filled}",
+            kind
+        );
+        assert!(
+            distinct_colors.len() >= min_colors,
+            "ChartEx/Stock plot {:?} emitted {} distinct fill colors < {min_colors}",
+            kind,
+            distinct_colors.len()
+        );
+        assert!(
+            text_count >= min_texts,
+            "ChartEx/Stock plot {:?} emitted {text_count} text labels < {min_texts}",
             kind
         );
     }
+}
+
+#[test]
+fn chart_analytics_up_down_bars_hi_low_lines_and_drop_lines_compile() {
+    let up_color = RgbColor {
+        r: 0x2E,
+        g: 0x7D,
+        b: 0x32,
+    };
+    let down_color = RgbColor {
+        r: 0xC6,
+        g: 0x28,
+        b: 0x28,
+    };
+    let mut arena = ChartDataArena::default();
+    let cats = arena.push_categories(&[
+        "D1".to_string(),
+        "D2".to_string(),
+        "D3".to_string(),
+        "D4".to_string(),
+    ]);
+    let open_vals = arena.push_values(&[10.0, 25.0, 18.0, 30.0]);
+    let close_vals = arena.push_values(&[22.0, 15.0, 28.0, 20.0]);
+
+    let make_ser = |idx: u32, name: &str, sl| ChartSeriesModel {
+        idx,
+        order: idx,
+        name: name.to_string(),
+        flags: SeriesFlags::default(),
+        fill: None,
+        stroke: None,
+        marker: MarkerSpec {
+            symbol: MarkerSymbol::None,
+            ..MarkerSpec::default()
+        },
+        cat_slice: cats,
+        x_slice: Default::default(),
+        y_slice: sl,
+        bubble_slice: Default::default(),
+        x_bounds: (0.0, 3.0),
+        y_bounds: (10.0, 30.0),
+        max_bubble: 1.0,
+        monotonic_x: true,
+        err_bars: None,
+        trendline_name: None,
+        trendline_stroke: None,
+        trendlines: Vec::new(),
+        dlbl_num_fmt: None,
+        dlbl_separator: None,
+        point_explosions: Vec::new(),
+        point_fills: Vec::new(),
+        subtotal_indices: Vec::new(),
+    };
+
+    let stroke_gray = pptx5_model::StrokeStyle {
+        color: RgbColor {
+            r: 0x88,
+            g: 0x88,
+            b: 0x88,
+        },
+        alpha: 255,
+        width: Emu(9_525),
+        dash: pptx5_model::DashPreset::Solid,
+        head_end: pptx5_model::ArrowEndKind::None,
+        tail_end: pptx5_model::ArrowEndKind::None,
+    };
+    let mut val_flags = AxisFlags::default();
+    val_flags.set(AxisFlags::IS_VALUE_AXIS, true);
+
+    let model = ChartSpaceModel {
+        flags: ChartFlags::default(),
+        style_id: 2,
+        default_font_size_100pt: Some(1_000),
+        title: None,
+        legend_pos: LegendPos::Bottom,
+        chart_bg: None,
+        chart_border: None,
+        plot_bg: None,
+        plot_border: None,
+        manual_plot_rect: None,
+        view3d: None,
+        plots: vec![ChartPlotGroup {
+            kind: PlotKind::Line {
+                grouping: BarGrouping::Standard,
+            },
+            vary_colors: false,
+            axis_ids: vec![1, 2],
+            series: vec![
+                make_ser(0, "Open", open_vals),
+                make_ser(1, "Close", close_vals),
+            ],
+            drop_lines: Some(stroke_gray),
+            hi_low_lines: Some(stroke_gray),
+            up_down_bars: Some(pptx5_model::UpDownBarsSpec {
+                gap_width_pct: 120,
+                up_fill: Some(pptx5_model::FillStyle::solid_opaque(up_color)),
+                up_stroke: None,
+                down_fill: Some(pptx5_model::FillStyle::solid_opaque(down_color)),
+                down_stroke: None,
+            }),
+        }],
+        axes: vec![
+            ChartAxisModel {
+                id: 1,
+                pos: AxisPos::Bottom,
+                flags: AxisFlags::default(),
+                min: None,
+                max: None,
+                major_unit: None,
+                log_base: 10.0,
+                title: None,
+                num_fmt: None,
+                line_stroke: None,
+                grid_stroke: None,
+            },
+            ChartAxisModel {
+                id: 2,
+                pos: AxisPos::Left,
+                flags: val_flags,
+                min: None,
+                max: None,
+                major_unit: None,
+                log_base: 10.0,
+                title: None,
+                num_fmt: None,
+                line_stroke: None,
+                grid_stroke: None,
+            },
+        ],
+        arena,
+    };
+
+    let compiled = compile_with_defaults(&model, &SceneQuery::full_render());
+    let up_bars = compiled
+        .primitives
+        .iter()
+        .filter(|p| {
+            matches!(
+                p,
+                ChartPrimitive::Path {
+                    fill: pptx5_model::FillStyle::Solid { color, .. },
+                    ..
+                } if *color == up_color
+            )
+        })
+        .count();
+    let down_bars = compiled
+        .primitives
+        .iter()
+        .filter(|p| {
+            matches!(
+                p,
+                ChartPrimitive::Path {
+                    fill: pptx5_model::FillStyle::Solid { color, .. },
+                    ..
+                } if *color == down_color
+            )
+        })
+        .count();
+    assert_eq!(up_bars, 2, "D1 (10->22) and D3 (18->28) must emit 2 upBars");
+    assert_eq!(
+        down_bars, 2,
+        "D2 (25->15) and D4 (30->20) must emit 2 downBars"
+    );
+
+    let mut plain = model.clone();
+    plain.plots[0].drop_lines = None;
+    plain.plots[0].hi_low_lines = None;
+    plain.plots[0].up_down_bars = None;
+    let plain_compiled = compile_with_defaults(&plain, &SceneQuery::full_render());
+    assert!(
+        compiled.primitives.len() >= plain_compiled.primitives.len() + 16,
+        "dropLines (8) + hiLowLines (4) + upDownBars (4) must add >= 16 primitives (got {} vs {})",
+        compiled.primitives.len(),
+        plain_compiled.primitives.len()
+    );
 }
 
 #[test]

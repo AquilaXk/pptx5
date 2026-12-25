@@ -446,6 +446,9 @@ fn chart_compile_emits_paths_and_text_for_line_and_pie_charts() {
                 grouping: BarGrouping::Standard,
             },
             vary_colors: false,
+            drop_lines: None,
+            hi_low_lines: None,
+            up_down_bars: None,
             series: vec![ChartSeriesModel {
                 idx: 0,
                 order: 0,
