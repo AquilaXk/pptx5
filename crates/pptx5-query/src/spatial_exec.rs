@@ -128,7 +128,7 @@ impl SpatialSlideIndex {
             .entries
             .iter()
             .map(|e| {
-                RawSceneNode::Leaf(pptx5_model::RawShapeStyle {
+                RawSceneNode::leaf(pptx5_model::RawShapeStyle {
                     id: e.shape_id,
                     name: String::new(),
                     prop_mask: pptx5_model::PropMask(pptx5_model::PropMask::XFRM),

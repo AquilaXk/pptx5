@@ -61,6 +61,19 @@ export interface WebGpuVectorBatchView {
 export type RenderBackendTarget =
   | { readonly kind: "canvas2d"; readonly sink: Canvas2dImageSink }
   | { readonly kind: "webgpuBgraTexture"; readonly sink: WebGpuTextureQueueSink };
+export interface Pptx5ParagraphRecord {
+  readonly index: number;
+  readonly slideIndex: number;
+  readonly shapeId: number;
+  readonly shapeName: string;
+  readonly paragraphIndex: number;
+  readonly text: string;
+}
+export interface Pptx5CopilotEdit {
+  readonly slideIndex: number;
+  readonly shapeId: number;
+  readonly text: string;
+}
 export interface Pptx5WasmExports {
   readonly memory: WebAssembly.Memory;
   pptx5_staging_alloc(byteLen: number): number;
@@ -142,6 +155,8 @@ export interface Pptx5WasmExports {
   pptx5_wasm_export_storyboard_json(handle: number, wpm: number): number;
   pptx5_wasm_audit_accessibility(handle: number): number;
   pptx5_wasm_bm25_search_staged(handle: number, topK: number): number;
+  pptx5_wasm_read_paragraphs_json(handle: number, start: number, count: number): number;
+  pptx5_wasm_apply_copilot_edits_staged(handle: number): number;
 }
 export declare function isPptx5WasmExports(candidate: unknown): candidate is Pptx5WasmExports;
 export declare class Pptx5WasmBridge {
@@ -187,4 +202,6 @@ export declare class Pptx5WasmBridge {
   public exportStoryboardJson(options:;
   public auditAccessibility(options:;
   public bm25Search(options:;
+  public readParagraphRange(options:;
+  public applyCopilotEdits(options:;
 }

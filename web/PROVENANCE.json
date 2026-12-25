@@ -2,12 +2,13 @@
   "schemaVersion": 1,
   "package": "@consorsoffice/pptx5-wasm",
   "version": "0.7.0",
-  "commit": "8a4fb8b3226affb0a0e7f64e0f9b2dc8ba6f6b68",
+  "commit": "3b07ebfd00fa8eb6bd252e60c62a1dcd67e4e099",
   "rustToolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "nodeVersion": "v26.15.0",
-  "buildCommand": "CARGO_BUILD_JOBS=2 cargo build -p pptx5-wasm --target wasm32-unknown-unknown --release --locked",
+  "rustflags": "--remap-path-prefix=$WORKSPACE=/pptx5 --remap-path-prefix=$HOME=/home",
+  "buildCommand": "CARGO_BUILD_JOBS=2 RUSTFLAGS=\"--remap-path-prefix=$WORKSPACE=/pptx5 --remap-path-prefix=$HOME=/home\" cargo build -p pptx5-wasm --target wasm32-unknown-unknown --release --locked",
   "wasmTarget": "wasm32-unknown-unknown",
-  "wasmExportCount": 73,
+  "wasmExportCount": 75,
   "artifacts": [
     {
       "path": "dist/index.js",
@@ -21,13 +22,13 @@
     },
     {
       "path": "dist/pptx5-bridge.js",
-      "bytes": 27994,
-      "sha256": "0e4b80aea57de597638e74ab9dbedcaa0eff9186fcdbadd6b389a93730e572b7"
+      "bytes": 29957,
+      "sha256": "35145973ec385cb023a54e26d86b781dfa719812a7e82c27c7f00dec52c984ff"
     },
     {
       "path": "dist/pptx5-bridge.d.ts",
-      "bytes": 7427,
-      "sha256": "e2670087583c33d234d396b0c8a2a8c60c08b9cd2517e36e877681a3a1749101"
+      "bytes": 7995,
+      "sha256": "b789fe79ae500364a40a9a335d5c3c7563df12c492a2b9708fe0bff2647aa16c"
     },
     {
       "path": "dist/pptx5-sdk.js",
@@ -41,13 +42,13 @@
     },
     {
       "path": "dist/pptx5-editor.js",
-      "bytes": 26550,
-      "sha256": "2ed345c91179ea1bcb5f03e232c4fe0ea6ca0ae94c2f66cc4d0ad3eb42dbf756"
+      "bytes": 26726,
+      "sha256": "2bb8d7036a4c46aedec7055be6d9b6e1574bf3065acb4f33877754065bd266f3"
     },
     {
       "path": "dist/pptx5-editor.d.ts",
-      "bytes": 3004,
-      "sha256": "5360bfbd61502566c358a318341daefe75ca2f5365ae79d649b1c09bad995a94"
+      "bytes": 3080,
+      "sha256": "285c56b8159bcea764615d894c2be649a580012cea5cb4217d1395903656ef35"
     },
     {
       "path": "dist/renderers.js",
@@ -61,63 +62,83 @@
     },
     {
       "path": "dist/embed/host-fonts.js",
-      "bytes": 6818,
-      "sha256": "055bd579f472956692c38cf7924b1f44a7aabcd6a338e43dae73cb92b034f51c"
+      "bytes": 10616,
+      "sha256": "9dd22dec576fa2268c2843b00c231cfe3a1c48d8acd0e7c649723403ee150dff"
     },
     {
       "path": "dist/embed/host-fonts.d.ts",
-      "bytes": 1929,
-      "sha256": "ef911bcc14b006e382f555be193b4cdf48fc95fe1e1b087dc934f8dfa63331c6"
+      "bytes": 2072,
+      "sha256": "60e0a126a902516aa9975cee623ef9047256efd6c7a9991c08c8374756aac941"
     },
     {
       "path": "dist/embed/protocol.js",
-      "bytes": 19118,
-      "sha256": "3ebd8b64f3f8ee0f97f7be98a080899ad92a7aa75ed2ce21d8b115eaac72f7d9"
+      "bytes": 27343,
+      "sha256": "6ab630583cc394370faad4af787005e59ff1979cee485efd6683a9bf0049365a"
     },
     {
       "path": "dist/embed/protocol.d.ts",
-      "bytes": 2549,
-      "sha256": "3d97d7714478165857a349f83fb18a326af11ac42b4805293341bca0a1e37069"
+      "bytes": 3250,
+      "sha256": "2b8a9d660a7d145d2dc7a6b4328f717ca3bfee0df591c0c8020f8f1d26c4d91b"
     },
     {
       "path": "dist/adapters/react.js",
-      "bytes": 5241,
-      "sha256": "3075d8dedbf42b255d57e0937e8920a8b906523ba84b45c695a14cb5d1ec7f84"
+      "bytes": 7186,
+      "sha256": "0721d51150346bb2751d4cabf813939a9490d57c9f7f0b99b71ef5e1084ffc26"
     },
     {
       "path": "dist/adapters/react.d.ts",
-      "bytes": 2030,
-      "sha256": "ea4d81a09628c6243b3e80a05abbe72b2fba619ced87d28d21c525a6388f43cf"
+      "bytes": 2251,
+      "sha256": "81053eabc00d56d31aa47a7509ab7f822b7aecd15b3819691e8b436934f5d350"
     },
     {
       "path": "dist/adapters/vue.js",
-      "bytes": 4889,
-      "sha256": "c219a6919a33902b10c2c6c856d5ac0297dc1c85a35d1c3ee6945ba2f8e86a44"
+      "bytes": 6912,
+      "sha256": "38c619dc5f91e017fed2deb8daa1cbbf8a6d009526b53092672c87b1c9e57a17"
     },
     {
       "path": "dist/adapters/vue.d.ts",
-      "bytes": 1688,
-      "sha256": "72c76cd416119acc336dd70d8e19c48958c2983c6d6066322098a3330e4a6457"
+      "bytes": 1909,
+      "sha256": "6c9f42bd0b9709a25474e4d0eb724e1214c95ea3e061b31d922f21cbd0105d91"
     },
     {
       "path": "dist/adapters/custom-element.js",
-      "bytes": 5527,
-      "sha256": "320e9180993059cd048309f8a0685c7ffe141d5bff00c0ac9c8cc394fd9d172a"
+      "bytes": 6807,
+      "sha256": "fc2133c557213a3c19f5a8dea01c1ff278c4a060aa5558ee941b151128fa3f96"
     },
     {
       "path": "dist/adapters/custom-element.d.ts",
-      "bytes": 1250,
-      "sha256": "1d6c66e96bd01ddab1cf4f2a9f96e1857676adf7e5aa1063023d72200ce6c223"
+      "bytes": 1741,
+      "sha256": "3c66c85d98ac96b91aacbccb455ff67f06bb5f2505af9101b5df9b5ffa29f93f"
     },
     {
       "path": "dist/pptx5_wasm.wasm",
-      "bytes": 2686467,
-      "sha256": "b2962fe77a6b0040625a77587ff8df72a556f911448e2e4723069598ef246689"
+      "bytes": 2709244,
+      "sha256": "b2ccd8a116c228297a0c9b69ac9adbb0c985e0eacea4bbce16c936635a72d7bf"
     },
     {
-      "path": "pptx5_wasm.wasm",
-      "bytes": 2686467,
-      "sha256": "b2962fe77a6b0040625a77587ff8df72a556f911448e2e4723069598ef246689"
+      "path": "LICENSE",
+      "bytes": 855,
+      "sha256": "38e1ee4a2a782bffa1e9758e330f8b10674803556d2e8ba7f7e6a84cd75e62b5"
+    },
+    {
+      "path": "index.html",
+      "bytes": 2291,
+      "sha256": "11ed00234144a36e570eee4551a7a4b2b7d75c3bfd6f2b3575f7afff252e28b9"
+    },
+    {
+      "path": "studio.css",
+      "bytes": 2255,
+      "sha256": "9cd98177568a5db448925c4029e81bbe8d2c681429a8ce7af56277b28e5d2e78"
+    },
+    {
+      "path": "studio.js",
+      "bytes": 10491,
+      "sha256": "1d3f36a04305fb3d1653caa7a892a7bcd1d3decf9fef90b032abe605688def97"
+    },
+    {
+      "path": "dev-server.mjs",
+      "bytes": 2525,
+      "sha256": "d1acc0d77fe72668ad7920b169973e56348b5866249e25bc5eb5d4356c30f059"
     }
   ]
 }

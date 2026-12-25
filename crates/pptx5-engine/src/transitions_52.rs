@@ -667,7 +667,7 @@ fn ensure_wav_ct(pkg: &OpcPackage, tx: &mut PartTransaction) -> Result<(), Engin
         el.local_name() == "Default"
             && el
                 .attr("Extension")
-                .map_or(false, |e| e.eq_ignore_ascii_case("wav"))
+                .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
     });
     if !exists {
         let mut def = XmlElement::new("Default");
@@ -1004,8 +1004,7 @@ mod tests {
             mover,
             "M 0 0 C 0.1 0.1 0.2 0.1 0.3 0",
             600,
-            20_000,
-            20_000,
+            (20_000, 20_000),
             Some(trig_btn),
         )
         .expect("interactive motion");

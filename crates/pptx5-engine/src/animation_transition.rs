@@ -225,14 +225,12 @@ fn infer_effect_leaf(effect_par: &XmlElement, class: AnimPresetClass) -> (u32, A
                     dy_norm: dy,
                 });
             }
-            "anim" => {
-                if chosen.is_none() {
-                    let attr_txt = node.text_content();
-                    if attr_txt.contains("ppt_x") || attr_txt.contains("ppt_y") {
-                        *chosen = Some(AnimFilterKind::Fly(TransitionDir::Down));
-                    } else if attr_txt.contains("ppt_w") || attr_txt.contains("ppt_h") {
-                        *chosen = Some(AnimFilterKind::Zoom);
-                    }
+            "anim" if chosen.is_none() => {
+                let attr_txt = node.text_content();
+                if attr_txt.contains("ppt_x") || attr_txt.contains("ppt_y") {
+                    *chosen = Some(AnimFilterKind::Fly(TransitionDir::Down));
+                } else if attr_txt.contains("ppt_w") || attr_txt.contains("ppt_h") {
+                    *chosen = Some(AnimFilterKind::Zoom);
                 }
             }
             _ => {}
@@ -844,8 +842,9 @@ impl PresentationSession {
                     }
                 } else {
                     let k = (t * 256.0).round() as u32;
-                    for i in 0..out_px.len() {
-                        out_px[i] = PackedRgba::lerp_q8(src_a.pixels[i], src_b.pixels[i], k);
+                    for ((dst, &pa), &pb) in out_px.iter_mut().zip(&src_a.pixels).zip(&src_b.pixels)
+                    {
+                        *dst = PackedRgba::lerp_q8(pa, pb, k);
                     }
                 }
             }

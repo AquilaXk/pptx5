@@ -12,16 +12,7 @@ pub fn try_compile_flowchart_family(name: &str, w: f64, h: f64, arena: &mut Path
             sb.finish();
         }
         "flowChartAlternateProcess" => {
-            emit_corners_rect(
-                arena,
-                w,
-                h,
-                ss,
-                (true, 0.16667),
-                (true, 0.16667),
-                (true, 0.16667),
-                (true, 0.16667),
-            );
+            emit_corners_rect(arena, w, h, ss, [(true, 0.16667); 4]);
         }
         "flowChartDecision" => {
             let mut sb = arena.begin_subpath(SubpathFlags::norm());

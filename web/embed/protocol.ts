@@ -1,23 +1,43 @@
 /**
- * ConsorsOffice Sandbox `<iframe>` + `MessagePort` Embed Contract for `pptx5`.
+ * ConsorsOffice Sandbox `<iframe>` + `MessagePort` Embed Contract for `pptx5` (19/19 RPCs).
  *
- * Implements the full bidirectional RPC & event contract:
- *   - Handshake: `pptx5-connect` (`version: 1`, `sessionId`, `capabilities`, transferred `MessagePort`)
- *   - RPC methods: `ready`, `loadFile` (<= 64 MiB transferable `ArrayBuffer`), `createBlankDocument`,
- *     `exportPptx`, `exportHtml`, `exportOdp`, `exportPdf`, `verifyBytes`, `getDocumentState`,
- *     `notifySaved`, `getPrintPages`, `chrome.set`, `automation.execute`, `setShellContext`,
- *     `setDragOver`, `getCaretRect`
- *   - Capabilities: `host-fonts-v1`, `document-change-events-v1`, `transferable-array-buffer`
- *   - Outbound shell events: `ready`, `shell_shortcut`, `shell_command`, `document-change-events-v1`
+ * Implements the complete bidirectional RPC & event contract:
+ *   1. `pptx5-connect` handshake (`version: 1`, `sessionId`, `capabilities`, `isUsableParentOrigin`)
+ *   2. `ready` (event + RPC)
+ *   3. `loadFile` (<= 64 MiB transferable `ArrayBuffer` + Fail-Closed)
+ *   4. `createBlankDocument`
+ *   5. `exportPptx` / `exportPdf` / `exportHtml` / `exportOdp` (transferable binary + text)
+ *   6. `verifyBytes`
+ *   7. `getDocumentState` (`dirty`/`revision`)
+ *   8. `notifySaved`
+ *   9. `getPrintPages` (slide-by-slide SVG)
+ *  10. `chrome.set`
+ *  11. `automation.execute`
+ *  12. `setShellContext`
+ *  13. `setDragOver`
+ *  14. `getCaretRect`
+ *  15. `readParagraphRange` & `applyCopilotEdits` (backed by real Rust WASM exports)
+ *  16. `host-fonts-v1` (`enableHostFonts` + `hostFontsReply` + `shell_fonts` list/read)
+ *  17. `shell_shortcut` (bidirectional RPC + event)
+ *  18. `shell_command` (bidirectional RPC + event)
+ *  19. `document-change-events-v1`
  */
 
 import {
   Pptx5WasmBridge,
+  type Pptx5CopilotEdit,
   type Pptx5WasmExports,
   type RenderBackendTarget,
   type SessionHandle,
 } from "../pptx5-bridge";
-import { HostFontBridgeClient, HOST_FONTS_CAPABILITY, type MessagePortLike } from "./host-fonts";
+import {
+  createShellFontBridge,
+  HOST_FONTS_CAPABILITY,
+  syncHostFontsIntoWasm,
+  type MessagePortLike,
+  type ShellFontBridge,
+  type ShellFontsRequest,
+} from "./host-fonts";
 
 export const PPTX5_EMBED_PROTOCOL_VERSION = 1 as const;
 export const PPTX5_MAX_LOAD_BYTES = 64 * 1024 * 1024;
@@ -25,12 +45,27 @@ export const PPTX5_EMBED_CAPABILITIES = [
   "transferable-array-buffer",
   HOST_FONTS_CAPABILITY,
   "document-change-events-v1",
+  "copilot-v1",
+  "caret-rect-v1",
   "export-pptx",
   "export-pdf",
   "export-html",
   "export-odp",
   "print-pages-svg",
 ] as const;
+
+const USABLE_PARENT_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:", "tauri:"]);
+
+export function isUsableParentOrigin(origin: string): boolean {
+  if (!origin || origin === "null") {
+    return false;
+  }
+  try {
+    return USABLE_PARENT_PROTOCOLS.has(new URL(origin).protocol);
+  } catch {
+    return false;
+  }
+}
 
 export interface Pptx5ConnectHandshake {
   readonly type: "pptx5-connect";
@@ -41,14 +76,14 @@ export interface Pptx5ConnectHandshake {
 
 export interface Pptx5RpcRequest {
   readonly type: "pptx5-request";
-  readonly id: string;
+  readonly id: string | number;
   readonly method: string;
   readonly params?: Record<string, unknown>;
 }
 
 export interface Pptx5RpcResponse {
   readonly type: "pptx5-response";
-  readonly id: string;
+  readonly id: string | number;
   readonly ok: boolean;
   readonly result?: unknown;
   readonly error?: string;
@@ -58,6 +93,7 @@ export interface Pptx5EmbedEvent {
   readonly type: "pptx5-event";
   readonly event:
     | "ready"
+    | "shell_fonts"
     | "shell_shortcut"
     | "shell_command"
     | "document-change-events-v1";
@@ -96,13 +132,64 @@ export interface Pptx5DocumentState {
   readonly dpi: number;
 }
 
+export interface Pptx5ShellShortcutPayload {
+  readonly reason: "shell_shortcut";
+  readonly shortcut: string;
+  readonly key?: string;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+  readonly shiftKey?: boolean;
+  readonly altKey?: boolean;
+}
+
+export interface Pptx5ShellCommandPayload {
+  readonly reason: "shell_command";
+  readonly command: string;
+  readonly args?: Record<string, unknown>;
+}
+
+export interface Pptx5EmbedHooks {
+  readonly onShellShortcut?: (payload: Pptx5ShellShortcutPayload) => void;
+  readonly onShellCommand?: (payload: Pptx5ShellCommandPayload) => void;
+}
+
+export function isValidConnectHandshake(value: unknown): value is Pptx5ConnectHandshake {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const rec = value as Record<string, unknown>;
+  if (
+    rec["type"] !== "pptx5-connect" ||
+    rec["version"] !== PPTX5_EMBED_PROTOCOL_VERSION ||
+    typeof rec["sessionId"] !== "string" ||
+    (rec["sessionId"] as string).length === 0
+  ) {
+    return false;
+  }
+  if (rec["capabilities"] !== undefined) {
+    if (!Array.isArray(rec["capabilities"])) {
+      return false;
+    }
+    if (
+      rec["capabilities"].length > 0 &&
+      !rec["capabilities"].includes("transferable-array-buffer")
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export class Pptx5EmbedRuntime {
   private readonly bridge: Pptx5WasmBridge;
   private readonly port: MessagePortLike;
-  private readonly hostFonts: HostFontBridgeClient;
+  private readonly fontBridge: ShellFontBridge;
+  private readonly loadedFontCache = new Set<string>();
   private readonly sessionId: string;
   private readonly renderTarget?: RenderBackendTarget;
+  private readonly hooks: Pptx5EmbedHooks;
   private readonly onMessageBound: (ev: { readonly data: unknown }) => void;
+  private readonly unsubFontRelay: () => void;
 
   private handle: SessionHandle | null = null;
   private activeSlideIndex = 0;
@@ -131,6 +218,8 @@ export class Pptx5EmbedRuntime {
     readonly port: MessagePortLike;
     readonly sessionId: string;
     readonly renderTarget?: RenderBackendTarget;
+    readonly hooks?: Pptx5EmbedHooks;
+    readonly fontTimeoutMs?: number;
   }) {
     const created = Pptx5WasmBridge.create(options.wasm);
     if (!created.ok) {
@@ -140,7 +229,12 @@ export class Pptx5EmbedRuntime {
     this.port = options.port;
     this.sessionId = options.sessionId;
     this.renderTarget = options.renderTarget;
-    this.hostFonts = new HostFontBridgeClient(options.port);
+    this.hooks = options.hooks ?? {};
+    this.fontBridge = createShellFontBridge(options.fontTimeoutMs);
+    this.unsubFontRelay = this.fontBridge.relay.add((request: ShellFontsRequest) => {
+      this.emitEvent("shell_fonts", request as unknown as Record<string, unknown>);
+    });
+
     this.onMessageBound = (ev) => {
       void this.handleMessage(ev.data);
     };
@@ -158,8 +252,8 @@ export class Pptx5EmbedRuntime {
     });
   }
 
-  public getHostFontClient(): HostFontBridgeClient {
-    return this.hostFonts;
+  public getFontBridge(): ShellFontBridge {
+    return this.fontBridge;
   }
 
   public getChromeState(): ChromeVisibilityState {
@@ -189,11 +283,11 @@ export class Pptx5EmbedRuntime {
   }
 
   public emitShellShortcut(shortcut: string, meta?: Record<string, unknown>): void {
-    this.emitEvent("shell_shortcut", { shortcut, ...(meta ?? {}) });
+    this.emitEvent("shell_shortcut", { reason: "shell_shortcut", shortcut, ...(meta ?? {}) });
   }
 
   public emitShellCommand(command: string, args?: Record<string, unknown>): void {
-    this.emitEvent("shell_command", { command, args: args ?? {} });
+    this.emitEvent("shell_command", { reason: "shell_command", command, args: args ?? {} });
   }
 
   public getDocumentState(): Pptx5DocumentState {
@@ -209,14 +303,12 @@ export class Pptx5EmbedRuntime {
   }
 
   public async handleMessage(data: unknown): Promise<void> {
-    if (this.hostFonts.handleIncomingMessage(data)) {
-      return;
-    }
     if (typeof data !== "object" || data === null) {
       return;
     }
     const rec = data as Record<string, unknown>;
-    if (rec["type"] !== "pptx5-request" || typeof rec["id"] !== "string" || typeof rec["method"] !== "string") {
+    const validId = typeof rec["id"] === "string" || Number.isSafeInteger(rec["id"]);
+    if (rec["type"] !== "pptx5-request" || !validId || typeof rec["method"] !== "string") {
       return;
     }
     const req = rec as unknown as Pptx5RpcRequest;
@@ -244,7 +336,9 @@ export class Pptx5EmbedRuntime {
     if (typeof this.port.removeEventListener === "function") {
       this.port.removeEventListener("message", this.onMessageBound);
     }
-    this.hostFonts.dispose();
+    this.unsubFontRelay();
+    this.fontBridge.dispose();
+    this.loadedFontCache.clear();
     if (this.handle !== null) {
       this.bridge.closeSession(this.handle);
       this.handle = null;
@@ -412,6 +506,122 @@ export class Pptx5EmbedRuntime {
       case "getCaretRect":
         return { result: { ...this.caretRect } };
 
+      case "readParagraphRange": {
+        const h = this.requireHandle();
+        const start =
+          typeof params["start"] === "number" &&
+          Number.isSafeInteger(params["start"]) &&
+          (params["start"] as number) >= 0
+            ? (params["start"] as number)
+            : 0;
+        const count =
+          typeof params["count"] === "number" &&
+          Number.isSafeInteger(params["count"]) &&
+          (params["count"] as number) >= 0
+            ? (params["count"] as number)
+            : 50;
+        const paragraphs = this.bridge.readParagraphRange({ handle: h, start, count });
+        return { result: { start, count, paragraphs } };
+      }
+
+      case "applyCopilotEdits": {
+        const h = this.requireHandle();
+        const rawEdits = params["edits"];
+        if (!Array.isArray(rawEdits)) {
+          throw new Error("applyCopilotEdits requires { edits: [...] }");
+        }
+        const edits: Pptx5CopilotEdit[] = [];
+        for (const item of rawEdits) {
+          if (typeof item !== "object" || item === null) {
+            throw new Error("Each copilot edit must be an object");
+          }
+          const rec = item as Record<string, unknown>;
+          const slideIndex = Number(rec["slideIndex"] ?? this.activeSlideIndex);
+          const shapeId = Number(rec["shapeId"]);
+          const text = rec["text"];
+          if (
+            !Number.isInteger(slideIndex) ||
+            slideIndex < 0 ||
+            !Number.isInteger(shapeId) ||
+            shapeId <= 0 ||
+            typeof text !== "string"
+          ) {
+            throw new Error("Invalid copilot edit record (requires slideIndex, shapeId > 0, text)");
+          }
+          edits.push({ slideIndex, shapeId, text });
+        }
+        const appliedCount = this.bridge.applyCopilotEdits({ handle: h, edits });
+        if (appliedCount > 0) {
+          this.revision += 1;
+          this.mountActiveSlide();
+          this.emitDocumentChange("applyCopilotEdits");
+        }
+        return { result: { appliedCount, revision: this.revision, state: this.getDocumentState() } };
+      }
+
+      case "enableHostFonts": {
+        const h = this.requireHandle();
+        const faces = Array.isArray(params["faces"])
+          ? params["faces"].filter((x): x is string => typeof x === "string")
+          : undefined;
+        const syncResult = await syncHostFontsIntoWasm({
+          bridge: this.bridge,
+          handle: h,
+          provider: this.fontBridge.provider,
+          faces,
+          registerBrowserFontFace: params["registerBrowserFontFace"] === true,
+          loadedCache: this.loadedFontCache,
+        });
+        return { result: syncResult };
+      }
+
+      case "hostFontsReply": {
+        return { result: this.fontBridge.reply(params) };
+      }
+
+      case "shell_shortcut": {
+        const shortcut =
+          typeof params["shortcut"] === "string"
+            ? params["shortcut"]
+            : typeof params["key"] === "string"
+              ? params["key"]
+              : "";
+        if (!shortcut) {
+          throw new Error("shell_shortcut requires { shortcut: string } or { key: string }");
+        }
+        const payload: Pptx5ShellShortcutPayload = {
+          reason: "shell_shortcut",
+          shortcut,
+          key: typeof params["key"] === "string" ? params["key"] : shortcut,
+          ctrlKey: Boolean(params["ctrlKey"]),
+          metaKey: Boolean(params["metaKey"]),
+          shiftKey: Boolean(params["shiftKey"]),
+          altKey: Boolean(params["altKey"]),
+        };
+        this.hooks.onShellShortcut?.(payload);
+        this.emitEvent("shell_shortcut", payload as unknown as Record<string, unknown>);
+        return { result: { handled: true, shortcut } };
+      }
+
+      case "shell_command": {
+        const command = typeof params["command"] === "string" ? params["command"] : "";
+        if (!command) {
+          throw new Error("shell_command requires { command: string }");
+        }
+        const args =
+          typeof params["args"] === "object" && params["args"] !== null
+            ? (params["args"] as Record<string, unknown>)
+            : undefined;
+        const payload: Pptx5ShellCommandPayload = {
+          reason: "shell_command",
+          command,
+          args,
+        };
+        this.hooks.onShellCommand?.(payload);
+        this.emitEvent("shell_command", payload as unknown as Record<string, unknown>);
+        return { result: { handled: true, command } };
+      }
+
       case "automation.execute":
         return { result: await this.executeAutomation(params) };
 
@@ -467,7 +677,13 @@ export class Pptx5EmbedRuntime {
         const faces = Array.isArray(params["faces"])
           ? params["faces"].filter((x): x is string => typeof x === "string")
           : undefined;
-        return this.hostFonts.syncFacesIntoWasm({ bridge: this.bridge, handle: h, faces });
+        return syncHostFontsIntoWasm({
+          bridge: this.bridge,
+          handle: h,
+          provider: this.fontBridge.provider,
+          faces,
+          loadedCache: this.loadedFontCache,
+        });
       }
       case "undo": {
         const res = this.bridge.undo({ handle: h, target: this.renderTarget });
@@ -492,12 +708,27 @@ export class Pptx5EmbedRuntime {
 
   private mountActiveSlide(): void {
     if (this.handle === null) return;
-    this.bridge.mountSlide({
+    const mounted = this.bridge.mountSlide({
       handle: this.handle,
       slideIndex: this.activeSlideIndex,
       dpi: this.dpi,
-      target: this.renderTarget,
     });
+    if (!mounted.ok || this.renderTarget === undefined) {
+      return;
+    }
+    const { width, height } = mounted.value;
+    if (this.renderTarget.kind === "canvas2d") {
+      const rgbaView = this.bridge.zeroCopyRgbaView({ handle: this.handle });
+      const imgData = this.renderTarget.sink.createImageDataView(rgbaView, width, height);
+      this.renderTarget.sink.putImageData(imgData, 0, 0, 0, 0, width, height);
+    } else if (this.renderTarget.kind === "webgpuBgraTexture") {
+      const bgraWords = this.bridge.zeroCopyBgraWordsView({ handle: this.handle });
+      this.renderTarget.sink.writeDirtyBgraTile({
+        bgraWords,
+        strideWidthPx: width,
+        rect: { x: 0, y: 0, width, height },
+      });
+    }
   }
 
   private requireHandle(): SessionHandle {
@@ -529,11 +760,14 @@ export class Pptx5EmbedRuntime {
 
 /**
  * Listens on `window` for a ConsorsOffice `pptx5-connect` handshake carrying a transferred
- * `MessagePort`, and mounts a `Pptx5EmbedRuntime` automatically.
+ * `MessagePort`, validates `isUsableParentOrigin(ev.origin)` and handshake capabilities,
+ * and mounts a `Pptx5EmbedRuntime` automatically.
  */
 export function attachConsorsOfficeWindowHost(options: {
   readonly wasm: Pptx5WasmExports;
   readonly renderTarget?: RenderBackendTarget;
+  readonly allowedOrigins?: readonly string[];
+  readonly hooks?: Pptx5EmbedHooks;
   readonly onConnected?: (runtime: Pptx5EmbedRuntime) => void;
 }): () => void {
   if (typeof globalThis.addEventListener !== "function") {
@@ -541,12 +775,18 @@ export function attachConsorsOfficeWindowHost(options: {
   }
   const listener = (ev: Event) => {
     const msgEv = ev as MessageEvent;
-    const data = msgEv.data as Partial<Pptx5ConnectHandshake> | null;
+    if (!isUsableParentOrigin(msgEv.origin)) {
+      return;
+    }
     if (
-      !data ||
-      data.type !== "pptx5-connect" ||
-      data.version !== 1 ||
-      typeof data.sessionId !== "string" ||
+      options.allowedOrigins &&
+      options.allowedOrigins.length > 0 &&
+      !options.allowedOrigins.includes(msgEv.origin)
+    ) {
+      return;
+    }
+    if (
+      !isValidConnectHandshake(msgEv.data) ||
       !Array.isArray(msgEv.ports) ||
       msgEv.ports.length === 0
     ) {
@@ -556,8 +796,9 @@ export function attachConsorsOfficeWindowHost(options: {
     const runtime = new Pptx5EmbedRuntime({
       wasm: options.wasm,
       port,
-      sessionId: data.sessionId,
+      sessionId: msgEv.data.sessionId,
       renderTarget: options.renderTarget,
+      hooks: options.hooks,
     });
     if (options.onConnected) {
       options.onConnected(runtime);

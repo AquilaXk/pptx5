@@ -7,7 +7,13 @@ pub mod bidi_rtl;
 pub mod breaker;
 pub mod cascade;
 pub mod cff;
+pub mod compiled_scene;
 pub mod eot_mtx;
+
+pub use compiled_scene::{
+    ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable, CompiledTableBorderSegment,
+    CompiledTableCell,
+};
 pub mod fallback_glyphs;
 pub mod font_metrics_engine;
 pub mod font_registry;
@@ -814,7 +820,7 @@ fn wrap_paragraph_tokens(
                 let mut remainder: Vec<ShapedToken> = cur_line.drain(split_at..).collect();
                 while remainder
                     .first()
-                    .map_or(false, |t| t.brk.has(BreakClassBits::SPACE))
+                    .is_some_and(|t| t.brk.has(BreakClassBits::SPACE))
                 {
                     remainder.remove(0);
                 }
@@ -1674,16 +1680,20 @@ mod tests {
         let mut cse = HashMap::new();
         let mut stats = LayoutCseStats::default();
 
-        let mut r_patch = RunStylePatch::default();
-        r_patch.font_size_hundredths_pt = 2400;
-        r_patch.mask.set(RunPropMask::FONT_SIZE);
+        let r_patch = RunStylePatch {
+            font_size_hundredths_pt: 2400,
+            mask: RunPropMask(RunPropMask::FONT_SIZE),
+            ..Default::default()
+        };
 
-        let mut p_style = TextLevelStyle::default();
-        p_style.bullet_mode = Some(BulletMode::AutoNum {
-            scheme: "arabicPeriod".to_string(),
-            start_at: 1,
-        });
-        p_style.p_mask.set(ParaPropMask::BULLET_MODE);
+        let p_style = TextLevelStyle {
+            bullet_mode: Some(BulletMode::AutoNum {
+                scheme: "arabicPeriod".to_string(),
+                start_at: 1,
+            }),
+            p_mask: ParaPropMask(ParaPropMask::BULLET_MODE),
+            ..Default::default()
+        };
 
         let para = ParagraphModel {
             level: 0,

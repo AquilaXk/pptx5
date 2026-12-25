@@ -2,7 +2,7 @@
 //! WCAG 2.1 Accessibility Audit, Okapi BM25 Full-Text Search, and Markdown Outline Export.
 
 use crate::{REGISTRY, STAGING_BUFFER};
-use pptx5_engine::{
+use pptx5::engine::{
     audit_presentation_accessibility, build_presentation_storyboard, explain_slide_cost_plan,
     export_presentation_markdown_outline, inspect_presentation, validate_presentation,
     OptimizationProfile, Projection, SlideBm25Index,
@@ -194,15 +194,169 @@ pub extern "C" fn pptx5_export_pdf(handle: u32) -> u32 {
     })
 }
 
+/// Escapes a Rust string into a valid JSON string literal body.
+fn escape_json_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 8);
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let _ = std::fmt::Write::write_fmt(&mut out, format_args!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Unescapes `\\n`, `\\r`, `\\t`, and `\\\\` sequences used in line-delimited staged Copilot edits.
+fn unescape_staged_field(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.next() {
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('t') => out.push('\t'),
+                Some('\\') => out.push('\\'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Reads flattened slide shape paragraphs `[start .. start + count]` as JSON into `export_buf`.
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
+pub extern "C" fn pptx5_wasm_read_paragraphs_json(handle: u32, start: u32, count: u32) -> u32 {
+    let json = REGISTRY.with(|rc| {
+        let reg = rc.borrow();
+        let slot = reg.slots.get(&handle)?;
+        let start_idx = start as usize;
+        let max_count = (count as usize).min(2000);
+        let mut flat_idx = 0usize;
+        let mut emitted = 0usize;
+        let mut out = String::from("[");
+        let slide_total = slot.session.slide_count();
+        for s_idx in 0..slide_total {
+            if emitted >= max_count {
+                break;
+            }
+            let Ok(resolved) = slot.session.resolve_slide(s_idx) else {
+                continue;
+            };
+            for node in &resolved.nodes {
+                if node.paragraphs.is_empty() {
+                    continue;
+                }
+                for (p_idx, para) in node.paragraphs.iter().enumerate() {
+                    let mut p_text = String::new();
+                    for run in &para.runs {
+                        p_text.push_str(&run.text);
+                    }
+                    if flat_idx >= start_idx && emitted < max_count {
+                        if emitted > 0 {
+                            out.push(',');
+                        }
+                        out.push_str(&format!(
+                            "{{\"index\":{},\"slideIndex\":{},\"shapeId\":{},\"shapeName\":\"{}\",\"paragraphIndex\":{},\"text\":\"{}\"}}",
+                            flat_idx,
+                            s_idx,
+                            node.id,
+                            escape_json_str(&node.name),
+                            p_idx,
+                            escape_json_str(&p_text),
+                        ));
+                        emitted += 1;
+                    }
+                    flat_idx += 1;
+                }
+            }
+        }
+        out.push(']');
+        Some(out)
+    });
+    match json {
+        Some(j) => write_export_str(handle, j),
+        None => 0,
+    }
+}
+
+/// Applies staged Copilot edits (one `slideIndex\tshapeId\tescapedText` record per line)
+/// via `EditCommand::SetShapeText`, remounting the active incremental editor if needed.
+/// Returns the number of applied edits.
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
+pub extern "C" fn pptx5_wasm_apply_copilot_edits_staged(handle: u32) -> u32 {
+    let payload = STAGING_BUFFER.with(|sb| String::from_utf8_lossy(&sb.borrow()).into_owned());
+    let mut cmds: Vec<pptx5::engine::EditCommand> = Vec::new();
+    for line in payload.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let mut parts = line.splitn(3, '\t');
+        let (Some(s_str), Some(id_str), Some(txt_raw)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let (Ok(slide_index), Ok(shape_id)) = (s_str.parse::<usize>(), id_str.parse::<u32>())
+        else {
+            continue;
+        };
+        if shape_id == 0 {
+            continue;
+        }
+        cmds.push(pptx5::engine::EditCommand::SetShapeText {
+            slide_index,
+            shape_id,
+            text: unescape_staged_field(txt_raw),
+        });
+    }
+    if cmds.is_empty() {
+        return 0;
+    }
+    let applied = cmds.len() as u32;
+    REGISTRY.with(|rc| {
+        let mut reg = rc.borrow_mut();
+        let Some(slot) = reg.slots.get_mut(&handle) else {
+            return 0;
+        };
+        if slot.session.apply_batch(&cmds).is_err() {
+            return 0;
+        }
+        if let Some((idx, dpi)) = slot.editor.as_ref().map(|e| (e.slide_index(), e.dpi())) {
+            if idx < slot.session.slide_count() {
+                if let Ok(rebuilt) =
+                    pptx5::engine::IncrementalSlideEditor::new(&slot.session, idx, dpi)
+                {
+                    slot.editor = Some(rebuilt);
+                    crate::refresh_dirty_flat(slot);
+                }
+            }
+        }
+        applied
+    })
+}
+
 /// Validates staged `.pptx` bytes Fail-Closed without allocating a persistent session handle.
 /// Returns `1` if the archive opens and passes structural validation, `0` otherwise.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_verify_bytes_staged() -> u32 {
     STAGING_BUFFER.with(|sb| {
         let raw = sb.borrow();
-        let session = match pptx5_engine::PresentationSession::open(
+        let session = match pptx5::engine::PresentationSession::open(
             &raw,
-            pptx5_opc::ArchiveLimits::default(),
+            pptx5::opc::ArchiveLimits::default(),
         ) {
             Ok(s) => s,
             Err(_) => return 0,
@@ -221,7 +375,7 @@ mod tests {
         pptx5_editor_mount_slide, pptx5_export_pptx, pptx5_fb_height, pptx5_fb_width,
         pptx5_session_close, pptx5_session_open_staged, pptx5_slide_count,
     };
-    use pptx5_engine::PresentationBuilder;
+    use pptx5::engine::PresentationBuilder;
 
     #[test]
     fn wasm_dx_exports_inspect_validate_explain_markdown_storyboard_a11y_and_bm25() {
@@ -271,6 +425,18 @@ mod tests {
         });
         let bm25_len = pptx5_wasm_bm25_search_staged(handle, 5);
         assert!(bm25_len > 5);
+
+        let para_len = pptx5_wasm_read_paragraphs_json(handle, 0, 10);
+        assert!(para_len > 10);
+
+        let edit_line = b"0\t2\tUpdated Copilot Heading\\nLine 2";
+        STAGING_BUFFER.with(|sb| {
+            let mut buf = sb.borrow_mut();
+            buf.clear();
+            buf.extend_from_slice(edit_line);
+        });
+        let applied = pptx5_wasm_apply_copilot_edits_staged(handle);
+        assert_eq!(applied, 1);
 
         assert!(pptx5_export_pptx(handle) > 512);
         assert_eq!(pptx5_session_close(handle), 1);

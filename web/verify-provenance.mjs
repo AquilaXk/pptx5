@@ -15,9 +15,16 @@ function main() {
   if (!fs.existsSync(PROVENANCE_PATH)) {
     throw new Error(`Missing PROVENANCE.json at ${PROVENANCE_PATH}`);
   }
-  const prov = JSON.parse(fs.readFileSync(PROVENANCE_PATH, "utf8"));
+  const rawProvText = fs.readFileSync(PROVENANCE_PATH, "utf8");
+  const prov = JSON.parse(rawProvText);
   if (prov.schemaVersion !== 1) {
     throw new Error(`Unsupported PROVENANCE schemaVersion: ${String(prov.schemaVersion)}`);
+  }
+  if (typeof prov.rustflags !== "string" || !prov.rustflags.includes("--remap-path-prefix")) {
+    throw new Error("PROVENANCE.json must declare rustflags with --remap-path-prefix");
+  }
+  if (/\/Users\/|\/Volumes\/|\/home\/runner\/|C:\\\\Users\\\\/i.test(rawProvText)) {
+    throw new Error("PROVENANCE.json must not leak host filesystem paths");
   }
   if (!Array.isArray(prov.artifacts) || prov.artifacts.length < 4) {
     throw new Error("PROVENANCE.json must list compiled ESM, .d.ts, and .wasm artifacts");

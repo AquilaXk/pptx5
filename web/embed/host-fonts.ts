@@ -1,57 +1,75 @@
 /**
  * ConsorsOffice `host-fonts-v1` (PD-128) Host Font Bridge for `pptx5`.
  *
- * Opaque-origin sandboxed iframes (`Origin: null`) cannot read local OS font files.
- * This client requests host-verified font lists and font bytes over the `MessagePort`
- * using `{ reason: "shell_fonts", requestId, op: "list" | "read", face, revision }`,
- * validates the 64 MiB Fail-Closed limit, and injects the bytes directly into the
- * WASM engine (`pptx5_register_font_staged`) and optionally into `document.fonts`.
+ * Implements the exact ConsorsOffice wire format:
+ *   - Outbound `shell_fonts` requests:
+ *       `{ schemaVersion: 1, reason: "shell_fonts", requestId: <safe int>, op: "list" }`
+ *       `{ schemaVersion: 1, reason: "shell_fonts", requestId: <safe int>, op: "read", face, revision }`
+ *   - Inbound `hostFontsReply` RPC payloads:
+ *       `{ requestId, list?: { revision, faces }, data?: { bytes: ArrayBuffer, faceIndex }, error?: string }`
+ *   - Validates the 64 MiB Fail-Closed byte limit and registers font bytes directly into
+ *     `pptx5_register_font_staged` (and optionally browser `FontFace` / `document.fonts`).
  */
 
 import type { Pptx5WasmBridge, SessionHandle } from "../pptx5-bridge";
 
 export const HOST_FONTS_CAPABILITY = "host-fonts-v1" as const;
+export const SHELL_FONTS_REASON = "shell_fonts" as const;
 export const MAX_HOST_FONT_BYTES = 64 * 1024 * 1024;
+export const FONT_REQUEST_TIMEOUT_MS = 20_000;
 
-export interface HostFontDescriptor {
+const REPLY_KEYS: readonly string[] = ["requestId", "list", "data", "error"];
+
+export interface HostFontFaceMeta {
+  readonly id: string;
   readonly family: string;
-  readonly face: string;
-  readonly faceIndex: number;
-  readonly bold: boolean;
-  readonly italic: boolean;
-  readonly revision: number;
-}
-
-export interface HostFontListRequest {
-  readonly reason: "shell_fonts";
-  readonly requestId: string;
-  readonly op: "list";
-  readonly revision?: number;
-}
-
-export interface HostFontReadRequest {
-  readonly reason: "shell_fonts";
-  readonly requestId: string;
-  readonly op: "read";
-  readonly face: string;
-  readonly revision: number;
-}
-
-export type HostFontRequest = HostFontListRequest | HostFontReadRequest;
-
-export interface HostFontResponse {
-  readonly reason: "shell_fonts_response";
-  readonly requestId: string;
-  readonly ok: boolean;
-  readonly error?: string;
-  readonly revision?: number;
-  readonly fonts?: readonly HostFontDescriptor[];
-  readonly face?: string;
+  readonly weight?: number;
+  readonly style?: "normal" | "italic" | "oblique";
   readonly faceIndex?: number;
-  readonly family?: string;
-  readonly bold?: boolean;
-  readonly italic?: boolean;
-  readonly buffer?: ArrayBuffer;
+}
+
+export interface HostFontSnapshot {
+  readonly revision: string;
+  readonly faces: readonly HostFontFaceMeta[];
+}
+
+export interface HostFontData {
+  readonly bytes: ArrayBuffer;
+  readonly faceIndex: number;
+}
+
+export type ShellFontsRequest =
+  | {
+      readonly schemaVersion: 1;
+      readonly reason: typeof SHELL_FONTS_REASON;
+      readonly requestId: number;
+      readonly op: "list";
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly reason: typeof SHELL_FONTS_REASON;
+      readonly requestId: number;
+      readonly op: "read";
+      readonly face: string;
+      readonly revision: string;
+    };
+
+export type ShellFontsSink = (request: ShellFontsRequest) => void;
+
+export interface HostFontProvider {
+  getSnapshot(signal?: AbortSignal): Promise<HostFontSnapshot>;
+  readFace(face: string, revision: string, signal?: AbortSignal): Promise<HostFontData>;
+  subscribe(listener: () => void): () => void;
+}
+
+export interface ShellFontBridge {
+  readonly provider: HostFontProvider;
+  readonly relay: {
+    add(sink: ShellFontsSink): () => void;
+  };
+  reply(params: unknown): { readonly accepted: boolean };
+  pendingCount(): number;
+  dispose(): void;
 }
 
 export interface MessagePortLike {
@@ -61,151 +79,270 @@ export interface MessagePortLike {
   start?(): void;
 }
 
-interface PendingResolver {
-  readonly resolve: (resp: HostFontResponse) => void;
+interface PendingWaiter {
+  readonly resolve: (reply: Record<string, unknown>) => void;
   readonly reject: (err: Error) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
+  readonly cleanup: () => void;
 }
 
-export class HostFontBridgeClient {
-  private readonly port: MessagePortLike;
-  private readonly pending = new Map<string, PendingResolver>();
-  private readonly loadedCache = new Set<string>();
-  private nextReq = 1;
-  private currentRevision = 0;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-  public constructor(port: MessagePortLike) {
-    this.port = port;
-  }
+function isFaceMeta(value: unknown): value is HostFontFaceMeta {
+  return (
+    isRecord(value) &&
+    typeof value["id"] === "string" &&
+    (value["id"] as string).length > 0 &&
+    typeof value["family"] === "string" &&
+    (value["family"] as string).length > 0
+  );
+}
 
-  public handleIncomingMessage(data: unknown): boolean {
-    if (typeof data !== "object" || data === null) {
-      return false;
-    }
-    const rec = data as Record<string, unknown>;
-    if (rec["reason"] !== "shell_fonts_response" || typeof rec["requestId"] !== "string") {
-      return false;
-    }
-    const entry = this.pending.get(rec["requestId"]);
-    if (!entry) {
-      return true;
-    }
-    clearTimeout(entry.timer);
-    this.pending.delete(rec["requestId"]);
-    entry.resolve(rec as unknown as HostFontResponse);
-    return true;
-  }
+function isSnapshotShape(
+  value: Record<string, unknown>,
+): value is Record<string, unknown> & HostFontSnapshot {
+  return (
+    typeof value["revision"] === "string" &&
+    (value["revision"] as string).length > 0 &&
+    Array.isArray(value["faces"]) &&
+    (value["faces"] as unknown[]).every(isFaceMeta)
+  );
+}
 
-  public async listFonts(timeoutMs = 5000): Promise<readonly HostFontDescriptor[]> {
-    const requestId = `hf-${this.nextReq++}`;
-    const req: HostFontListRequest = {
-      reason: "shell_fonts",
-      requestId,
-      op: "list",
-      revision: this.currentRevision,
-    };
-    const resp = await this.sendRequest(req, timeoutMs);
-    if (!resp.ok || !Array.isArray(resp.fonts)) {
-      throw new Error(resp.error ?? "host-fonts-v1 list failed");
-    }
-    if (typeof resp.revision === "number") {
-      this.currentRevision = resp.revision;
-    }
-    return resp.fonts;
-  }
+export function createShellFontBridge(timeoutMs = FONT_REQUEST_TIMEOUT_MS): ShellFontBridge {
+  const sinks = new Set<ShellFontsSink>();
+  const waiting = new Map<number, PendingWaiter>();
+  let lastId = 0;
 
-  public async readFont(
-    face: string,
-    revision = this.currentRevision,
-    timeoutMs = 10_000,
-  ): Promise<{
-    readonly family: string;
-    readonly faceIndex: number;
-    readonly bold: boolean;
-    readonly italic: boolean;
-    readonly bytes: Uint8Array;
-  }> {
-    const requestId = `hf-${this.nextReq++}`;
-    const req: HostFontReadRequest = {
-      reason: "shell_fonts",
-      requestId,
-      op: "read",
-      face,
-      revision,
-    };
-    const resp = await this.sendRequest(req, timeoutMs);
-    if (!resp.ok || !(resp.buffer instanceof ArrayBuffer)) {
-      throw new Error(resp.error ?? `host-fonts-v1 read failed for '${face}'`);
+  function ask(
+    buildRequest: (requestId: number) => ShellFontsRequest,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown>> {
+    if (signal?.aborted) {
+      return Promise.reject(new Error("Host font request aborted"));
     }
-    if (resp.buffer.byteLength === 0 || resp.buffer.byteLength > MAX_HOST_FONT_BYTES) {
-      throw new Error(
-        `host-fonts-v1 rejected font '${face}' size ${resp.buffer.byteLength} (limit ${MAX_HOST_FONT_BYTES})`,
+    if (sinks.size === 0) {
+      return Promise.reject(new Error("No shell font sink is attached"));
+    }
+    const requestId = ++lastId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => settleError(new Error(`Host font request ${requestId} timed out`)),
+        timeoutMs,
       );
-    }
-    return {
-      family: resp.family ?? face,
-      faceIndex: resp.faceIndex ?? 0,
-      bold: Boolean(resp.bold),
-      italic: Boolean(resp.italic),
-      bytes: new Uint8Array(resp.buffer),
-    };
-  }
-
-  public async syncFacesIntoWasm(options: {
-    readonly bridge: Pptx5WasmBridge;
-    readonly handle: SessionHandle;
-    readonly faces?: readonly string[];
-  }): Promise<{ readonly registered: number; readonly skipped: number }> {
-    const catalog = await this.listFonts();
-    const wanted = options.faces ? new Set(options.faces.map((f) => f.toLowerCase())) : null;
-    let registered = 0;
-    let skipped = 0;
-
-    for (const desc of catalog) {
-      if (wanted !== null && !wanted.has(desc.family.toLowerCase()) && !wanted.has(desc.face.toLowerCase())) {
-        continue;
+      const onAbort = (): void => {
+        settleError(new Error("Host font request aborted"));
+      };
+      const cleanup = (): void => {
+        clearTimeout(timer);
+        if (signal) {
+          signal.removeEventListener("abort", onAbort);
+        }
+        waiting.delete(requestId);
+      };
+      const settleError = (err: Error): void => {
+        cleanup();
+        reject(err);
+      };
+      if (signal) {
+        signal.addEventListener("abort", onAbort, { once: true });
       }
-      const cacheKey = `${options.handle}:${desc.face}:${desc.revision}`;
-      if (this.loadedCache.has(cacheKey)) {
-        skipped += 1;
-        continue;
-      }
-      const payload = await this.readFont(desc.face, desc.revision);
-      const ok = options.bridge.registerFont({
-        handle: options.handle,
-        familyHint: payload.family || desc.family,
-        fontBytes: payload.bytes,
-        faceIndex: payload.faceIndex ?? desc.faceIndex,
-        bold: payload.bold || desc.bold,
-        italic: payload.italic || desc.italic,
+      waiting.set(requestId, {
+        resolve: (reply) => {
+          cleanup();
+          resolve(reply);
+        },
+        reject: settleError,
+        cleanup,
       });
-      if (ok) {
-        this.loadedCache.add(cacheKey);
-        registered += 1;
-      } else {
-        skipped += 1;
+      const message = buildRequest(requestId);
+      for (const sink of sinks) {
+        sink(message);
       }
-    }
-    return { registered, skipped };
-  }
-
-  public dispose(): void {
-    for (const [, entry] of this.pending) {
-      clearTimeout(entry.timer);
-      entry.reject(new Error("HostFontBridgeClient disposed"));
-    }
-    this.pending.clear();
-    this.loadedCache.clear();
-  }
-
-  private sendRequest(req: HostFontRequest, timeoutMs: number): Promise<HostFontResponse> {
-    return new Promise<HostFontResponse>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(req.requestId);
-        reject(new Error(`host-fonts-v1 request ${req.requestId} timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
-      this.pending.set(req.requestId, { resolve, reject, timer });
-      this.port.postMessage(req);
     });
   }
+
+  const provider: HostFontProvider = {
+    async getSnapshot(signal?: AbortSignal): Promise<HostFontSnapshot> {
+      const reply = await ask(
+        (requestId) => ({
+          schemaVersion: 1,
+          reason: SHELL_FONTS_REASON,
+          requestId,
+          op: "list",
+        }),
+        signal,
+      );
+      const listVal = reply["list"];
+      if (!isRecord(listVal) || !isSnapshotShape(listVal)) {
+        throw new Error("Shell sent an invalid host font list");
+      }
+      return listVal;
+    },
+
+    async readFace(face: string, revision: string, signal?: AbortSignal): Promise<HostFontData> {
+      if (!face || !revision) {
+        throw new Error("readFace requires non-empty face id and revision");
+      }
+      const reply = await ask(
+        (requestId) => ({
+          schemaVersion: 1,
+          reason: SHELL_FONTS_REASON,
+          requestId,
+          op: "read",
+          face,
+          revision,
+        }),
+        signal,
+      );
+      const data = reply["data"];
+      if (
+        !isRecord(data) ||
+        !(data["bytes"] instanceof ArrayBuffer) ||
+        data["bytes"].byteLength === 0 ||
+        data["bytes"].byteLength > MAX_HOST_FONT_BYTES ||
+        !Number.isSafeInteger(data["faceIndex"]) ||
+        (data["faceIndex"] as number) < 0
+      ) {
+        throw new Error("Shell sent invalid or oversized host font data");
+      }
+      return {
+        bytes: data["bytes"] as ArrayBuffer,
+        faceIndex: data["faceIndex"] as number,
+      };
+    },
+
+    subscribe(): () => void {
+      return () => {};
+    },
+  };
+
+  return {
+    provider,
+    relay: {
+      add(sink: ShellFontsSink): () => void {
+        sinks.add(sink);
+        return () => {
+          sinks.delete(sink);
+        };
+      },
+    },
+    reply(params: unknown): { readonly accepted: boolean } {
+      if (!isRecord(params)) {
+        throw new Error("hostFontsReply params must be an object");
+      }
+      for (const key of Object.keys(params)) {
+        if (!REPLY_KEYS.includes(key)) {
+          throw new Error(`hostFontsReply params contains unknown field: ${key}`);
+        }
+      }
+      const requestId = params["requestId"];
+      if (!Number.isSafeInteger(requestId)) {
+        throw new Error("hostFontsReply requestId must be a safe integer");
+      }
+      const waiter = waiting.get(requestId as number);
+      if (!waiter) {
+        return { accepted: false };
+      }
+      if (typeof params["error"] === "string") {
+        waiter.reject(new Error(`Shell refused host font request: ${params["error"]}`));
+      } else {
+        waiter.resolve(params);
+      }
+      return { accepted: true };
+    },
+    pendingCount(): number {
+      return waiting.size;
+    },
+    dispose(): void {
+      for (const [, waiter] of waiting) {
+        waiter.cleanup();
+        waiter.reject(new Error("ShellFontBridge disposed"));
+      }
+      waiting.clear();
+      sinks.clear();
+    },
+  };
+}
+
+export interface HostFontSyncResult {
+  readonly revision: string;
+  readonly registered: number;
+  readonly skipped: number;
+  readonly families: readonly string[];
+}
+
+export async function syncHostFontsIntoWasm(options: {
+  readonly bridge: Pptx5WasmBridge;
+  readonly handle: SessionHandle;
+  readonly provider: HostFontProvider;
+  readonly faces?: readonly string[];
+  readonly registerBrowserFontFace?: boolean;
+  readonly loadedCache?: Set<string>;
+  readonly signal?: AbortSignal;
+}): Promise<HostFontSyncResult> {
+  const snapshot = await options.provider.getSnapshot(options.signal);
+  const wanted = options.faces ? new Set(options.faces.map((f) => f.toLowerCase())) : null;
+  const families: string[] = [];
+  let registered = 0;
+  let skipped = 0;
+
+  for (const face of snapshot.faces) {
+    if (
+      wanted !== null &&
+      !wanted.has(face.family.toLowerCase()) &&
+      !wanted.has(face.id.toLowerCase())
+    ) {
+      continue;
+    }
+    const cacheKey = `${options.handle}:${face.id}:${snapshot.revision}`;
+    if (options.loadedCache?.has(cacheKey)) {
+      skipped += 1;
+      continue;
+    }
+    const fontData = await options.provider.readFace(face.id, snapshot.revision, options.signal);
+    const bytesCopy = new Uint8Array(fontData.bytes);
+    const bold = (face.weight ?? 400) >= 600;
+    const italic = face.style === "italic" || face.style === "oblique";
+    const ok = options.bridge.registerFont({
+      handle: options.handle,
+      familyHint: face.family,
+      fontBytes: bytesCopy,
+      faceIndex: fontData.faceIndex,
+      bold,
+      italic,
+    });
+    if (ok) {
+      options.loadedCache?.add(cacheKey);
+      registered += 1;
+      families.push(face.family);
+      if (
+        options.registerBrowserFontFace &&
+        typeof FontFace !== "undefined" &&
+        typeof document !== "undefined" &&
+        document.fonts
+      ) {
+        try {
+          const browserFace = new FontFace(face.family, bytesCopy, {
+            weight: face.weight ? String(face.weight) : "400",
+            style: face.style ?? "normal",
+          });
+          const loaded = await browserFace.load();
+          document.fonts.add(loaded);
+        } catch {
+          // Best-effort browser FontFace registration; WASM already received the bytes.
+        }
+      }
+    } else {
+      skipped += 1;
+    }
+  }
+
+  return {
+    revision: snapshot.revision,
+    registered,
+    skipped,
+    families,
+  };
 }

@@ -83,7 +83,7 @@ pub enum MathNode {
     },
 }
 
-fn attr_math_val<'a>(el: &'a XmlElement) -> Option<&'a str> {
+fn attr_math_val(el: &XmlElement) -> Option<&str> {
     el.attr("m:val").or_else(|| el.attr("val"))
 }
 
@@ -206,7 +206,7 @@ fn parse_math_children_bounded(
                     .find_child("fPr")
                     .and_then(|fp| fp.find_child("type"))
                     .and_then(attr_math_val)
-                    .map_or(false, |v| v == "noBar");
+                    == Some("noBar");
                 let num = ch
                     .find_child("num")
                     .map(|e| parse_math_children_bounded_step(depth + 1, e, theme, color_map))
@@ -222,7 +222,7 @@ fn parse_math_children_bounded(
                     .find_child("radPr")
                     .and_then(|rp| rp.find_child("degHide"))
                     .and_then(attr_math_val)
-                    .map_or(false, |v| v == "1" || v == "on" || v == "true");
+                    .is_some_and(|v| v == "1" || v == "on" || v == "true");
                 let degree = if deg_hidden {
                     None
                 } else {
@@ -399,7 +399,7 @@ fn parse_math_children_bounded(
                     .find_child("barPr")
                     .and_then(|bp| bp.find_child("pos"))
                     .and_then(attr_math_val)
-                    .map_or(false, |v| v == "bot");
+                    == Some("bot");
                 let base = ch
                     .find_child("e")
                     .map(|e| parse_math_children_bounded_step(depth + 1, e, theme, color_map))
@@ -438,7 +438,7 @@ fn parse_math_children_bounded(
             "borderBox" => {
                 let bpr = ch.find_child("borderBoxPr");
                 let flag_on = |tag: &str| -> bool {
-                    bpr.and_then(|p| p.find_child(tag)).map_or(false, |el| {
+                    bpr.and_then(|p| p.find_child(tag)).is_some_and(|el| {
                         attr_math_val(el).map_or(true, |v| v != "0" && v != "off" && v != "false")
                     })
                 };
@@ -457,7 +457,7 @@ fn parse_math_children_bounded(
             "phant" => {
                 let ppr = ch.find_child("phantPr");
                 let flag_on = |tag: &str| -> bool {
-                    ppr.and_then(|p| p.find_child(tag)).map_or(false, |el| {
+                    ppr.and_then(|p| p.find_child(tag)).is_some_and(|el| {
                         attr_math_val(el).map_or(true, |v| v != "0" && v != "off" && v != "false")
                     })
                 };

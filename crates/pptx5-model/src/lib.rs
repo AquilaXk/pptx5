@@ -1,21 +1,34 @@
 #![forbid(unsafe_code)]
 //! Clean-room OOXML PresentationML & DrawingML Domain Model.
 
+/// 2D affine transforms and slide-space bounding box predicates.
 pub mod affine;
+/// Bit-packed RGBA pixels, scissor rects, dirty-tile bitboards, property masks, and Morton codes.
 pub mod bitpack;
+/// DrawingML ChartML (`c:chartSpace` and `cx:chartSpace`) domain model and XML parser.
 pub mod chart;
+/// ECMA-376 named preset colors and system color default tables.
 pub mod color_presets;
+/// DrawingML fills, strokes, dashes, arrows, 54 pattern bitboards, and shape effects.
 pub mod fills_strokes;
+/// Spreadsheet cell reference and embedded chart workbook formula evaluator.
 pub mod formula_eval;
+/// Excel/ChartML custom number format (`numFmt`) formatter and serial date converter.
 pub mod numfmt;
+/// 3D scene camera, light rig, material, and bevel specifications.
 pub mod scene3d;
 
 pub use formula_eval::{CellCoord, CellRange, ChartSheetGrid};
 pub use scene3d::*;
+/// Office MathML (`m:oMath`) recursive AST parser and serializer.
 pub mod omath;
+/// Registry of all 74 predefined Office table style GUIDs and synthesizer.
 pub mod predefined_table_styles;
+/// DrawingML table (`a:tbl`) and SmartArt diagram model and parsers.
 pub mod table_smartart;
+/// Bit-packed 9-level rich text style cascade, bullets, and text body properties.
 pub mod text_style;
+/// Perceptual OKLab/CIELAB color blending, Delta-E 2000, and WCAG contrast utilities.
 pub mod theme_cascade;
 
 pub use theme_cascade::{
@@ -75,55 +88,68 @@ use pptx5_geom::PresetId;
 use pptx5_xml::XmlElement;
 use std::collections::BTreeMap;
 
+/// English Metric Units per inch (`914_400`).
 pub const EMU_PER_INCH: i64 = 914_400;
+/// English Metric Units per typographic point (`12_700`).
 pub const EMU_PER_PT: i64 = 12_700;
+/// English Metric Units per CSS pixel at 96 DPI (`9_525`).
 pub const EMU_PER_PX_96DPI: i64 = 9_525;
 
+/// Signed length measured in English Metric Units (1 inch = `914_400` EMU).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub struct Emu(pub i64);
 
 impl Emu {
+    /// Converts CSS pixels at 96 DPI into [`Emu`].
     #[inline]
     pub fn from_px(px: f64) -> Self {
         Self((px * (EMU_PER_PX_96DPI as f64)).round() as i64)
     }
 
+    /// Converts typographic points (1/72 inch) into [`Emu`].
     #[inline]
     pub fn from_pt(pt: f64) -> Self {
         Self((pt * (EMU_PER_PT as f64)).round() as i64)
     }
 
+    /// Converts inches into [`Emu`].
     #[inline]
     pub fn from_inches(inches: f64) -> Self {
         Self((inches * (EMU_PER_INCH as f64)).round() as i64)
     }
 
+    /// Converts this length to CSS pixels at 96 DPI.
     #[inline]
     pub fn to_px(self) -> f64 {
         (self.0 as f64) / (EMU_PER_PX_96DPI as f64)
     }
 
+    /// Converts this length to typographic points.
     #[inline]
     pub fn to_pt(self) -> f64 {
         (self.0 as f64) / (EMU_PER_PT as f64)
     }
 }
 
+/// Angle expressed in OOXML 60,000ths of a degree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Angle60k(pub i32);
 
 impl Angle60k {
+    /// Converts degrees into OOXML [`Angle60k`].
     #[inline]
     pub fn from_degrees(deg: f64) -> Self {
         Self((deg * 60_000.0).round() as i32)
     }
 
+    /// Converts this [`Angle60k`] into degrees.
     #[inline]
     pub fn to_degrees(self) -> f64 {
         (self.0 as f64) / 60_000.0
     }
 }
 
+/// 24-bit sRGB color triple.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RgbColor {
     pub r: u8,
@@ -132,13 +158,16 @@ pub struct RgbColor {
 }
 
 impl RgbColor {
+    /// Pure sRGB black (`#000000`).
     pub const BLACK: Self = Self { r: 0, g: 0, b: 0 };
+    /// Pure sRGB white (`#FFFFFF`).
     pub const WHITE: Self = Self {
         r: 255,
         g: 255,
         b: 255,
     };
 
+    /// Parses a 6-digit hexadecimal RGB string (with optional leading `#`).
     pub fn from_hex(hex: &str) -> Option<Self> {
         let clean = hex.trim().trim_start_matches('#');
         if clean.len() != 6 {
@@ -150,14 +179,17 @@ impl RgbColor {
         Some(Self { r, g, b })
     }
 
+    /// Formats this color as uppercase 6-digit hex without leading `#` (e.g. `"1F4E79"`).
     pub fn to_hex_upper(self) -> String {
         format!("{:02X}{:02X}{:02X}", self.r, self.g, self.b)
     }
 
+    /// Formats this color as a CSS hex literal (e.g. `"#1F4E79"`).
     pub fn to_css_hex(self) -> String {
         format!("#{:02X}{:02X}{:02X}", self.r, self.g, self.b)
     }
 
+    /// Applies DrawingML `a:lumMod` and `a:lumOff` HSL luminance transforms (in 1/100,000 units).
     pub fn apply_lum_transform(self, lum_mod_100k: Option<i32>, lum_off_100k: Option<i32>) -> Self {
         if lum_mod_100k.is_none() && lum_off_100k.is_none() {
             return self;
@@ -172,6 +204,7 @@ impl RgbColor {
         hsl_to_rgb(h, s, l.clamp(0.0, 1.0))
     }
 
+    /// Applies DrawingML HSL hue, saturation, and luminance modifier chains.
     pub fn apply_hsl_modifiers(
         self,
         hue_mod_100k: Option<i32>,
@@ -212,6 +245,7 @@ impl RgbColor {
         hsl_to_rgb(h, s, l.clamp(0.0, 1.0))
     }
 
+    /// Blends this color toward white in linear sRGB according to OOXML `a:tint` (`0..=100_000`).
     pub fn apply_tint(self, tint_100k: i32) -> Self {
         let factor = ((tint_100k as f64) / 100_000.0).clamp(0.0, 1.0);
         let mix = |c: u8| -> u8 {
@@ -225,6 +259,7 @@ impl RgbColor {
         }
     }
 
+    /// Darkens this color toward black in linear sRGB according to OOXML `a:shade` (`0..=100_000`).
     pub fn apply_shade(self, shade_100k: i32) -> Self {
         let factor = ((shade_100k as f64) / 100_000.0).clamp(0.0, 1.0);
         let mix = |c: u8| -> u8 { linear_to_srgb_u8(srgb_u8_to_linear(c) * factor) };
@@ -635,12 +670,11 @@ pub fn resolve_color_with_ph(
             .or_else(|| sys.attr("val").and_then(RgbColor::from_hex))
             .unwrap_or(RgbColor::BLACK);
         (sys, c)
-    } else if let Some(prst) = parent.find_child("prstClr") {
+    } else {
+        let prst = parent.find_child("prstClr")?;
         let name = prst.attr("val")?;
         let c = lookup_preset_color(name).unwrap_or(RgbColor::BLACK);
         (prst, c)
-    } else {
-        return None;
     };
 
     let mut alpha_100k: i64 = ((base_alpha as i64) * 100_000 + 127) / 255;
@@ -860,7 +894,7 @@ pub struct RawShapeStyle {
     pub style_font_color: Option<RgbColor>,
     pub style_font_family: Option<String>,
     pub body_props: Option<TextBodyProps>,
-    pub lst_style: Option<NineLevelStyleSheet>,
+    pub lst_style: Option<Box<NineLevelStyleSheet>>,
     pub paragraphs: Vec<ParagraphModel>,
 }
 
@@ -878,7 +912,7 @@ pub struct RawGroupNode {
 
 #[derive(Debug, Clone)]
 pub enum RawSceneNode {
-    Leaf(RawShapeStyle),
+    Leaf(Box<RawShapeStyle>),
     Group(RawGroupNode),
     Table(RawTableNode),
     SmartArt(RawSmartArtRef),
@@ -886,6 +920,11 @@ pub enum RawSceneNode {
 }
 
 impl RawSceneNode {
+    /// Constructs a boxed [`RawSceneNode::Leaf`] node.
+    #[inline]
+    pub fn leaf(style: RawShapeStyle) -> Self {
+        Self::Leaf(Box::new(style))
+    }
     pub fn prefix_rel_ids_and_tag_template(&mut self, prefix: &str, id_mask: u32) {
         match self {
             Self::Leaf(leaf) => {
@@ -1278,14 +1317,18 @@ pub fn parse_leaf_shape(
 
     if let Some(tb) = el.find_child("txBody") {
         prop_mask.set(PropMask::TEXT);
-        body_props = Some(TextBodyProps::from_xml(tb.find_child("bodyPr")));
+        if let Some(bp) = tb.find_child("bodyPr") {
+            if !bp.attrs.is_empty() || bp.child_elements().next().is_some() {
+                body_props = Some(TextBodyProps::from_xml(Some(bp)));
+            }
+        }
         if let Some(ls) = tb.find_child("lstStyle") {
             if ls.child_elements().next().is_some() {
-                lst_style = Some(NineLevelStyleSheet::from_style_container(
+                lst_style = Some(Box::new(NineLevelStyleSheet::from_style_container(
                     Some(ls),
                     theme,
                     color_map,
-                ));
+                )));
             }
         }
         paragraphs = parse_paragraphs(tb, theme, color_map);
@@ -1410,7 +1453,7 @@ fn parse_scene_tree_children_bounded(
         match el.local_name() {
             "sp" | "cxnSp" | "pic" => {
                 if let Some(leaf) = parse_leaf_shape(el, theme, color_map) {
-                    nodes.push(RawSceneNode::Leaf(leaf));
+                    nodes.push(RawSceneNode::leaf(leaf));
                 }
             }
             "grpSp" => {
@@ -1446,7 +1489,7 @@ pub fn parse_non_placeholder_template_nodes(
             "sp" | "cxnSp" | "pic" => {
                 if let Some(leaf) = parse_leaf_shape(el, theme, color_map) {
                     if leaf.placeholder.is_none() && !leaf.flags.has(ShapeFlags::HIDDEN) {
-                        let mut node = RawSceneNode::Leaf(leaf);
+                        let mut node = RawSceneNode::leaf(leaf);
                         node.prefix_rel_ids_and_tag_template(rel_prefix, id_mask);
                         out.push(node);
                     }
@@ -1478,12 +1521,10 @@ pub fn match_placeholder<'a>(
     candidates: &'a [RawShapeStyle],
 ) -> Option<&'a RawShapeStyle> {
     if let Some(idx) = needle.idx {
-        if let Some(hit) = candidates.iter().find(|c| {
-            c.placeholder
-                .as_ref()
-                .and_then(|p| p.idx)
-                .map_or(false, |ci| ci == idx)
-        }) {
+        if let Some(hit) = candidates
+            .iter()
+            .find(|c| c.placeholder.as_ref().and_then(|p| p.idx) == Some(idx))
+        {
             return Some(hit);
         }
     }
@@ -1492,7 +1533,7 @@ pub fn match_placeholder<'a>(
             c.placeholder
                 .as_ref()
                 .and_then(|p| p.ph_type.as_deref())
-                .map_or(false, |ck| {
+                .is_some_and(|ck| {
                     ck == kind
                         || (kind == "ctrTitle" && ck == "title")
                         || (kind == "subTitle" && ck == "body")

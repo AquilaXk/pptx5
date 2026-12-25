@@ -1,24 +1,26 @@
 use super::*;
 
+type PieSink<'a, 'b, 'c> = (
+    &'a mut Option<&'b mut TextQueryContext<'c>>,
+    &'a mut PathArena,
+    &'a mut HashMap<GlyphCacheKey, ArenaPathRef>,
+    &'a mut Vec<ChartPrimitive>,
+    &'a mut usize,
+    &'a mut ExplainPlan,
+);
+
 pub(super) fn render_pie_or_doughnut(
     model: &ChartSpaceModel,
     pg: &ChartPlotGroup,
-    px0: f64,
-    py0: f64,
-    pw: f64,
-    ph: f64,
-    palette: &[RgbColor; 6],
-    dk1: RgbColor,
-    lt1: RgbColor,
-    need_fill_stroke: bool,
-    need_text: bool,
-    text_ctx: &mut Option<&mut TextQueryContext<'_>>,
-    arena: &mut PathArena,
-    glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
-    prims: &mut Vec<ChartPrimitive>,
-    points_compiled: &mut usize,
-    explain: &mut ExplainPlan,
+    plot_rect: [f64; 4],
+    colors: (&[RgbColor; 6], RgbColor, RgbColor),
+    flags: (bool, bool),
+    sink: PieSink<'_, '_, '_>,
 ) {
+    let [px0, py0, pw, ph] = plot_rect;
+    let (palette, dk1, lt1) = colors;
+    let (need_fill_stroke, need_text) = flags;
+    let (text_ctx, arena, glyph_cse, prims, points_compiled, explain) = sink;
     let (hole_pct, first_deg) = match pg.kind {
         PlotKind::Pie {
             hole_size_pct,
@@ -40,10 +42,16 @@ pub(super) fn render_pie_or_doughnut(
     let cx = px0 + pw * 0.50;
     let cy = py0 + ph * 0.50;
     let _ = lt1;
+    let has_outer_labels = ser.flags.has(SeriesFlags::SHOW_VAL)
+        || ser.flags.has(SeriesFlags::SHOW_PERCENT)
+        || ser.flags.has(SeriesFlags::SHOW_CAT_NAME)
+        || !ser.point_explosions.is_empty();
     let r_outer = if hole_pct > 0 {
         pw.min(ph) * 0.495
-    } else {
+    } else if has_outer_labels {
         pw.min(ph) * 0.435
+    } else {
+        pw.min(ph) * 0.485
     };
     let r_inner = r_outer * ((hole_pct as f64) / 100.0);
     let mut cur_deg = -90.0 + first_deg;
@@ -180,20 +188,14 @@ pub(super) fn render_pie_or_doughnut(
             emit_chart_label(
                 prims,
                 &lbl_text,
-                (lx as i64) - lw / 2,
-                (ly as i64) - lh / 2,
-                lw,
-                lh,
-                900,
-                false,
-                dk1,
-                TextAlign::Center,
-                TextAnchor::Middle,
-                TextVerticalMode::Horz,
-                text_ctx,
-                arena,
-                glyph_cse,
-                explain,
+                [(lx as i64) - lw / 2, (ly as i64) - lh / 2, lw, lh],
+                (900, false, dk1),
+                (
+                    TextAlign::Center,
+                    TextAnchor::Middle,
+                    TextVerticalMode::Horz,
+                ),
+                (text_ctx, arena, glyph_cse, explain),
             );
         }
 
@@ -318,20 +320,19 @@ pub(super) fn render_radar_plot(
             emit_chart_label(
                 prims,
                 &lbl,
-                (lx as i64) - 180_000,
-                (ly as i64) - 80_000,
-                360_000,
-                160_000,
-                900,
-                false,
-                dk1,
-                TextAlign::Center,
-                TextAnchor::Middle,
-                TextVerticalMode::Horz,
-                text_ctx,
-                arena,
-                glyph_cse,
-                explain,
+                [
+                    (lx as i64) - 180_000,
+                    (ly as i64) - 80_000,
+                    360_000,
+                    160_000,
+                ],
+                (900, false, dk1),
+                (
+                    TextAlign::Center,
+                    TextAnchor::Middle,
+                    TextVerticalMode::Horz,
+                ),
+                (text_ctx, arena, glyph_cse, explain),
             );
         }
     }
@@ -372,15 +373,16 @@ pub(super) fn render_radar_plot(
                     emit_marker_primitive(
                         prims,
                         arena,
-                        mx,
-                        my,
+                        (mx, my),
                         mr,
-                        if has_markers && ser.marker.symbol == MarkerSymbol::None {
-                            MarkerSymbol::Auto
-                        } else {
-                            ser.marker.symbol
-                        },
-                        si + 1,
+                        (
+                            if has_markers && ser.marker.symbol == MarkerSymbol::None {
+                                MarkerSymbol::Auto
+                            } else {
+                                ser.marker.symbol
+                            },
+                            si + 1,
+                        ),
                         ser.marker
                             .fill
                             .clone()
@@ -466,11 +468,9 @@ pub(super) fn render_chart_legend(
                             emit_marker_primitive(
                                 prims,
                                 arena,
-                                cur_x + 105_000.0,
-                                cy,
+                                (cur_x + 105_000.0, cy),
                                 33_000.0,
-                                e.marker,
-                                e.auto_idx,
+                                (e.marker, e.auto_idx),
                                 FillStyle::solid_opaque(e.color),
                                 None,
                             );
@@ -482,11 +482,9 @@ pub(super) fn render_chart_legend(
                         emit_marker_primitive(
                             prims,
                             arena,
-                            cur_x + 42_000.0,
-                            cy,
+                            (cur_x + 42_000.0, cy),
                             36_000.0,
-                            e.marker,
-                            e.auto_idx,
+                            (e.marker, e.auto_idx),
                             FillStyle::solid_opaque(e.color),
                             None,
                         );
@@ -497,10 +495,7 @@ pub(super) fn render_chart_legend(
                         emit_rect_primitive(
                             prims,
                             arena,
-                            cur_x,
-                            cy - 38_000.0,
-                            76_000.0,
-                            76_000.0,
+                            [cur_x, cy - 38_000.0, 76_000.0, 76_000.0],
                             FillStyle::solid_opaque(e.color),
                             None,
                         );
@@ -513,20 +508,15 @@ pub(super) fn render_chart_legend(
                     emit_chart_label(
                         prims,
                         &e.label,
-                        (cur_x + sw_w) as i64,
-                        (cy as i64) - lh / 2,
-                        (iw - sw_w).max(80_000.0) as i64,
-                        lh,
-                        label_font_100pt,
-                        false,
-                        dk1,
-                        TextAlign::Left,
-                        TextAnchor::Middle,
-                        TextVerticalMode::Horz,
-                        text_ctx,
-                        arena,
-                        glyph_cse,
-                        explain,
+                        [
+                            (cur_x + sw_w) as i64,
+                            (cy as i64) - lh / 2,
+                            (iw - sw_w).max(80_000.0) as i64,
+                            lh,
+                        ],
+                        (label_font_100pt, false, dk1),
+                        (TextAlign::Left, TextAnchor::Middle, TextVerticalMode::Horz),
+                        (text_ctx, arena, glyph_cse, explain),
                     );
                 }
                 cur_x += iw;
@@ -548,37 +538,82 @@ pub(super) fn render_chart_legend(
             };
 
             for e in ordered {
-                if need_fill_stroke {
-                    emit_rect_primitive(
-                        prims,
-                        arena,
-                        lx,
-                        cur_y - sw_sz * 0.5,
-                        sw_sz,
-                        sw_sz,
-                        FillStyle::solid_opaque(e.color),
-                        None,
-                    );
-                }
+                let sw_advance = if e.is_line {
+                    let line_w = (sw_sz * 1.9).clamp(140_000.0, 210_000.0);
+                    if need_fill_stroke {
+                        let st = StrokeStyle {
+                            color: e.color,
+                            alpha: 255,
+                            width: Emu(if e.is_trendline { 14_288 } else { 22_225 }),
+                            dash: if e.is_trendline {
+                                DashPreset::Dash
+                            } else {
+                                DashPreset::Solid
+                            },
+                            head_end: ArrowEndKind::None,
+                            tail_end: ArrowEndKind::None,
+                        };
+                        emit_line_segment_primitive(
+                            prims,
+                            arena,
+                            lx,
+                            cur_y,
+                            lx + line_w,
+                            cur_y,
+                            st,
+                        );
+                        if e.marker != MarkerSymbol::None {
+                            emit_marker_primitive(
+                                prims,
+                                arena,
+                                (lx + line_w * 0.5, cur_y),
+                                33_000.0,
+                                (e.marker, e.auto_idx),
+                                FillStyle::solid_opaque(e.color),
+                                None,
+                            );
+                        }
+                    }
+                    line_w + 36_000.0
+                } else if e.marker_only {
+                    if need_fill_stroke {
+                        emit_marker_primitive(
+                            prims,
+                            arena,
+                            (lx + sw_sz * 0.5, cur_y),
+                            36_000.0,
+                            (e.marker, e.auto_idx),
+                            FillStyle::solid_opaque(e.color),
+                            None,
+                        );
+                    }
+                    sw_sz + 36_000.0
+                } else {
+                    if need_fill_stroke {
+                        emit_rect_primitive(
+                            prims,
+                            arena,
+                            [lx, cur_y - sw_sz * 0.5, sw_sz, sw_sz],
+                            FillStyle::solid_opaque(e.color),
+                            None,
+                        );
+                    }
+                    sw_sz + 36_000.0
+                };
                 if need_text {
                     let lh = ((label_font_100pt as i64) * 185).max(180_000);
                     emit_chart_label(
                         prims,
                         &e.label,
-                        (lx + sw_sz + 36_000.0) as i64,
-                        (cur_y as i64) - lh / 2,
-                        (wf * 0.21).max(180_000.0) as i64,
-                        lh,
-                        label_font_100pt,
-                        false,
-                        dk1,
-                        TextAlign::Left,
-                        TextAnchor::Middle,
-                        TextVerticalMode::Horz,
-                        text_ctx,
-                        arena,
-                        glyph_cse,
-                        explain,
+                        [
+                            (lx + sw_advance) as i64,
+                            (cur_y as i64) - lh / 2,
+                            (wf * 0.21).max(180_000.0) as i64,
+                            lh,
+                        ],
+                        (label_font_100pt, false, dk1),
+                        (TextAlign::Left, TextAnchor::Middle, TextVerticalMode::Horz),
+                        (text_ctx, arena, glyph_cse, explain),
                     );
                 }
                 cur_y += row_h;
@@ -640,10 +675,7 @@ pub(super) fn render_treemap_or_funnel(
                 emit_rect_primitive(
                     prims,
                     arena,
-                    bx,
-                    by,
-                    bw,
-                    bh,
+                    [bx, by, bw, bh],
                     FillStyle::solid_opaque(palette[i % 6]),
                     None,
                 );
@@ -653,40 +685,29 @@ pub(super) fn render_treemap_or_funnel(
                     emit_chart_label(
                         prims,
                         cat,
-                        px0 as i64,
-                        by as i64,
-                        (cat_col_w - 38_100.0).max(76_200.0) as i64,
-                        bh as i64,
-                        900,
-                        false,
-                        dk1,
-                        TextAlign::Right,
-                        TextAnchor::Middle,
-                        TextVerticalMode::Horz,
-                        text_ctx,
-                        arena,
-                        glyph_cse,
-                        explain,
+                        [
+                            px0 as i64,
+                            by as i64,
+                            (cat_col_w - 38_100.0).max(76_200.0) as i64,
+                            bh as i64,
+                        ],
+                        (900, false, dk1),
+                        (TextAlign::Right, TextAnchor::Middle, TextVerticalMode::Horz),
+                        (text_ctx, arena, glyph_cse, explain),
                     );
                 }
                 let vs = format_tick_number(v, false);
                 emit_chart_label(
                     prims,
                     &vs,
-                    bx as i64,
-                    by as i64,
-                    bw as i64,
-                    bh as i64,
-                    900,
-                    true,
-                    lt1,
-                    TextAlign::Center,
-                    TextAnchor::Middle,
-                    TextVerticalMode::Horz,
-                    text_ctx,
-                    arena,
-                    glyph_cse,
-                    explain,
+                    [bx as i64, by as i64, bw as i64, bh as i64],
+                    (900, true, lt1),
+                    (
+                        TextAlign::Center,
+                        TextAnchor::Middle,
+                        TextVerticalMode::Horz,
+                    ),
+                    (text_ctx, arena, glyph_cse, explain),
                 );
             }
         }
@@ -724,8 +745,8 @@ pub(super) fn render_treemap_or_funnel(
         }
         let mut acc = 0.0f64;
         let mut split = 1usize;
-        for i in 0..slice.len() - 1 {
-            acc += slice[i].1;
+        for (i, item) in slice[..slice.len() - 1].iter().enumerate() {
+            acc += item.1;
             split = i + 1;
             if acc >= total * 0.5 {
                 break;
@@ -760,10 +781,7 @@ pub(super) fn render_treemap_or_funnel(
             emit_rect_primitive(
                 prims,
                 arena,
-                rx,
-                ry,
-                rw,
-                rh,
+                [rx, ry, rw, rh],
                 FillStyle::solid_opaque(palette[orig_idx % 6]),
                 Some(border_st),
             );
@@ -778,20 +796,15 @@ pub(super) fn render_treemap_or_funnel(
             emit_chart_label(
                 prims,
                 &lbl,
-                (rx + 38_100.0) as i64,
-                (ry + 28_575.0) as i64,
-                (rw - 76_200.0) as i64,
-                (rh - 57_150.0) as i64,
-                900,
-                true,
-                lt1,
-                TextAlign::Left,
-                TextAnchor::Top,
-                TextVerticalMode::Horz,
-                text_ctx,
-                arena,
-                glyph_cse,
-                explain,
+                [
+                    (rx + 38_100.0) as i64,
+                    (ry + 28_575.0) as i64,
+                    (rw - 76_200.0) as i64,
+                    (rh - 57_150.0) as i64,
+                ],
+                (900, true, lt1),
+                (TextAlign::Left, TextAnchor::Top, TextVerticalMode::Horz),
+                (text_ctx, arena, glyph_cse, explain),
             );
         }
     }

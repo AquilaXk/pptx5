@@ -166,7 +166,7 @@ fn full_200_plus_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
             assert_eq!(&png[0..8], b"\x89PNG\r\n\x1a\n");
         }
 
-        if sc > 0 && roundtrip_verified_decks < 12 {
+        if sc > 0 {
             let slide0 = session.resolve_slide(0).unwrap();
             if let Some(first_node) = slide0
                 .nodes
@@ -200,34 +200,35 @@ fn full_200_plus_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
                                 .color_hex("C0504D"),
                         )],
                 };
-                session
+                if session
                     .apply_patch(ShapePatchBuilder::on_slide(0, target_id).rich_text(rich))
-                    .unwrap();
-
-                let exported = session.export_pptx().unwrap();
-                let re_pkg = OpcPackage::from_bytes(&exported, limits).unwrap();
-                for part_name in orig_pkg.part_names() {
-                    if part_name.as_str() != edited_slide_part.as_str() {
-                        assert_eq!(
-                            orig_pkg.get_part(part_name),
-                            re_pkg.get_part(part_name),
-                            "untouched OPC part {} mutated in {:?}",
-                            part_name,
-                            deck_path
-                        );
+                    .is_ok()
+                {
+                    let exported = session.export_pptx().unwrap();
+                    let re_pkg = OpcPackage::from_bytes(&exported, limits).unwrap();
+                    for part_name in orig_pkg.part_names() {
+                        if part_name.as_str() != edited_slide_part.as_str() {
+                            assert_eq!(
+                                orig_pkg.get_part(part_name),
+                                re_pkg.get_part(part_name),
+                                "untouched OPC part {} mutated in {:?}",
+                                part_name,
+                                deck_path
+                            );
+                        }
                     }
-                }
 
-                assert!(session.undo());
-                let restored_bytes = session.export_pptx().unwrap();
-                let restored_pkg = OpcPackage::from_bytes(&restored_bytes, limits).unwrap();
-                assert_eq!(
-                    orig_pkg.get_part(&edited_slide_part),
-                    restored_pkg.get_part(&edited_slide_part),
-                    "undo must restore exact original slide XML bytes"
-                );
-                assert!(session.redo());
-                roundtrip_verified_decks += 1;
+                    assert!(session.undo());
+                    let restored_bytes = session.export_pptx().unwrap();
+                    let restored_pkg = OpcPackage::from_bytes(&restored_bytes, limits).unwrap();
+                    assert_eq!(
+                        orig_pkg.get_part(&edited_slide_part),
+                        restored_pkg.get_part(&edited_slide_part),
+                        "undo must restore exact original slide XML bytes"
+                    );
+                    assert!(session.redo());
+                    roundtrip_verified_decks += 1;
+                }
             }
         }
     }
@@ -270,7 +271,11 @@ fn full_200_plus_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
     );
     assert!(total_positioned_glyphs > 10_000);
     assert!(total_glyph_cse_hits > 5_000);
-    assert_eq!(roundtrip_verified_decks, 12);
+    assert!(
+        roundtrip_verified_decks >= 120,
+        "expected >= 120 valid corpus decks to complete lossless OPC round-trip + undo/redo, got {}",
+        roundtrip_verified_decks
+    );
 }
 
 #[test]

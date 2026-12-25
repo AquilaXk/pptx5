@@ -4,8 +4,11 @@
 //! fail-closed `ZipSecurityPolicy` bomb/traversal/overlap/ZIP64/encryption hardening,
 //! on-demand lazy entry decompression with bounded LRU caching, and OASIS ODF 1.2 Stored `mimetype`.
 
+/// Pure-Rust RFC 1950/1951 DEFLATE/ZLIB and CRC32 implementation.
 pub mod deflate_pure;
+/// OLE 1.0 Native stream and CFBF Compound File Binary container codec.
 pub mod ole_package;
+/// Structural OPC package relationship and content-type validator.
 pub mod package_validator;
 pub use ole_package::{
     build_cfbf_ole10_container, extract_cfbf_ole10_payload, synthesize_ole_icon_rgba,
@@ -23,10 +26,12 @@ use std::convert::TryFrom;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
+/// Default maximum allowed ZIP uncompressed-to-compressed inflation ratio (100x).
 pub const DEFAULT_MAX_COMPRESSION_RATIO: usize = 100;
 const LAZY_DECODE_LRU_MAX_BYTES: usize = 16 * 1024 * 1024;
 const LAZY_DECODE_LRU_MAX_ENTRIES: usize = 64;
 
+/// Resource ceilings enforced while opening and decompressing OPC ZIP archives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArchiveLimits {
     pub max_entries: usize,
@@ -44,6 +49,7 @@ impl Default for ArchiveLimits {
     }
 }
 
+/// Fail-Closed ZIP parser security policy defending against bombs, path traversal, and overlaps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ZipSecurityPolicy {
     pub max_entries: usize,
@@ -106,6 +112,7 @@ impl fmt::Display for OpcError {
 
 impl std::error::Error for OpcError {}
 
+/// Computes the IEEE 802.3 CRC-32 checksum of `bytes`.
 #[inline]
 pub fn crc32_checksum(bytes: &[u8]) -> u32 {
     deflate_pure::crc32_pure(bytes)
@@ -121,11 +128,13 @@ fn deflate_raw_entry(uncompressed: &[u8]) -> Result<Vec<u8>, OpcError> {
     Ok(deflate_pure::deflate_raw_pure(uncompressed))
 }
 
+/// Decompresses an RFC 1950 ZLIB stream with a Fail-Closed `expected_limit` ceiling.
 #[inline]
 pub fn zlib_decompress(compressed: &[u8], expected_limit: usize) -> Result<Vec<u8>, OpcError> {
     deflate_pure::inflate_zlib_pure(compressed, expected_limit)
 }
 
+/// Compresses `uncompressed` into an RFC 1950 ZLIB stream.
 #[inline]
 pub fn zlib_compress(uncompressed: &[u8]) -> Result<Vec<u8>, OpcError> {
     Ok(deflate_pure::deflate_zlib_pure(uncompressed))
@@ -200,6 +209,7 @@ impl DecodedLruCache {
     }
 }
 
+/// Lossless Open Packaging Conventions (`.pptx`/`.odp`) ZIP archive with lazy LRU part decompression.
 pub struct OpcPackage {
     archive_raw: Option<Arc<[u8]>>,
     order: Vec<String>,
@@ -708,7 +718,7 @@ impl OpcPackage {
 
     pub fn is_dirty(&self, path: &str) -> bool {
         let key = path.trim_start_matches('/');
-        self.parts.get(key).map_or(false, |p| p.dirty)
+        self.parts.get(key).is_some_and(|p| p.dirty)
     }
 
     pub fn remove_part(&mut self, path: &str) {

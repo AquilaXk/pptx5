@@ -213,7 +213,7 @@ function computeResizedBoundsEmu(
 export class Pptx5InteractiveEditor {
                    wasm                      ;
                    handle               ;
-                   renderTarget                                 ;
+          renderTarget                                 ;
                    listeners = new Set                     ();
                    encoder = new TextEncoder();
                    decoder = new TextDecoder();
@@ -715,6 +715,13 @@ export class Pptx5InteractiveEditor {
     const len = this.wasm.pptx5_export_pptx(this.handle);
     const ptr = this.wasm.pptx5_export_ptr(this.handle);
     return new Uint8Array(this.wasm.memory.buffer, ptr, len).slice();
+  }
+
+         attachRenderTarget(target                                 )       {
+    this.renderTarget = target;
+    if (target !== undefined) {
+      this.presentFullSurface();
+    }
   }
 
          dispose()       {

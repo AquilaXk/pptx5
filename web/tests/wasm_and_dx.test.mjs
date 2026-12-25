@@ -23,11 +23,11 @@ async function loadExports() {
   return { bytes, exportsObj };
 }
 
-test("WASM binary exposes >= 73 exports including all dx_exports.rs + PDF + verify symbols", async () => {
+test("WASM binary exposes >= 75 exports including all dx_exports.rs + Copilot + PDF + verify symbols", async () => {
   const { bytes } = await loadExports();
   const mod = new WebAssembly.Module(bytes);
   const names = WebAssembly.Module.exports(mod).map((e) => e.name);
-  assert.ok(names.length >= 73, `expected >= 73 exports, got ${names.length}`);
+  assert.ok(names.length >= 75, `expected >= 75 exports, got ${names.length}`);
   for (const sym of [
     "pptx5_wasm_inspect_json",
     "pptx5_wasm_validate",
@@ -36,6 +36,8 @@ test("WASM binary exposes >= 73 exports including all dx_exports.rs + PDF + veri
     "pptx5_wasm_export_storyboard_json",
     "pptx5_wasm_audit_accessibility",
     "pptx5_wasm_bm25_search_staged",
+    "pptx5_wasm_read_paragraphs_json",
+    "pptx5_wasm_apply_copilot_edits_staged",
     "pptx5_export_pdf",
     "pptx5_verify_bytes_staged",
     "pptx5_register_font_staged",
@@ -83,6 +85,14 @@ test("Bridge opens real upstream .pptx corpus deck, runs all DX exports, renders
 
   const hits = bridge.bm25Search({ handle, query: "Charts", topK: 5 });
   assert.ok(Array.isArray(hits) && hits.length >= 1);
+
+  const paras = bridge.readParagraphRange({ handle, start: 0, count: 10 });
+  assert.ok(Array.isArray(paras) && paras.length >= 1);
+  const applied = bridge.applyCopilotEdits({
+    handle,
+    edits: [{ slideIndex: paras[0].slideIndex, shapeId: paras[0].shapeId, text: "Bridge Copilot Edit" }],
+  });
+  assert.equal(applied, 1);
 
   const mounted = bridge.mountSlide({ handle, slideIndex: 4, dpi: 96 });
   assert.equal(mounted.ok, true);

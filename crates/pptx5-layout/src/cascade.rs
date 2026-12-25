@@ -139,7 +139,7 @@ impl<'a> TextStyleCascade<'a> {
             .placeholder
             .as_ref()
             .and_then(|p| p.ph_type.as_deref())
-            .map_or(false, |t| t == "title" || t == "ctrTitle");
+            .is_some_and(|t| t == "title" || t == "ctrTitle");
         let fallback_font = if is_title {
             self.theme_major_font
         } else {

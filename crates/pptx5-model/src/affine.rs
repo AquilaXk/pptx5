@@ -4,6 +4,7 @@ use crate::bitpack::{morton_encode_2d, quantize_slide_coord};
 use crate::{Angle60k, Emu, Transform2D};
 use std::f64::consts::PI;
 
+/// Axis-aligned bounding box in English Metric Units (EMU).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AabbEmu {
     pub min_x: i64,
@@ -13,6 +14,7 @@ pub struct AabbEmu {
 }
 
 impl AabbEmu {
+    /// Sentinel empty bounding box acting as the identity element for [`Self::union`].
     pub const EMPTY: Self = Self {
         min_x: i64::MAX,
         min_y: i64::MAX,
@@ -20,6 +22,7 @@ impl AabbEmu {
         max_y: i64::MIN,
     };
 
+    /// Constructs a normalized bounding box ensuring `min <= max` along both axes.
     #[inline(always)]
     pub fn new(min_x: i64, min_y: i64, max_x: i64, max_y: i64) -> Self {
         Self {
@@ -30,6 +33,7 @@ impl AabbEmu {
         }
     }
 
+    /// Returns `true` if `self` overlaps or touches `other`.
     #[inline(always)]
     pub fn intersects(&self, other: &Self) -> bool {
         self.min_x <= other.max_x
@@ -38,11 +42,13 @@ impl AabbEmu {
             && self.max_y >= other.min_y
     }
 
+    /// Returns `true` if the point `(x, y)` lies inside or on the boundary of `self`.
     #[inline(always)]
     pub fn contains_point(&self, x: i64, y: i64) -> bool {
         x >= self.min_x && x <= self.max_x && y >= self.min_y && y <= self.max_y
     }
 
+    /// Returns the smallest bounding box enclosing both `self` and `other`.
     #[inline(always)]
     pub fn union(self, other: Self) -> Self {
         if self.min_x > self.max_x {
@@ -59,6 +65,7 @@ impl AabbEmu {
         }
     }
 
+    /// Returns the non-negative box area in square EMU.
     #[inline(always)]
     pub fn area(&self) -> i128 {
         if self.max_x <= self.min_x || self.max_y <= self.min_y {
@@ -67,6 +74,7 @@ impl AabbEmu {
         ((self.max_x - self.min_x) as i128) * ((self.max_y - self.min_y) as i128)
     }
 
+    /// Expands all four edges outward by `margin_emu` using saturating arithmetic.
     #[inline]
     pub fn expand(&self, margin_emu: i64) -> Self {
         Self {
@@ -77,6 +85,7 @@ impl AabbEmu {
         }
     }
 
+    /// Quantizes the bounding box corners into a `(min_code, max_code)` 2D Morton Z-order range.
     #[inline]
     pub fn morton_range(&self, slide_w: i64, slide_h: i64) -> (u32, u32) {
         let x0 = quantize_slide_coord(self.min_x, slide_w);
@@ -86,6 +95,7 @@ impl AabbEmu {
         (morton_encode_2d(x0, y0), morton_encode_2d(x1, y1))
     }
 
+    /// Computes the 2D Morton Z-order code for the center of this bounding box.
     #[inline]
     pub fn center_morton(&self, slide_w: i64, slide_h: i64) -> u32 {
         let cx = (((self.min_x as i128) + (self.max_x as i128)) / 2) as i64;
@@ -97,6 +107,7 @@ impl AabbEmu {
     }
 }
 
+/// 2D homogeneous affine transform matrix (`[m00 m01 tx; m10 m11 ty; 0 0 1]`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Affine2D {
     pub m00: f64,
@@ -114,6 +125,7 @@ impl Default for Affine2D {
 }
 
 impl Affine2D {
+    /// Identity affine transform leaving coordinates unchanged.
     pub const IDENTITY: Self = Self {
         m00: 1.0,
         m01: 0.0,
@@ -123,6 +135,7 @@ impl Affine2D {
         ty: 0.0,
     };
 
+    /// Creates a pure translation matrix by `(tx, ty)`.
     pub fn translation(tx: f64, ty: f64) -> Self {
         Self {
             m00: 1.0,
@@ -134,6 +147,7 @@ impl Affine2D {
         }
     }
 
+    /// Creates a pure scale matrix with factors `(sx, sy)`.
     pub fn scale(sx: f64, sy: f64) -> Self {
         Self {
             m00: sx,
@@ -145,6 +159,7 @@ impl Affine2D {
         }
     }
 
+    /// Creates a clockwise 2D rotation matrix for `rad` radians.
     pub fn rotation_rad(rad: f64) -> Self {
         let (s, c) = rad.sin_cos();
         Self {
@@ -163,6 +178,7 @@ impl Affine2D {
         parent.compose(self)
     }
 
+    /// Composes `self` after `child`, equivalent to matrix multiplication `self * child`.
     #[inline]
     pub fn compose(&self, child: &Self) -> Self {
         Self {
@@ -175,6 +191,7 @@ impl Affine2D {
         }
     }
 
+    /// Converts a DrawingML [`Transform2D`] (offset, extent, rotation, flip) into an [`Affine2D`].
     pub fn from_shape_xfrm(xfrm: &Transform2D) -> Self {
         let w = xfrm.cx.0 as f64;
         let h = xfrm.cy.0 as f64;
@@ -221,6 +238,7 @@ impl Affine2D {
         box_xfrm.compose(&rescale.compose(&unoffset))
     }
 
+    /// Computes the inverse affine matrix, returning `None` if singular.
     #[inline(always)]
     pub fn inverse(&self) -> Option<Self> {
         let det = self.m00 * self.m11 - self.m01 * self.m10;
@@ -242,6 +260,7 @@ impl Affine2D {
         })
     }
 
+    /// Applies this affine transform to point `(x, y)`.
     pub fn apply(&self, x: f64, y: f64) -> (f64, f64) {
         (
             self.m00 * x + self.m01 * y + self.tx,
@@ -249,6 +268,7 @@ impl Affine2D {
         )
     }
 
+    /// Computes the inverse affine matrix, returning `None` for degenerate determinants.
     pub fn invert(&self) -> Option<Self> {
         let det = self.m00 * self.m11 - self.m01 * self.m10;
         if det.abs() < 1e-12 {
@@ -271,6 +291,7 @@ impl Affine2D {
         })
     }
 
+    /// Scales only the translation components from EMU into pixel coordinates.
     pub fn scaled_to_pixels(&self, emu_to_px: f64) -> Self {
         Self {
             m00: self.m00,
@@ -282,6 +303,7 @@ impl Affine2D {
         }
     }
 
+    /// Computes the slide-space [`AabbEmu`] enclosing a local rectangle `(local_w_emu, local_h_emu)`.
     pub fn world_aabb(&self, local_w_emu: i64, local_h_emu: i64) -> AabbEmu {
         let w = local_w_emu as f64;
         let h = local_h_emu as f64;
@@ -309,6 +331,7 @@ impl Affine2D {
         }
     }
 
+    /// Formats this transform as an SVG `matrix(a b c d e f)` attribute string scaled to pixels.
     pub fn to_svg_matrix(&self, emu_to_px: f64) -> String {
         format!(
             "matrix({:.5} {:.5} {:.5} {:.5} {:.2} {:.2})",
@@ -321,6 +344,7 @@ impl Affine2D {
         )
     }
 
+    /// Returns `Some((tx, ty, Angle60k(0)))` if this transform is a pure translation without scale or rotation.
     pub fn is_axis_aligned_identity_scale(&self) -> Option<(f64, f64, Angle60k)> {
         if (self.m00 - 1.0).abs() < 1e-6
             && (self.m11 - 1.0).abs() < 1e-6

@@ -3,6 +3,8 @@ import {
   type EditorViewSnapshot,
   type PointerEventInput,
 } from "../pptx5-editor";
+import type { RenderBackendTarget } from "../pptx5-bridge";
+import { HtmlCanvas2dSink, type HtmlCanvasLike } from "../renderers";
 import type { Pptx5SdkExtendedWasm, SdkResult } from "../pptx5-sdk";
 
 export interface CustomElementDomHost {
@@ -16,6 +18,8 @@ export interface Pptx5ElementMountConfig {
   readonly host: CustomElementDomHost;
   readonly initialSlide?: number;
   readonly dpi?: number;
+  readonly canvas?: HtmlCanvasLike;
+  readonly renderTarget?: RenderBackendTarget;
 }
 
 export class Pptx5CustomElementController {
@@ -45,11 +49,15 @@ export class Pptx5CustomElementController {
   public static connect(
     config: Pptx5ElementMountConfig,
   ): SdkResult<Pptx5CustomElementController> {
+    const resolvedTarget =
+      config.renderTarget ??
+      (config.canvas ? new HtmlCanvas2dSink(config.canvas).asRenderTarget() : undefined);
     const mounted = Pptx5InteractiveEditor.mountFromBytes({
       wasm: config.wasm,
       pptxBytes: config.pptxBytes,
       initialSlide: config.initialSlide,
       dpi: config.dpi,
+      renderTarget: resolvedTarget,
     });
     if (!mounted.ok) {
       return mounted;
@@ -58,6 +66,16 @@ export class Pptx5CustomElementController {
       ok: true,
       value: new Pptx5CustomElementController(mounted.value, config.host),
     };
+  }
+
+  public attachCanvas(canvas: HtmlCanvasLike | null): void {
+    this.editor.attachRenderTarget(
+      canvas ? new HtmlCanvas2dSink(canvas).asRenderTarget() : undefined,
+    );
+  }
+
+  public attachRenderTarget(target: RenderBackendTarget | undefined): void {
+    this.editor.attachRenderTarget(target);
   }
 
   public onAttributeChanged(
@@ -117,6 +135,21 @@ export class Pptx5CustomElementController {
     return this.editor.onPointerUp();
   }
 
+  public handleDoubleClick(input: PointerEventInput): EditorViewSnapshot {
+    if (this.readOnly) {
+      return this.editor.snapshot();
+    }
+    return this.editor.onDoubleClick(input);
+  }
+
+  public commitInlineText(draft: string): EditorViewSnapshot {
+    if (this.readOnly) {
+      return this.editor.snapshot();
+    }
+    this.editor.updateInlineDraftText(draft);
+    return this.editor.commitInlineTextEdit();
+  }
+
   public snapshot(): EditorViewSnapshot {
     return this.editor.snapshot();
   }
@@ -133,7 +166,7 @@ export class Pptx5CustomElementController {
 
 /**
  * Registers a real browser Custom Element (`<pptx5-slide-surface>`) extending `HTMLElement`
- * with an attached shadow Canvas2D viewport wired to `Pptx5CustomElementController`.
+ * with an attached shadow Canvas2D viewport wired to `Pptx5CustomElementController` via `HtmlCanvas2dSink`.
  */
 export function definePptx5CustomElement(tagName = Pptx5CustomElementController.tagName): boolean {
   if (typeof customElements === "undefined" || typeof HTMLElement === "undefined") {
@@ -159,10 +192,12 @@ export function definePptx5CustomElement(tagName = Pptx5CustomElementController.
 
     public mountDeck(wasm: Pptx5SdkExtendedWasm, pptxBytes: Uint8Array, dpi = 96): boolean {
       this.controller?.disconnect();
+      const sink = new HtmlCanvas2dSink(this.canvas as unknown as HtmlCanvasLike);
       const res = Pptx5CustomElementController.connect({
         wasm,
         pptxBytes,
         dpi,
+        renderTarget: sink.asRenderTarget(),
         host: {
           setAttribute: (k, v) => this.setAttribute(k, v),
           dispatchCustomEvent: (name, detail) => {

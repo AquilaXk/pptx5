@@ -11,10 +11,7 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-pptx5-opc = { workspace = true }
-pptx5-model = { workspace = true }
-pptx5-raster = { workspace = true }
-pptx5-engine = { workspace = true }
+pptx5 = { workspace = true }
 
 [lints]
 workspace = true

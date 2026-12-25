@@ -107,6 +107,21 @@ export function isShapeId(value        )                   {
                                                                    
                                                                                   
 
+                                       
+                         
+                              
+                           
+                             
+                                  
+                        
+ 
+
+                                   
+                              
+                           
+                        
+ 
+
                                    
                                       
                                                
@@ -188,6 +203,8 @@ export function isShapeId(value        )                   {
                                                                          
                                                          
                                                                       
+                                                                                        
+                                                                
  
 
 const REQUIRED_FN_NAMES = [
@@ -252,6 +269,8 @@ const REQUIRED_FN_NAMES = [
   "pptx5_wasm_export_storyboard_json",
   "pptx5_wasm_audit_accessibility",
   "pptx5_wasm_bm25_search_staged",
+  "pptx5_wasm_read_paragraphs_json",
+  "pptx5_wasm_apply_copilot_edits_staged",
 ]         ;
 
 export function isPptx5WasmExports(candidate         )                                {
@@ -748,6 +767,46 @@ export class Pptx5WasmBridge {
     } catch {
       return [];
     }
+  }
+
+         readParagraphRange(options   
+                                   
+                            
+                            
+   )                                  {
+    const start = Math.max(0, Math.floor(options.start ?? 0));
+    const count = Math.max(0, Math.floor(options.count ?? 50));
+    const len = this.wasm.pptx5_wasm_read_paragraphs_json(options.handle, start, count);
+    if (len <= 0) {
+      return [];
+    }
+    const ptr = this.wasm.pptx5_export_ptr(options.handle);
+    const json = this.decoder.decode(new Uint8Array(this.wasm.memory.buffer, ptr, len));
+    try {
+      const parsed          = JSON.parse(json);
+      return Array.isArray(parsed) ? (parsed                          ) : [];
+    } catch {
+      return [];
+    }
+  }
+
+         applyCopilotEdits(options   
+                                   
+                                                
+   )         {
+    if (options.edits.length === 0) {
+      return 0;
+    }
+    const lines = options.edits.map((e) => {
+      const escaped = e.text
+        .replace(/\\/g, "\\\\")
+        .replace(/\t/g, "\\t")
+        .replace(/\r/g, "\\r")
+        .replace(/\n/g, "\\n");
+      return `${Math.floor(e.slideIndex)}\t${Math.floor(e.shapeId)}\t${escaped}`;
+    });
+    this.stageBytes(this.encoder.encode(lines.join("\n")));
+    return this.wasm.pptx5_wasm_apply_copilot_edits_staged(options.handle);
   }
 
           dispatchEditOp(handle               , op             )         {

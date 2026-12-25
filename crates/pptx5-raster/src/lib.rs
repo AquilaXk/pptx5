@@ -3,10 +3,15 @@
 //! Q16 Separable Gaussian Blur Outer Shadows, Gradients, 64-bit Pattern Bitboards,
 //! Cropped Blip Sampling, Dashed Strokes, Arrowheads, and Phase 3 TrueType Vector Glyphs.
 
+/// Slide background solid, gradient, pattern, and picture shaders.
 pub mod background_shader;
+/// Image color transforms (bi-level, grayscale, duotone, luminance, recolor).
 pub mod blip_filters;
+/// SVG canvas painter bridge for vector media rendering.
 pub mod canvas_svg_painter;
+/// sRGB/linear color space and alpha compositing utilities.
 pub mod color_management;
+/// DrawingML outer/inner shadow, glow, soft-edge, reflection, and bevel effect pipelines.
 pub mod effects_pipeline;
 
 pub use color_management::{
@@ -20,12 +25,18 @@ pub use canvas_svg_painter::{
     resample_rgba_image, sample_conic_gradient, sdf_capsule, sdf_rounded_rect, sdf_to_coverage_q8,
     ImageResampleFilter,
 };
+/// Pure-Rust JPEG, BMP, GIF/LZW, and image format decoders.
 pub mod image_codecs;
+/// Pure-Rust PNG encoder and decoder supporting all color types and Adam7 interlacing.
 pub mod png_codec;
 mod scene_raster;
+/// Blinn-Phong 3D bevel and extruded shape surface shader.
 pub mod shape3d_shader;
+/// 2x-wide 64-bit SWAR premultiplied alpha span compositor.
 pub mod swar_blend;
+/// Pure-Rust SVG, EMF, and WMF vector media rasterizers.
 pub mod vector_media;
+/// Zero-copy WebGPU flat NDC triangle batch compiler and WGSL shader.
 pub mod webgpu_batch;
 pub use scene_raster::*;
 
@@ -62,10 +73,10 @@ use pptx5_model::{
 use pptx5_opc::OpcError;
 use std::f64::consts::PI;
 
-const SS_Y: usize = 4;
 const SS_X_OFFSETS: [f64; 4] = [0.125, 0.375, 0.625, 0.875];
 const SS_Y_OFFSETS: [f64; 4] = [0.125, 0.625, 0.375, 0.875];
 
+/// RGBA framebuffer supporting 4x4 MSAA scanline fills, scissor clipping, and PNG export.
 pub struct RasterSurface {
     pub width: u32,
     pub height: u32,
@@ -289,8 +300,10 @@ pub(crate) struct DirectedEdge {
 }
 
 impl RasterSurface {
+    /// Fail-Closed upper bound on raster surface pixel count (`50_000_000` pixels).
     pub const MAX_SURFACE_PIXELS: usize = 50_000_000;
 
+    /// Allocates a new `width x height` [`RasterSurface`] filled with `clear`.
     pub fn new(width: u32, height: u32, clear: PackedRgba) -> Self {
         let (safe_w, safe_h) = clamp_surface_dims(width, height);
         Self {
@@ -301,6 +314,7 @@ impl RasterSurface {
         }
     }
 
+    /// Clears only pixels within `rect` to `clear` and updates the active scissor box.
     pub fn clear_scissor(&mut self, rect: PixelScissor, clear: PackedRgba) {
         let sc = rect.clamp_to(self.width, self.height);
         if sc.is_empty() {
@@ -317,6 +331,7 @@ impl RasterSurface {
         }
     }
 
+    /// Encodes the framebuffer as an RGBA8 PNG byte stream.
     pub fn to_png_bytes(&self) -> Result<Vec<u8>, OpcError> {
         encode_png_rgba(self.width, self.height, &self.pixels)
     }
@@ -362,13 +377,11 @@ impl RasterSurface {
         let w_stride = self.width as usize;
 
         for py in y_start..y_end {
-            for c in &mut cov_buf {
-                *c = 0;
-            }
+            cov_buf.fill(0);
             let py_f = py as f64;
 
-            for sy in 0..SS_Y {
-                let sample_y = py_f + SS_Y_OFFSETS[sy];
+            for &y_off in &SS_Y_OFFSETS {
+                let sample_y = py_f + y_off;
                 crossings.clear();
                 for e in edges {
                     if sample_y >= e.y0 && sample_y < e.y1 {
@@ -545,8 +558,8 @@ impl RasterSurface {
             let row_slice = &mut alpha_grid[ly * rw..(ly + 1) * rw];
             let mut row_cov = vec![0u8; rw];
 
-            for sy in 0..SS_Y {
-                let sample_y = py_f + SS_Y_OFFSETS[sy];
+            for &y_off in &SS_Y_OFFSETS {
+                let sample_y = py_f + y_off;
                 crossings.clear();
                 for e in &shifted {
                     if sample_y >= e.y0 && sample_y < e.y1 {
@@ -669,8 +682,8 @@ impl RasterSurface {
         for ly in 0..rh {
             let py_f = (ry0 + ly) as f64;
             let row_cov = &mut cov_orig[ly * rw..(ly + 1) * rw];
-            for sy in 0..SS_Y {
-                let sample_y = py_f + SS_Y_OFFSETS[sy];
+            for &y_off in &SS_Y_OFFSETS {
+                let sample_y = py_f + y_off;
                 crossings.clear();
                 for e in edges {
                     if sample_y >= e.y0 && sample_y < e.y1 {
@@ -799,8 +812,8 @@ impl RasterSurface {
         for ly in 0..rh {
             let py_f = (ry0 + ly) as f64;
             let row_cov = &mut inside_cov[ly * rw..(ly + 1) * rw];
-            for sy in 0..SS_Y {
-                let sample_y = py_f + SS_Y_OFFSETS[sy];
+            for &y_off in &SS_Y_OFFSETS {
+                let sample_y = py_f + y_off;
                 crossings.clear();
                 for e in edges {
                     if sample_y >= e.y0 && sample_y < e.y1 {
@@ -888,14 +901,12 @@ impl RasterSurface {
 
     fn render_reflection_from_bbox(
         &mut self,
-        x0_f: f64,
-        y0_f: f64,
-        x1_f: f64,
-        y1_f: f64,
+        bbox: [f64; 4],
         bg: RgbColor,
         refl: &pptx5_model::ReflectionSpec,
         emu_to_px: f64,
     ) {
+        let [x0_f, y0_f, x1_f, y1_f] = bbox;
         let sx0 = (x0_f.floor() as i32).clamp(0, self.width as i32) as usize;
         let sx1 = (x1_f.ceil() as i32).clamp(0, self.width as i32) as usize;
         let sy0 = (y0_f.floor() as i32).clamp(0, self.height as i32) as usize;
@@ -960,14 +971,14 @@ fn gaussian_blur_h_q16(src: &[u16], dst: &mut [u16], w: usize, h: usize, r: usiz
     for y in 0..h {
         let row = &src[y * w..(y + 1) * w];
         let out = &mut dst[y * w..(y + 1) * w];
-        for x in 0..w {
+        for (x, out_px) in out.iter_mut().enumerate().take(w) {
             let mut acc: u32 = 32768;
             let xi = x as isize;
             for (t, &wt) in k.iter().enumerate() {
                 let sx = (xi + (t as isize) - ri).clamp(0, wi - 1) as usize;
                 acc += (row[sx] as u32) * wt;
             }
-            out[x] = (acc >> 16) as u16;
+            *out_px = (acc >> 16) as u16;
         }
     }
 }

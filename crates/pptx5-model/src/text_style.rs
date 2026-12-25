@@ -9,77 +9,116 @@ use pptx5_geom::{TextWarpPreset, TextWarpSpec};
 use pptx5_xml::XmlElement;
 use std::collections::BTreeMap;
 
+/// Bitmask tracking explicitly specified run-level text properties (`a:rPr`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct RunPropMask(pub u16);
 
 impl RunPropMask {
+    /// Font size (`sz`) bit.
     pub const FONT_SIZE: u16 = 1 << 0;
+    /// Bold weight (`b`) bit.
     pub const BOLD: u16 = 1 << 1;
+    /// Italic slant (`i`) bit.
     pub const ITALIC: u16 = 1 << 2;
+    /// Underline style (`u`) bit.
     pub const UNDERLINE: u16 = 1 << 3;
+    /// Strikethrough (`strike`) bit.
     pub const STRIKE: u16 = 1 << 4;
+    /// Capitalization (`cap`) bit.
     pub const CAPS: u16 = 1 << 5;
+    /// Solid foreground text color bit.
     pub const COLOR: u16 = 1 << 6;
+    /// Text highlight background (`a:highlight`) bit.
     pub const HIGHLIGHT: u16 = 1 << 7;
+    /// Latin typeface (`a:latin`) bit.
     pub const LATIN_FONT: u16 = 1 << 8;
+    /// East Asian typeface (`a:ea`) bit.
     pub const EA_FONT: u16 = 1 << 9;
+    /// Symbol typeface (`a:sym`) bit.
     pub const SYM_FONT: u16 = 1 << 10;
+    /// Character spacing (`spc`) bit.
     pub const CHAR_SPACING: u16 = 1 << 11;
+    /// Baseline shift (`baseline`, superscript/subscript) bit.
     pub const BASELINE: u16 = 1 << 12;
+    /// Rich text fill (solid, gradient, pattern, picture) bit.
     pub const TEXT_FILL: u16 = 1 << 13;
+    /// Text outline stroke (`a:ln`) bit.
     pub const TEXT_STROKE: u16 = 1 << 14;
+    /// Mask of all 15 run property bits.
     pub const ALL: u16 = 0x7FFF;
 
+    /// Returns `true` if run property `bit` is set.
     #[inline(always)]
     pub const fn has(self, bit: u16) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Marks run property `bit` as explicitly set.
     #[inline(always)]
     pub fn set(&mut self, bit: u16) {
         self.0 |= bit;
     }
 
+    /// Returns `true` if all 15 run property bits are resolved.
     #[inline(always)]
     pub const fn is_complete(self) -> bool {
         (Self::ALL & !self.0) == 0
     }
 }
 
+/// Bitmask tracking explicitly specified paragraph-level properties (`a:pPr`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct ParaPropMask(pub u16);
 
 impl ParaPropMask {
+    /// Horizontal alignment (`algn`) bit.
     pub const ALIGN: u16 = 1 << 0;
+    /// Left margin (`marL`) bit.
     pub const MAR_L: u16 = 1 << 1;
+    /// Right margin (`marR`) bit.
     pub const MAR_R: u16 = 1 << 2;
+    /// First-line hanging indent (`indent`) bit.
     pub const INDENT: u16 = 1 << 3;
+    /// Line spacing (`a:lnSpc`) bit.
     pub const LN_SPC: u16 = 1 << 4;
+    /// Space before paragraph (`a:spcBef`) bit.
     pub const SPC_BEF: u16 = 1 << 5;
+    /// Space after paragraph (`a:spcAft`) bit.
     pub const SPC_AFT: u16 = 1 << 6;
+    /// Bullet mode (none, char, auto-num, picture) bit.
     pub const BULLET_MODE: u16 = 1 << 7;
+    /// Explicit bullet color (`a:buClr`) bit.
     pub const BULLET_COLOR: u16 = 1 << 8;
+    /// Explicit bullet size (`a:buSzPct` / `a:buSzPts`) bit.
     pub const BULLET_SIZE: u16 = 1 << 9;
+    /// Explicit bullet typeface (`a:buFont`) bit.
     pub const BULLET_FONT: u16 = 1 << 10;
+    /// Default tab size (`defTabSz`) bit.
     pub const DEF_TAB_SZ: u16 = 1 << 11;
+    /// Right-to-left paragraph direction (`rtl`) bit.
     pub const RTL: u16 = 1 << 12;
+    /// Mask of all 13 paragraph property bits.
     pub const ALL: u16 = 0x1FFF;
 
+    /// Returns `true` if paragraph property `bit` is set.
     #[inline(always)]
     pub const fn has(self, bit: u16) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Marks paragraph property `bit` as explicitly set.
     #[inline(always)]
     pub fn set(&mut self, bit: u16) {
         self.0 |= bit;
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Horizontal paragraph alignment (`a:pPr/@algn`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextAlign {
+    #[default]
     Left,
     Center,
     Right,
@@ -87,13 +126,8 @@ pub enum TextAlign {
     Distributed,
 }
 
-impl Default for TextAlign {
-    fn default() -> Self {
-        Self::Left
-    }
-}
-
 impl TextAlign {
+    /// Parses an OOXML `algn` attribute into [`TextAlign`].
     pub fn from_xml(s: &str) -> Self {
         match s {
             "ctr" => Self::Center,
@@ -105,8 +139,10 @@ impl TextAlign {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Text underline decoration style (`a:rPr/@u`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UnderlineKind {
+    #[default]
     None,
     Single,
     Double,
@@ -116,13 +152,8 @@ pub enum UnderlineKind {
     Wavy,
 }
 
-impl Default for UnderlineKind {
-    fn default() -> Self {
-        Self::None
-    }
-}
-
 impl UnderlineKind {
+    /// Parses an OOXML `algn` attribute into [`TextAlign`].
     pub fn from_xml(s: &str) -> Self {
         match s {
             "none" => Self::None,
@@ -136,20 +167,17 @@ impl UnderlineKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Text strikethrough style (`a:rPr/@strike`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StrikeKind {
+    #[default]
     None,
     Single,
     Double,
 }
 
-impl Default for StrikeKind {
-    fn default() -> Self {
-        Self::None
-    }
-}
-
 impl StrikeKind {
+    /// Parses an OOXML `algn` attribute into [`TextAlign`].
     pub fn from_xml(s: &str) -> Self {
         match s {
             "sngStrike" => Self::Single,
@@ -159,25 +187,23 @@ impl StrikeKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Text capitalization transform (`a:rPr/@cap`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CapsKind {
+    #[default]
     None,
     All,
     Small,
 }
 
-impl Default for CapsKind {
-    fn default() -> Self {
-        Self::None
-    }
-}
-
+/// Line or paragraph spacing expressed as percentage (100,000ths) or hundredths of a point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextSpacing {
     Percent100k(i32),
     PointsHundredths(i32),
 }
 
+/// Paragraph bullet specification (none, character, auto-numbering, or picture blip).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BulletMode {
     None,
@@ -186,27 +212,26 @@ pub enum BulletMode {
     AutoNum { scheme: String, start_at: u32 },
 }
 
+/// Paragraph bullet glyph size specification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BulletSizeSpec {
     Percent100k(i32),
     PointsHundredths(u32),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Vertical anchor alignment inside a shape text box (`a:bodyPr/@anchor`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextAnchor {
+    #[default]
     Top,
     Middle,
     Bottom,
 }
 
-impl Default for TextAnchor {
-    fn default() -> Self {
-        Self::Top
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Vertical text flow orientation (`a:bodyPr/@vert`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextVerticalMode {
+    #[default]
     Horz,
     Vert90,
     Vert270,
@@ -214,14 +239,10 @@ pub enum TextVerticalMode {
     WordArtVert,
 }
 
-impl Default for TextVerticalMode {
-    fn default() -> Self {
-        Self::Horz
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Text box autofit mode (`a:noAutofit`, `a:spAutoFit`, or `a:normAutofit`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AutofitMode {
+    #[default]
     NoAutofit,
     ShapeAutofit,
     Normal {
@@ -230,14 +251,10 @@ pub enum AutofitMode {
     },
 }
 
-impl Default for AutofitMode {
-    fn default() -> Self {
-        Self::NoAutofit
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Coarse WordArt warp family derived from `a:prstTxWarp/@prst`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextWarpKind {
+    #[default]
     None,
     Plain,
     ArchUp,
@@ -254,12 +271,6 @@ pub enum TextWarpKind {
     FadeLeft,
     CascadeUp,
     CascadeDown,
-}
-
-impl Default for TextWarpKind {
-    fn default() -> Self {
-        Self::None
-    }
 }
 
 impl TextWarpKind {
@@ -901,7 +912,7 @@ impl MasterTextStyles {
 /// symbol bullet characters to standard Unicode glyphs.
 pub fn map_symbol_pua_bullet(ch: char, bullet_font: Option<&str>) -> char {
     let code = ch as u32;
-    let is_sym_font = bullet_font.map_or(false, |f| {
+    let is_sym_font = bullet_font.is_some_and(|f| {
         let fl = f.to_ascii_lowercase();
         fl.contains("wingding") || fl.contains("symbol") || fl.contains("webding")
     });

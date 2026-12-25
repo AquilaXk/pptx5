@@ -76,9 +76,9 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
     ("tests/fixtures/upstream_samples/apache-poi/SmartArt.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/WithMaster.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/WithMaster.pptx", 1),
-    # apache/tika (4 decks, 5 slides)
+    # apache/tika (4 decks, 5 slides — all non-blank content slides)
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_charts.pptx", 0),
-    ("tests/fixtures/upstream_samples/apache-tika/testPPT_groups.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/pie-chart.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_groups.pptx", 1),
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_masterFooter.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-tika/testWordArt.pptx", 0),
@@ -417,6 +417,9 @@ def compare_rgb_images(
             if not is_pm1:
                 x_lo = x - 1 if x > 0 else 0
                 x_hi = x + 1 if x + 1 < w else w - 1
+                # True bidirectional symmetric ±1px match:
+                # our(x,y) matches some ref(nx,ny) in 3x3 AND ref(x,y) matches some our(nx,ny) in 3x3
+                our_to_ref = False
                 for ny in range(y_lo, y_hi + 1):
                     nro = ny * ref_stride
                     for nx in range(x_lo, x_hi + 1):
@@ -426,10 +429,26 @@ def compare_rgb_images(
                             and abs(ref_rgb[ni + 1] - g2) <= 16
                             and abs(ref_rgb[ni + 2] - b2) <= 16
                         ):
-                            is_pm1 = True
+                            our_to_ref = True
                             break
-                    if is_pm1:
+                    if our_to_ref:
                         break
+                if our_to_ref:
+                    ref_to_our = False
+                    for ny in range(y_lo, y_hi + 1):
+                        noo = ny * our_stride
+                        for nx in range(x_lo, x_hi + 1):
+                            ni = noo + nx * 3
+                            if (
+                                abs(our_rgb[ni] - r1) <= 16
+                                and abs(our_rgb[ni + 1] - g1) <= 16
+                                and abs(our_rgb[ni + 2] - b1) <= 16
+                            ):
+                                ref_to_our = True
+                                break
+                        if ref_to_our:
+                            break
+                    is_pm1 = ref_to_our
             if is_pm1:
                 pm1_within16 += 1
 
@@ -568,12 +587,17 @@ def main() -> int:
             p = pathlib.Path(deck_s)
             if not p.is_absolute():
                 p = ROOT / p
+            if not p.is_file():
+                print(f"ERROR: Missing target slide fixture (Fail-Closed): {p}", file=sys.stderr)
+                return 2
             targets.append((p, int(idx_s)))
     else:
         for rel, idx in DEFAULT_BENCHMARK_SLIDES:
             p = ROOT / rel
-            if p.is_file():
-                targets.append((p, idx))
+            if not p.is_file():
+                print(f"ERROR: Missing default benchmark fixture (Fail-Closed): {rel}", file=sys.stderr)
+                return 2
+            targets.append((p, idx))
 
     if not targets:
         print("ERROR: No target slides found", file=sys.stderr)
@@ -622,8 +646,12 @@ def main() -> int:
             for s_idx in deck_slides[deck_path]:
                 lo_idx = hidden_before.get(s_idx, s_idx)
                 if lo_idx >= len(lo_pages):
-                    print(f"SKIP {rel_deck}#{s_idx}: LibreOffice emitted {len(lo_pages)} pages", file=sys.stderr)
-                    continue
+                    print(
+                        f"ERROR (Fail-Closed): {rel_deck}#{s_idx} requested page {lo_idx} "
+                        f"but LibreOffice emitted only {len(lo_pages)} pages",
+                        file=sys.stderr,
+                    )
+                    return 2
                 our_png = td_path / f"our_{di}_{s_idx}.png"
                 our_svg = td_path / f"our_{di}_{s_idx}.svg"
                 subprocess.run(

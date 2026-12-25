@@ -188,13 +188,11 @@ impl<'a> SlideBuilder<'a> {
     pub fn shape_inches(
         &mut self,
         preset: PresetId,
-        x_in: f64,
-        y_in: f64,
-        w_in: f64,
-        h_in: f64,
+        rect_in: [f64; 4],
         fill: Option<RgbColor>,
         label: Option<&str>,
     ) -> Result<u32, EngineError> {
+        let [x_in, y_in, w_in, h_in] = rect_in;
         let to_emu = |inches: f64| Emu((inches * 914_400.0).round() as i64);
         self.session.add_preset_shape(
             self.slide_index,
@@ -486,7 +484,7 @@ pub fn explain_slide_cost_plan(
                 lst_style: None,
                 paragraphs: Vec::new(),
             };
-            pptx5_model::RawSceneNode::Leaf(raw)
+            pptx5_model::RawSceneNode::leaf(raw)
         })
         .collect();
     let mut q = SceneQuery::default().with_projection(projection);

@@ -345,7 +345,7 @@ fn ensure_override_ct(
         el.local_name() == "Override"
             && el
                 .attr("PartName")
-                .map_or(false, |p| p.eq_ignore_ascii_case(&pname))
+                .is_some_and(|p| p.eq_ignore_ascii_case(&pname))
     });
     if !exists {
         let mut ov = XmlElement::new("Override");
@@ -363,11 +363,9 @@ fn build_ph_sp_xml(
     ph_type: &str,
     ph_idx: Option<u32>,
     orient: Option<&str>,
-    x: i64,
-    y: i64,
-    cx: i64,
-    cy: i64,
+    rect: [i64; 4],
 ) -> XmlElement {
+    let [x, y, cx, cy] = rect;
     let mut sp = XmlElement::new("p:sp");
     let mut nv = XmlElement::new("p:nvSpPr");
     let mut cnv = XmlElement::new("p:cNvPr");
@@ -455,14 +453,24 @@ fn standard_layout_placeholder_elements(
         StandardSlideLayoutKind::Blank => {}
         StandardSlideLayoutKind::TitleOnly => {
             out.push(build_ph_sp_xml(
-                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
+                2,
+                "Title 1",
+                "title",
+                None,
+                None,
+                [margin_x, margin_top, usable_w, title_h],
             ));
         }
         StandardSlideLayoutKind::TitleSlide => {
             let cy_title = (slide_h * 3 / 10).max(1_143_000);
             let y_title = (slide_h * 3 / 10).max(margin_top);
             out.push(build_ph_sp_xml(
-                2, "Title 1", "ctrTitle", None, None, margin_x, y_title, usable_w, cy_title,
+                2,
+                "Title 1",
+                "ctrTitle",
+                None,
+                None,
+                [margin_x, y_title, usable_w, cy_title],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -470,15 +478,22 @@ fn standard_layout_placeholder_elements(
                 "subTitle",
                 Some(1),
                 None,
-                margin_x + usable_w / 10,
-                y_title + cy_title + 182_880,
-                usable_w * 4 / 5,
-                (slide_h / 5).max(822_960),
+                [
+                    margin_x + usable_w / 10,
+                    y_title + cy_title + 182_880,
+                    usable_w * 4 / 5,
+                    (slide_h / 5).max(822_960),
+                ],
             ));
         }
         StandardSlideLayoutKind::TitleAndContent => {
             out.push(build_ph_sp_xml(
-                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
+                2,
+                "Title 1",
+                "title",
+                None,
+                None,
+                [margin_x, margin_top, usable_w, title_h],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -486,16 +501,18 @@ fn standard_layout_placeholder_elements(
                 "obj",
                 Some(1),
                 None,
-                margin_x,
-                body_y,
-                usable_w,
-                body_h,
+                [margin_x, body_y, usable_w, body_h],
             ));
         }
         StandardSlideLayoutKind::SectionHeader => {
             let y_hdr = (slide_h * 2 / 5).max(margin_top);
             out.push(build_ph_sp_xml(
-                2, "Title 1", "title", None, None, margin_x, y_hdr, usable_w, title_h,
+                2,
+                "Title 1",
+                "title",
+                None,
+                None,
+                [margin_x, y_hdr, usable_w, title_h],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -503,15 +520,22 @@ fn standard_layout_placeholder_elements(
                 "body",
                 Some(1),
                 None,
-                margin_x,
-                y_hdr + title_h + 137_160,
-                usable_w,
-                (slide_h / 4).max(731_520),
+                [
+                    margin_x,
+                    y_hdr + title_h + 137_160,
+                    usable_w,
+                    (slide_h / 4).max(731_520),
+                ],
             ));
         }
         StandardSlideLayoutKind::TwoContent => {
             out.push(build_ph_sp_xml(
-                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
+                2,
+                "Title 1",
+                "title",
+                None,
+                None,
+                [margin_x, margin_top, usable_w, title_h],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -519,10 +543,7 @@ fn standard_layout_placeholder_elements(
                 "obj",
                 Some(1),
                 None,
-                margin_x,
-                body_y,
-                col_w,
-                body_h,
+                [margin_x, body_y, col_w, body_h],
             ));
             out.push(build_ph_sp_xml(
                 4,
@@ -530,10 +551,7 @@ fn standard_layout_placeholder_elements(
                 "obj",
                 Some(2),
                 None,
-                margin_x + col_w + gap,
-                body_y,
-                col_w,
-                body_h,
+                [margin_x + col_w + gap, body_y, col_w, body_h],
             ));
         }
         StandardSlideLayoutKind::Comparison => {
@@ -541,7 +559,12 @@ fn standard_layout_placeholder_elements(
             let sub_body_y = body_y + sub_h + 91_440;
             let sub_body_h = (body_h - sub_h - 91_440).max(457_200);
             out.push(build_ph_sp_xml(
-                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
+                2,
+                "Title 1",
+                "title",
+                None,
+                None,
+                [margin_x, margin_top, usable_w, title_h],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -549,10 +572,7 @@ fn standard_layout_placeholder_elements(
                 "body",
                 Some(1),
                 None,
-                margin_x,
-                body_y,
-                col_w,
-                sub_h,
+                [margin_x, body_y, col_w, sub_h],
             ));
             out.push(build_ph_sp_xml(
                 4,
@@ -560,10 +580,7 @@ fn standard_layout_placeholder_elements(
                 "obj",
                 Some(2),
                 None,
-                margin_x,
-                sub_body_y,
-                col_w,
-                sub_body_h,
+                [margin_x, sub_body_y, col_w, sub_body_h],
             ));
             out.push(build_ph_sp_xml(
                 5,
@@ -571,10 +588,7 @@ fn standard_layout_placeholder_elements(
                 "body",
                 Some(3),
                 None,
-                margin_x + col_w + gap,
-                body_y,
-                col_w,
-                sub_h,
+                [margin_x + col_w + gap, body_y, col_w, sub_h],
             ));
             out.push(build_ph_sp_xml(
                 6,
@@ -582,17 +596,19 @@ fn standard_layout_placeholder_elements(
                 "obj",
                 Some(4),
                 None,
-                margin_x + col_w + gap,
-                sub_body_y,
-                col_w,
-                sub_body_h,
+                [margin_x + col_w + gap, sub_body_y, col_w, sub_body_h],
             ));
         }
         StandardSlideLayoutKind::ContentWithCaption => {
             let cap_w = (usable_w / 3).max(914_400);
             let obj_w = (usable_w - cap_w - gap).max(914_400);
             out.push(build_ph_sp_xml(
-                2, "Title 1", "title", None, None, margin_x, margin_top, cap_w, title_h,
+                2,
+                "Title 1",
+                "title",
+                None,
+                None,
+                [margin_x, margin_top, cap_w, title_h],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -600,10 +616,12 @@ fn standard_layout_placeholder_elements(
                 "obj",
                 Some(1),
                 None,
-                margin_x + cap_w + gap,
-                margin_top,
-                obj_w,
-                title_h + body_h + 182_880,
+                [
+                    margin_x + cap_w + gap,
+                    margin_top,
+                    obj_w,
+                    title_h + body_h + 182_880,
+                ],
             ));
             out.push(build_ph_sp_xml(
                 4,
@@ -611,17 +629,19 @@ fn standard_layout_placeholder_elements(
                 "body",
                 Some(2),
                 None,
-                margin_x,
-                body_y,
-                cap_w,
-                body_h,
+                [margin_x, body_y, cap_w, body_h],
             ));
         }
         StandardSlideLayoutKind::PictureWithCaption => {
             let pic_h = (body_h * 3 / 4).max(1_371_600);
             let cap_h = (body_h - pic_h - 137_160).max(457_200);
             out.push(build_ph_sp_xml(
-                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
+                2,
+                "Title 1",
+                "title",
+                None,
+                None,
+                [margin_x, margin_top, usable_w, title_h],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -629,10 +649,7 @@ fn standard_layout_placeholder_elements(
                 "pic",
                 Some(1),
                 None,
-                margin_x,
-                body_y,
-                usable_w,
-                pic_h,
+                [margin_x, body_y, usable_w, pic_h],
             ));
             out.push(build_ph_sp_xml(
                 4,
@@ -640,15 +657,17 @@ fn standard_layout_placeholder_elements(
                 "body",
                 Some(2),
                 None,
-                margin_x,
-                body_y + pic_h + 137_160,
-                usable_w,
-                cap_h,
+                [margin_x, body_y + pic_h + 137_160, usable_w, cap_h],
             ));
         }
         StandardSlideLayoutKind::TitleAndVerticalText => {
             out.push(build_ph_sp_xml(
-                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
+                2,
+                "Title 1",
+                "title",
+                None,
+                None,
+                [margin_x, margin_top, usable_w, title_h],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -656,10 +675,7 @@ fn standard_layout_placeholder_elements(
                 "body",
                 Some(1),
                 Some("vert"),
-                margin_x,
-                body_y,
-                usable_w,
-                body_h,
+                [margin_x, body_y, usable_w, body_h],
             ));
         }
         StandardSlideLayoutKind::VerticalTitleAndText => {
@@ -672,10 +688,7 @@ fn standard_layout_placeholder_elements(
                 "title",
                 None,
                 Some("vert"),
-                margin_x + vbody_w + gap,
-                margin_top,
-                vtitle_w,
-                full_h,
+                [margin_x + vbody_w + gap, margin_top, vtitle_w, full_h],
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -683,10 +696,7 @@ fn standard_layout_placeholder_elements(
                 "body",
                 Some(1),
                 Some("vert"),
-                margin_x,
-                margin_top,
-                vbody_w,
-                full_h,
+                [margin_x, margin_top, vbody_w, full_h],
             ));
         }
     }
@@ -777,7 +787,7 @@ impl PresentationSession {
             l.name.eq_ignore_ascii_case(wanted)
                 || l.layout_type
                     .as_deref()
-                    .map_or(false, |t| t.eq_ignore_ascii_case(wanted))
+                    .is_some_and(|t| t.eq_ignore_ascii_case(wanted))
         })
     }
 
@@ -1080,7 +1090,7 @@ impl PresentationSession {
                 if rel.local_name() == "Relationship"
                     && rel
                         .attr("Type")
-                        .map_or(false, |t| t.ends_with("/slideLayout"))
+                        .is_some_and(|t| t.ends_with("/slideLayout"))
                 {
                     rel.set_attr("Target", rel_target.clone());
                     updated = true;
@@ -1092,7 +1102,7 @@ impl PresentationSession {
             let mut next_num = 1usize;
             while rdoc.root.child_elements().any(|r| {
                 r.attr("Id")
-                    .map_or(false, |id| id == format!("rId{}", next_num))
+                    .is_some_and(|id| id == format!("rId{}", next_num))
             }) {
                 next_num += 1;
             }

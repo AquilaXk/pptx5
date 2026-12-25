@@ -1,12 +1,14 @@
 use crate::*;
 use pptx5_geom::{FlattenedContour, PathArena, SubpathShade};
-use pptx5_layout::{CompiledTextLayout, DecorationKind, TextDecorationQuad};
+use pptx5_layout::{
+    ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable, CompiledTextLayout,
+    DecorationKind, TextDecorationQuad,
+};
 use pptx5_model::{
     Affine2D, ArrowEndKind, ArrowShape, BlipColorEffects, BlipFillSpec, CompoundLineKind,
     DashPreset, Emu, FillStyle, OuterShadowSpec, PackedRgba, PixelScissor, RgbColor, StrokeStyle,
     UnderlineKind,
 };
-use pptx5_query::{ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable};
 use shape3d_shader::render_3d_shape_subpath;
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -1163,10 +1165,7 @@ pub fn rasterize_compiled_scene_overlay(
             if let Some(ref refl) = node.extra_effects.reflection {
                 if shape_min_x < shape_max_x && shape_min_y < shape_max_y {
                     surface.render_reflection_from_bbox(
-                        shape_min_x,
-                        shape_min_y,
-                        shape_max_x,
-                        shape_max_y,
+                        [shape_min_x, shape_min_y, shape_max_x, shape_max_y],
                         background,
                         refl,
                         emu_to_px,

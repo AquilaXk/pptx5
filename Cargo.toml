@@ -35,34 +35,10 @@ pptx5-wasm = { path = "crates/pptx5-wasm", version = "0.7.0" }
 pptx5 = { path = "crates/pptx5", version = "0.7.0" }
 
 [workspace.lints.rust]
-unknown_lints = "allow"
+unexpected_cfgs = "warn"
 
 [workspace.lints.clippy]
-chunks_exact_to_as_chunks = "allow"
-collapsible_match = "allow"
-comparison_chain = "allow"
-derivable_impls = "allow"
-derive_partial_eq_without_eq = "allow"
-field_reassign_with_default = "allow"
-format_push_string = "allow"
-large_enum_variant = "allow"
-manual_contains = "allow"
-manual_div_ceil = "allow"
-manual_flatten = "allow"
-manual_ignore_case_cmp = "allow"
-manual_is_multiple_of = "allow"
-manual_range_patterns = "allow"
-manual_slice_fill = "allow"
-missing_const_for_thread_local = "allow"
-needless_lifetimes = "allow"
-needless_range_loop = "allow"
-or_fun_call = "allow"
-question_mark = "allow"
-too_many_arguments = "allow"
-type_complexity = "allow"
-unnecessary_map_or = "allow"
-unnecessary_unwrap = "allow"
-vec_init_then_push = "allow"
+all = { level = "warn", priority = -1 }
 
 [profile.release]
 lto = "thin"

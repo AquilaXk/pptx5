@@ -101,8 +101,8 @@ fn decode_png_extended(data: &[u8]) -> Option<DecodedImage> {
         _ => return None,
     };
     let bits_per_pixel = (bit_depth as usize).checked_mul(channels)?;
-    let stride = ((width as usize).checked_mul(bits_per_pixel)? + 7) / 8;
-    let bpp = (bits_per_pixel + 7) / 8;
+    let stride = (width as usize).checked_mul(bits_per_pixel)?.div_ceil(8);
+    let bpp = bits_per_pixel.div_ceil(8);
     let expected = (height as usize).checked_mul(stride + 1)?;
     let raw = zlib_decompress(&idat, expected + 4096).ok()?;
     if raw.len() < expected {
@@ -362,14 +362,14 @@ fn jpeg_extend(v: u32, bits: u8) -> i32 {
 
 fn idct_8x8(coeffs: &[i32; 64], quant: &[u16; 64], out: &mut [u8; 64]) {
     let mut cos_lut = [[0.0f64; 8]; 8];
-    for u in 0..8 {
+    for (u, lut_row) in cos_lut.iter_mut().enumerate() {
         let cu = if u == 0 {
             1.0 / std::f64::consts::SQRT_2
         } else {
             1.0
         };
-        for x in 0..8 {
-            cos_lut[u][x] = cu * (((2 * x + 1) * u) as f64 * PI / 16.0).cos();
+        for (x, cell) in lut_row.iter_mut().enumerate() {
+            *cell = cu * (((2 * x + 1) * u) as f64 * PI / 16.0).cos();
         }
     }
 
@@ -534,7 +534,7 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
             0xEE if seg.len() >= 12 && &seg[..5] == b"Adobe" => {
                 adobe_transform = Some(seg[11]);
             }
-            0xC0 | 0xC1 | 0xC2 => {
+            0xC0..=0xC2 => {
                 if seg.len() < 6 {
                     return None;
                 }
@@ -579,8 +579,8 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                 }
                 let mcu_px_w = max_h * 8;
                 let mcu_px_h = max_v * 8;
-                mcu_cols = (width + mcu_px_w - 1) / mcu_px_w;
-                mcu_rows = (height + mcu_px_h - 1) / mcu_px_h;
+                mcu_cols = width.div_ceil(mcu_px_w);
+                mcu_rows = height.div_ceil(mcu_px_h);
                 coeff_planes.clear();
                 for c in &mut comps {
                     c.blocks_w = mcu_cols * c.h_samp;
@@ -622,8 +622,8 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                         let dc_t = dc_huff[td].as_ref()?;
                         let ac_t = ac_huff[ta].as_ref()?;
                         let bw = comps[c_idx].blocks_w;
-                        let used_bw = ((width * comps[c_idx].h_samp + max_h - 1) / max_h + 7) / 8;
-                        let used_bh = ((height * comps[c_idx].v_samp + max_v - 1) / max_v + 7) / 8;
+                        let used_bw = (width * comps[c_idx].h_samp).div_ceil(max_h).div_ceil(8);
+                        let used_bh = (height * comps[c_idx].v_samp).div_ceil(max_v).div_ceil(8);
                         for by in 0..used_bh {
                             for bx in 0..used_bw {
                                 if restart_interval > 0
@@ -681,8 +681,8 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                     if ns == 1 {
                         let (c_idx, td, _) = scan_comps[0];
                         let bw = comps[c_idx].blocks_w;
-                        let used_bw = ((width * comps[c_idx].h_samp + max_h - 1) / max_h + 7) / 8;
-                        let used_bh = ((height * comps[c_idx].v_samp + max_v - 1) / max_v + 7) / 8;
+                        let used_bw = (width * comps[c_idx].h_samp).div_ceil(max_h).div_ceil(8);
+                        let used_bh = (height * comps[c_idx].v_samp).div_ceil(max_v).div_ceil(8);
                         for by in 0..used_bh {
                             for bx in 0..used_bw {
                                 if restart_interval > 0
@@ -751,8 +751,8 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                     let (c_idx, _, ta) = scan_comps[0];
                     let ac_t = ac_huff[ta].as_ref()?;
                     let bw = comps[c_idx].blocks_w;
-                    let used_bw = ((width * comps[c_idx].h_samp + max_h - 1) / max_h + 7) / 8;
-                    let used_bh = ((height * comps[c_idx].v_samp + max_v - 1) / max_v + 7) / 8;
+                    let used_bw = (width * comps[c_idx].h_samp).div_ceil(max_h).div_ceil(8);
+                    let used_bh = (height * comps[c_idx].v_samp).div_ceil(max_v).div_ceil(8);
                     let bit = 1i32 << al;
                     for by in 0..used_bh {
                         for bx in 0..used_bw {
@@ -1031,7 +1031,7 @@ pub fn decode_bmp_rgba(data: &[u8]) -> Option<DecodedImage> {
         }
     }
 
-    let row_stride = ((w * (bpp as usize) + 31) / 32) * 4;
+    let row_stride = (w * (bpp as usize)).div_ceil(32) * 4;
     if pixel_offset.checked_add(row_stride.checked_mul(h)?)? > data.len() {
         return None;
     }
@@ -1252,8 +1252,8 @@ fn gif_lzw_decode(stream: &[u8], min_code_size: usize, expected_len: usize) -> O
     let mut next_code = end_code + 1;
     let mut prefix = vec![0u16; 4096];
     let mut suffix = vec![0u8; 4096];
-    for i in 0..clear_code {
-        suffix[i] = i as u8;
+    for (i, slot) in suffix.iter_mut().enumerate().take(clear_code) {
+        *slot = i as u8;
     }
 
     let mut out = Vec::with_capacity(expected_len);

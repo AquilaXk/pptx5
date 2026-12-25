@@ -30,11 +30,8 @@ pub fn build_category_chart_document_73(
             XlChartType::ColumnClustered,
             data,
             vol_slice,
-            0,
-            col_offset,
-            "101",
-            "102",
-            None,
+            (0, col_offset),
+            ("101", "102", None),
         );
         plot_area.children.push(XmlNode::Element(bar_plot));
 
@@ -47,11 +44,8 @@ pub fn build_category_chart_document_73(
             XlChartType::StockOHLC,
             data,
             price_slice,
-            1,
-            col_offset + 1,
-            "101",
-            "104",
-            None,
+            (1, col_offset + 1),
+            ("101", "104", None),
         );
         plot_area.children.push(XmlNode::Element(stock_plot));
         if opts.show_data_table {
@@ -106,11 +100,8 @@ pub fn build_category_chart_document_73(
         chart_type,
         data,
         &data.series,
-        0,
-        col_offset,
-        "101",
-        "102",
-        if needs_ser_ax { Some("103") } else { None },
+        (0, col_offset),
+        ("101", "102", if needs_ser_ax { Some("103") } else { None }),
     );
     plot_area.children.push(XmlNode::Element(plot_el));
     if opts.show_data_table {
@@ -332,21 +323,15 @@ pub fn build_combo_chart_document(spec: &ComboChartAuthorSpec) -> XmlDocument {
         spec.primary_type,
         &spec.primary_data,
         &spec.primary_data.series,
-        0,
-        col_offset,
-        "101",
-        "102",
-        None,
+        (0, col_offset),
+        ("101", "102", None),
     );
     let sec_plot = build_category_plot_xml(
         spec.secondary_type,
         &spec.primary_data,
         &spec.secondary_series,
-        p_count,
-        col_offset + p_count,
-        "201",
-        "202",
-        None,
+        (p_count, col_offset + p_count),
+        ("201", "202", None),
     );
     plot_area.children.push(XmlNode::Element(prim_plot));
     plot_area.children.push(XmlNode::Element(sec_plot));
@@ -425,7 +410,7 @@ fn ensure_chart_ct_and_xlsx_default(
         el.local_name() == "Default"
             && el
                 .attr("Extension")
-                .map_or(false, |v| v.eq_ignore_ascii_case("xlsx"))
+                .is_some_and(|v| v.eq_ignore_ascii_case("xlsx"))
     });
     if !has_xlsx {
         let mut def = XmlElement::new("Default");
@@ -441,7 +426,7 @@ fn ensure_chart_ct_and_xlsx_default(
         el.local_name() == "Override"
             && el
                 .attr("PartName")
-                .map_or(false, |v| v.eq_ignore_ascii_case(&pname))
+                .is_some_and(|v| v.eq_ignore_ascii_case(&pname))
     });
     if !has_ov {
         let mut ov = XmlElement::new("Override");

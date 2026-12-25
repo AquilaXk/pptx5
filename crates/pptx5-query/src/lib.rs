@@ -4,18 +4,26 @@
 //! Bitwise Inheritance Short-Circuiting, SplitMix64 Geometry CSE,
 //! 32-bit Packed SFNT Glyph Outline CSE, and `O(log R + log C)` Sub-Table Cell Pushdown.
 
+/// 3D chart projection and isometric bar/pie/surface primitive compiler.
 pub mod chart_3d;
+/// Chart data table, trendline QR regression, and error-bar analytics compiler.
 pub mod chart_analytics;
+/// DrawingML ChartML (`c:chartSpace`) vector and text primitive compiler.
 pub mod chart_compile;
+/// Collision-free chart data label solver, treemap/sunburst partitioners, and statistics.
 pub mod chart_layout;
+/// Trade-off-aware cost-based spatial query optimizer (`FlatRTree`, `MortonRangeIndex`, `UniformSpatialGrid`).
 pub mod cost_optimizer;
+/// Spatial index execution engine for viewport and hit-test queries.
 pub mod spatial_exec;
+/// DrawingML table (`a:tbl`) style cascade, auto-height, and shared-border compiler.
 pub mod table_compile;
 
 pub use spatial_exec::{SpatialQueryExecution, SpatialSlideIndex};
+/// Full-text slide and notes search index with highlight bounding boxes.
 pub mod text_search;
 
-pub use chart_compile::{compile_chart_node, ChartPrimitive, CompiledChart};
+pub use chart_compile::compile_chart_node;
 pub use chart_layout::{
     compute_adaptive_tick_stride, compute_box_whisker_stats, compute_squarified_treemap,
     compute_sunburst_arcs, fit_trendline, resolve_data_label_collisions, BoxWhiskerStats,
@@ -26,9 +34,12 @@ pub use cost_optimizer::{
     FlatRTree, MortonRangeIndex, OptimizationProfile, ShapeDependencyDag, SpatialLeafEntry,
     SpatialPlanKind, UniformSpatialGrid,
 };
-pub use table_compile::{
-    compile_table_node, CompiledTable, CompiledTableBorderSegment, CompiledTableCell,
+pub use pptx5_layout::{
+    ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable, CompiledTableBorderSegment,
+    CompiledTableCell,
 };
+pub use table_compile::compile_table_node;
+
 pub use text_search::{
     IndexedTextSpanRecord, SearchSourceKind, TextSearchIndex, TextSearchMatch, TextSearchOptions,
 };
@@ -38,35 +49,45 @@ use pptx5_geom::{
     PathArena, PresetId,
 };
 use pptx5_layout::{
-    compile_shape_text_layout, CompiledTextLayout, FontRegistry, GlyphCacheKey, LayoutCseStats,
-    TextStyleCascade,
+    compile_shape_text_layout, FontRegistry, GlyphCacheKey, LayoutCseStats, TextStyleCascade,
 };
 use pptx5_model::{
     match_placeholder, AabbEmu, Affine2D, ChartSpaceModel, Emu, ExtraShapeEffects, FillStyle,
-    GeometrySource, MasterTextStyles, NineLevelStyleSheet, OuterShadowSpec, ParagraphModel,
-    PropMask, RawGroupNode, RawSceneNode, RawShapeStyle, RawTableStylesXml, ShapeFlags,
-    StrokeStyle, TextBodyProps, ThemePalette, Transform2D,
+    GeometrySource, MasterTextStyles, NineLevelStyleSheet, PropMask, RawGroupNode, RawSceneNode,
+    RawShapeStyle, RawTableStylesXml, ShapeFlags, TextBodyProps, ThemePalette,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
+/// Bitmask specifying which slide scene attributes to project during query execution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct Projection(pub u8);
 
 impl Projection {
+    /// Project shape transforms and slide-space bounding boxes.
     pub const BOUNDS: u8 = 1 << 0;
+    /// Project vector path geometry into the [`PathArena`].
     pub const GEOMETRY: u8 = 1 << 1;
+    /// Project resolved shape fills, strokes, shadows, and effects.
     pub const FILL_STROKE: u8 = 1 << 2;
+    /// Project rich text shaping, glyph outlines, and decorations.
     pub const TEXT: u8 = 1 << 3;
+    /// Project embedded picture blip references.
     pub const MEDIA_BLIPS: u8 = 1 << 4;
+    /// Project DrawingML table cell layouts and borders.
     pub const TABLES: u8 = 1 << 5;
+    /// Project ChartML vector and label primitives.
     pub const CHARTS: u8 = 1 << 6;
 
+    /// Minimal projection resolving only shape transforms and bounding boxes.
     pub const BOUNDS_ONLY: Self = Self(Self::BOUNDS);
+    /// Projection sufficient for exact hit-testing without text glyph compilation.
     pub const HIT_TEST: Self =
         Self(Self::BOUNDS | Self::GEOMETRY | Self::FILL_STROKE | Self::TABLES | Self::CHARTS);
+    /// Projection resolving only geometry outlines without fills, strokes, or text.
     pub const WIREFRAME: Self = Self(Self::BOUNDS | Self::GEOMETRY);
+    /// Full visual projection excluding rich text glyph compilation.
     pub const SHAPES_NO_TEXT: Self = Self(
         Self::BOUNDS
             | Self::GEOMETRY
@@ -75,6 +96,7 @@ impl Projection {
             | Self::TABLES
             | Self::CHARTS,
     );
+    /// Complete projection resolving all visual, text, media, table, and chart layers.
     pub const FULL_RENDER: Self = Self(
         Self::BOUNDS
             | Self::GEOMETRY
@@ -85,11 +107,13 @@ impl Projection {
             | Self::CHARTS,
     );
 
+    /// Returns `true` if `bit` is enabled in this projection mask.
     #[inline(always)]
     pub const fn has(self, bit: u8) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Translates this projection into the minimum [`PropMask`] bits needed during inheritance.
     #[inline]
     pub const fn required_prop_mask(self) -> u16 {
         let mut mask = PropMask::XFRM;
@@ -106,6 +130,7 @@ impl Projection {
     }
 }
 
+/// Declarative slide scene query specifying viewport bounds, projection, and shape filters.
 #[derive(Debug, Clone)]
 pub struct SceneQuery {
     pub viewport: Option<AabbEmu>,
@@ -128,31 +153,37 @@ impl Default for SceneQuery {
 }
 
 impl SceneQuery {
+    /// Constructs a query projecting all visual layers across the entire slide.
     pub fn full_render() -> Self {
         Self::default()
     }
 
+    /// Restricts query results to shapes intersecting viewport `vp`.
     pub fn in_viewport(mut self, vp: AabbEmu) -> Self {
         self.viewport = Some(vp);
         self
     }
 
+    /// Sets the [`Projection`] bitmask controlling compiled scene layers.
     pub fn with_projection(mut self, projection: Projection) -> Self {
         self.projection = projection;
         self
     }
 
+    /// Controls whether shapes marked hidden (`p:cNvPr/@hidden="1"`) are included.
     pub fn include_hidden(mut self, yes: bool) -> Self {
         self.include_hidden = yes;
         self
     }
 
+    /// Filters query output to a single shape matching `shape_id`.
     pub fn only_shape(mut self, shape_id: u32) -> Self {
         self.shape_id_filter = Some(shape_id);
         self
     }
 }
 
+/// Borrowed theme, font, relationship, and chart context passed into hierarchical scene compilation.
 pub struct TextQueryContext<'a> {
     pub slide_number: u32,
     pub default_text_style: Option<&'a NineLevelStyleSheet>,
@@ -253,30 +284,7 @@ impl fmt::Display for ExplainPlan {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct CompiledSceneNode {
-    pub id: u32,
-    pub z_order: u32,
-    pub name: String,
-    pub flags: ShapeFlags,
-    pub local_size: (Emu, Emu),
-    pub local_xfrm: Transform2D,
-    pub world_affine: Affine2D,
-    pub world_aabb: AabbEmu,
-    pub preset_name: String,
-    pub path_ref: Option<ArenaPathRef>,
-    pub fill: FillStyle,
-    pub stroke: Option<StrokeStyle>,
-    pub shadow: Option<OuterShadowSpec>,
-    pub extra_effects: ExtraShapeEffects,
-    pub fill_space_override: Option<(Affine2D, (Emu, Emu))>,
-    pub body_props: TextBodyProps,
-    pub paragraphs: Vec<ParagraphModel>,
-    pub text_layout: Option<CompiledTextLayout>,
-    pub table: Option<CompiledTable>,
-    pub chart: Option<CompiledChart>,
-}
-
+/// Output of executing a [`SceneQuery`]: compiled nodes, shared path arena, and explain telemetry.
 #[derive(Debug, Clone)]
 pub struct QueryOutput {
     pub nodes: Vec<CompiledSceneNode>,
@@ -298,6 +306,7 @@ fn count_subtree_leaves(nodes: &[RawSceneNode]) -> usize {
     c
 }
 
+/// Executes a hierarchical slide scene query without text/theme context (geometry and bounds only).
 pub fn execute_hierarchical_query(
     slide_size: (Emu, Emu),
     tree: &[RawSceneNode],
@@ -557,8 +566,7 @@ fn eval_node_list<'g>(
                     model_opt.map(|m| {
                         compile_chart_node(
                             &m,
-                            (ch_ref.xfrm.cx.0, ch_ref.xfrm.cy.0),
-                            &world_affine,
+                            ((ch_ref.xfrm.cx.0, ch_ref.xfrm.cy.0), &world_affine),
                             query,
                             text_ctx,
                             arena,
@@ -1140,8 +1148,9 @@ impl MortonSpatialIndex {
 mod tests {
     use super::*;
     use pptx5_model::{
-        Angle60k, BorderSet, CellFlags, RawTableCell, RawTableNode, RgbColor, RunStylePatch,
-        TableFlags, TextAnchor, TextLevelStyle, TextRunModel, TextVerticalMode,
+        Angle60k, BorderSet, CellFlags, ParagraphModel, RawTableCell, RawTableNode, RgbColor,
+        RunStylePatch, TableFlags, TextAnchor, TextLevelStyle, TextRunModel, TextVerticalMode,
+        Transform2D,
     };
 
     fn make_leaf(id: u32, x: i64, y: i64, cx: i64, cy: i64, preset: PresetId) -> RawSceneNode {
@@ -1149,7 +1158,7 @@ mod tests {
         mask.set(
             PropMask::XFRM | PropMask::GEOM | PropMask::FILL | PropMask::STROKE | PropMask::TEXT,
         );
-        RawSceneNode::Leaf(RawShapeStyle {
+        RawSceneNode::leaf(RawShapeStyle {
             id,
             name: format!("Shape {}", id),
             prop_mask: mask,

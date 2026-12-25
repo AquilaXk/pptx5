@@ -2,6 +2,7 @@
 //! Flat Contiguous `ChartDataArena`, Multi-Plot Combo Support (Bar/Column/Stacked/100%,
 //! Line, Area, Pie/Doughnut, Scatter, Bubble, Radar, Stock), Error Bars, and OLS Trendlines.
 
+/// Hard Fail-Closed upper bound on data points per chart space.
 pub const MAX_CHART_POINTS: usize = 100_000;
 
 use crate::{
@@ -11,23 +12,32 @@ use crate::{
 use pptx5_xml::XmlElement;
 use std::collections::BTreeMap;
 
+/// Compact bitflags for chart-level display options (`c:chartSpace` / `c:chart`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct ChartFlags(pub u16);
 
 impl ChartFlags {
+    /// Render the outer chart frame with rounded corners.
     pub const ROUNDED_CORNERS: u16 = 1 << 0;
+    /// Suppress automatic single-series title generation (`c:autoTitleDeleted`).
     pub const AUTO_TITLE_DELETED: u16 = 1 << 1;
+    /// Chart contains a visible legend (`c:legend`).
     pub const HAS_LEGEND: u16 = 1 << 2;
+    /// Allow the legend to overlap the plot area (`c:overlay`).
     pub const LEGEND_OVERLAY: u16 = 1 << 3;
+    /// Render an inline data table beneath the category axis (`c:dTable`).
     pub const SHOW_DATA_TABLE: u16 = 1 << 4;
+    /// Plot only visible worksheet cells (`c:plotVisOnly`).
     pub const PLOT_VIS_ONLY: u16 = 1 << 5;
 
+    /// Returns `true` when the specified chart flag bit is set.
     #[inline(always)]
     pub const fn has(self, bit: u16) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Sets or clears the specified chart flag bit.
     #[inline(always)]
     pub fn set(&mut self, bit: u16, on: bool) {
         if on {
@@ -38,27 +48,40 @@ impl ChartFlags {
     }
 }
 
+/// Compact bitflags storing per-series smoothing, data-label, and line options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct SeriesFlags(pub u16);
 
 impl SeriesFlags {
+    /// Render line/scatter segments with Catmull-Rom spline smoothing.
     pub const SMOOTH: u16 = 1 << 0;
+    /// Display numeric values in series data labels.
     pub const SHOW_VAL: u16 = 1 << 1;
+    /// Display percentage shares in pie/doughnut data labels.
     pub const SHOW_PERCENT: u16 = 1 << 2;
+    /// Display category names in series data labels.
     pub const SHOW_CAT_NAME: u16 = 1 << 3;
+    /// Display series names in series data labels.
     pub const SHOW_SER_NAME: u16 = 1 << 4;
+    /// Series carries at least one linear trendline.
     pub const HAS_LINEAR_TRENDLINE: u16 = 1 << 5;
+    /// Invert bar fill when value is negative (`c:invertIfNegative`).
     pub const INVERT_IF_NEGATIVE: u16 = 1 << 6;
+    /// Series line stroke was explicitly set to `a:noFill` (marker-only scatter/line).
     pub const EXPLICIT_NO_LINE: u16 = 1 << 7;
+    /// Draw leader lines from displaced pie labels to slices.
     pub const SHOW_LEADER_LINES: u16 = 1 << 8;
+    /// Place data labels outside the end of bars or slices.
     pub const DLBL_OUTSIDE_END: u16 = 1 << 9;
 
+    /// Returns `true` when the specified chart flag bit is set.
     #[inline(always)]
     pub const fn has(self, bit: u16) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Sets or clears the specified chart flag bit.
     #[inline(always)]
     pub fn set(&mut self, bit: u16, on: bool) {
         if on {
@@ -69,25 +92,36 @@ impl SeriesFlags {
     }
 }
 
+/// Compact bitflags for chart axis visibility, scale, gridlines, and crossing mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct AxisFlags(pub u8);
 
 impl AxisFlags {
+    /// Axis is hidden (`c:delete val="1"`).
     pub const DELETED: u8 = 1 << 0;
+    /// Axis runs in reverse (`maxMin`) orientation.
     pub const REVERSE_ORDER: u8 = 1 << 1;
+    /// Axis uses logarithmic scaling (`c:logBase`).
     pub const LOG_SCALE: u8 = 1 << 2;
+    /// Render major gridlines perpendicular to this axis.
     pub const MAJOR_GRIDLINES: u8 = 1 << 3;
+    /// Render minor gridlines perpendicular to this axis.
     pub const MINOR_GRIDLINES: u8 = 1 << 4;
+    /// Axis represents continuous numeric values (`c:valAx`) rather than categories.
     pub const IS_VALUE_AXIS: u8 = 1 << 5;
+    /// Axis tick labels format values as percentages.
     pub const PERCENT_FORMAT: u8 = 1 << 6;
+    /// Categories sit between tick marks (`c:crossBetween val="between"`).
     pub const CROSS_BETWEEN_BETWEEN: u8 = 1 << 7;
 
+    /// Returns `true` when the specified axis flag bit is set.
     #[inline(always)]
     pub const fn has(self, bit: u8) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Sets or clears the specified axis flag bit.
     #[inline(always)]
     pub fn set(&mut self, bit: u8, on: bool) {
         if on {
@@ -98,12 +132,14 @@ impl AxisFlags {
     }
 }
 
+/// Half-open `(start, len)` index range into a `ChartDataArena` buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ArenaSlice {
     pub start: u32,
     pub len: u32,
 }
 
+/// Contiguous flat arena storing all numeric values and category labels across a chart space.
 #[derive(Debug, Clone, Default)]
 pub struct ChartDataArena {
     pub values: Vec<f64>,
@@ -111,6 +147,7 @@ pub struct ChartDataArena {
 }
 
 impl ChartDataArena {
+    /// Appends a numeric slice into the arena and returns its `ArenaSlice` handle.
     pub fn push_values(&mut self, vals: &[f64]) -> ArenaSlice {
         let start = self.values.len() as u32;
         self.values.extend_from_slice(vals);
@@ -120,6 +157,7 @@ impl ChartDataArena {
         }
     }
 
+    /// Appends category label strings into the arena and returns its `ArenaSlice` handle.
     pub fn push_categories(&mut self, cats: &[String]) -> ArenaSlice {
         let start = self.categories.len() as u32;
         self.categories.extend_from_slice(cats);
@@ -129,6 +167,7 @@ impl ChartDataArena {
         }
     }
 
+    /// Returns the numeric values referenced by `sl` (or empty slice if out of bounds).
     #[inline]
     pub fn values_of(&self, sl: ArenaSlice) -> &[f64] {
         let s = sl.start as usize;
@@ -136,6 +175,7 @@ impl ChartDataArena {
         &self.values[s.min(e)..e]
     }
 
+    /// Returns the category strings referenced by `sl` (or empty slice if out of bounds).
     #[inline]
     pub fn categories_of(&self, sl: ArenaSlice) -> &[String] {
         let s = sl.start as usize;
@@ -144,6 +184,7 @@ impl ChartDataArena {
     }
 }
 
+/// Bar/column/area stacking mode (`Clustered`, `Stacked`, `PercentStacked`, `Standard`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BarGrouping {
     Clustered,
@@ -152,6 +193,7 @@ pub enum BarGrouping {
     Standard,
 }
 
+/// Chart legend placement relative to the plot area (`c:legendPos`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LegendPos {
     Bottom,
@@ -161,6 +203,7 @@ pub enum LegendPos {
     TopRight,
 }
 
+/// Edge placement of a chart axis (`Left`, `Right`, `Top`, `Bottom`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AxisPos {
     Bottom,
@@ -169,6 +212,7 @@ pub enum AxisPos {
     Right,
 }
 
+/// Data-point marker glyph shape (`Circle`, `Diamond`, `Square`, `Triangle`, `X`, `Plus`, `Star`, `Dash`, `Dot`, `None`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkerSymbol {
     None,
@@ -180,6 +224,7 @@ pub enum MarkerSymbol {
     Cross,
 }
 
+/// Data-point marker symbol, size in points, fill, and outline stroke.
 #[derive(Debug, Clone)]
 pub struct MarkerSpec {
     pub symbol: MarkerSymbol,
@@ -199,6 +244,7 @@ impl Default for MarkerSpec {
     }
 }
 
+/// Error bar orientation (`X` horizontal or `Y` vertical).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorBarDir {
     Both,
@@ -206,6 +252,7 @@ pub enum ErrorBarDir {
     Minus,
 }
 
+/// Error bar magnitude formula (`FixedVal`, `Percentage`, `StdDev`, `StdErr`, `Custom`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ErrorBarAmount {
     Fixed(f64),
@@ -213,6 +260,7 @@ pub enum ErrorBarAmount {
     StdDev(f64),
 }
 
+/// Parsed `c:errBars` configuration for a chart series.
 #[derive(Debug, Clone)]
 pub struct ErrorBarSpec {
     pub dir: ErrorBarDir,
@@ -221,6 +269,7 @@ pub struct ErrorBarSpec {
     pub stroke: Option<StrokeStyle>,
 }
 
+/// 3D bar geometry extrusion profile (`Box`, `Cone`, `Cylinder`, `Pyramid`, etc.).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bar3DShape {
     Box,
@@ -244,12 +293,14 @@ impl Bar3DShape {
     }
 }
 
+/// Secondary plot type for pie-of-pie or bar-of-pie charts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OfPieKind {
     PieOfPie,
     BarOfPie,
 }
 
+/// Rule dividing primary and secondary slices in an of-pie chart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OfPieSplitType {
     Auto,
@@ -259,6 +310,7 @@ pub enum OfPieSplitType {
     Custom,
 }
 
+/// 3D chart camera rotation, perspective, and axis elevation (`c:view3D`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct View3DSpec {
     pub rot_x_deg: i16,
@@ -282,6 +334,7 @@ impl Default for View3DSpec {
     }
 }
 
+/// Statistical regression model for `c:trendline` (linear, polynomial, log, exp, power, moving average).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrendlineKind {
     Linear,
@@ -292,6 +345,7 @@ pub enum TrendlineKind {
     MovingAverage,
 }
 
+/// Parsed `c:trendline` regression configuration, forecast spans, and styling.
 #[derive(Debug, Clone)]
 pub struct TrendlineSpec {
     pub kind: TrendlineKind,
@@ -306,6 +360,7 @@ pub struct TrendlineSpec {
     pub stroke: Option<StrokeStyle>,
 }
 
+/// Specific OOXML or ChartEx (`cx:`) plot family and its plot-level parameters.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PlotKind {
     Bar {
@@ -365,6 +420,7 @@ pub enum PlotKind {
     },
 }
 
+/// Single chart data series with arena slices, formatting, markers, error bars, and trendlines.
 #[derive(Debug, Clone)]
 pub struct ChartSeriesModel {
     pub idx: u32,
@@ -393,6 +449,7 @@ pub struct ChartSeriesModel {
     pub subtotal_indices: Vec<u32>,
 }
 
+/// Plot group combining a `PlotKind` with its member series and referenced axis IDs.
 #[derive(Debug, Clone)]
 pub struct ChartPlotGroup {
     pub kind: PlotKind,
@@ -401,6 +458,7 @@ pub struct ChartPlotGroup {
     pub series: Vec<ChartSeriesModel>,
 }
 
+/// Parsed category, value, date, or series axis specification (`c:catAx`, `c:valAx`, `c:dateAx`, `c:serAx`).
 #[derive(Debug, Clone)]
 pub struct ChartAxisModel {
     pub id: u32,
@@ -416,6 +474,7 @@ pub struct ChartAxisModel {
     pub grid_stroke: Option<StrokeStyle>,
 }
 
+/// Optional normalized `0.0..=1.0` manual bounding box parsed from `c:manualLayout`.
 #[derive(Debug, Clone, Copy)]
 pub struct ManualLayoutNorm {
     pub x: f64,
@@ -424,6 +483,7 @@ pub struct ManualLayoutNorm {
     pub h: f64,
 }
 
+/// Chart or axis title text, font size, color, overlay flag, and optional manual layout.
 #[derive(Debug, Clone)]
 pub struct ChartTitleModel {
     pub text: String,
@@ -432,6 +492,7 @@ pub struct ChartTitleModel {
     pub color: Option<RgbColor>,
 }
 
+/// Complete parsed `c:chartSpace` or `cx:chartSpace` model ready for layout and compilation.
 #[derive(Debug, Clone)]
 pub struct ChartSpaceModel {
     pub flags: ChartFlags,
@@ -450,6 +511,7 @@ pub struct ChartSpaceModel {
     pub arena: ChartDataArena,
 }
 
+/// Reference linking a slide `p:graphicFrame` to its chart part OPC relationship ID.
 #[derive(Debug, Clone)]
 pub struct RawChartRef {
     pub id: u32,
@@ -508,11 +570,13 @@ fn child_val_bool(parent: &XmlElement, child_tag: &str, default_val: bool) -> bo
     }
 }
 
+type ExtractedRichText = (String, Option<u32>, Option<bool>, Option<RgbColor>);
+
 fn extract_rich_or_v_text(
     tx_parent: &XmlElement,
     theme: &ThemePalette,
     color_map: &BTreeMap<String, String>,
-) -> Option<(String, Option<u32>, Option<bool>, Option<RgbColor>)> {
+) -> Option<ExtractedRichText> {
     let tx = if tx_parent.local_name() == "tx" {
         tx_parent
     } else {
@@ -1209,6 +1273,7 @@ fn parse_chartex_space_xml(
     })
 }
 
+/// Parses a `ppt/charts/chart*.xml` or `chartEx*.xml` root element into a `ChartSpaceModel`.
 pub fn parse_chart_space_xml(
     root: &XmlElement,
     theme: &ThemePalette,
@@ -1249,7 +1314,8 @@ pub fn parse_chart_space_xml(
         flags.set(ChartFlags::PLOT_VIS_ONLY, true);
     }
 
-    let title = chart_el
+    let has_title_el = chart_el.find_child("title").is_some();
+    let mut title = chart_el
         .find_child("title")
         .and_then(|t_el| extract_rich_or_v_text(t_el, theme, color_map))
         .map(|(text, sz, b, clr)| ChartTitleModel {
@@ -1673,6 +1739,24 @@ pub fn parse_chart_space_xml(
 
     if plots.is_empty() {
         return None;
+    }
+
+    // ECMA-376 §21.2.2.7: when `<c:title>` has no explicit `<c:tx>` and
+    // `autoTitleDeleted` is false, single-series charts inherit the series name as title.
+    if title.is_none() && has_title_el && !flags.has(ChartFlags::AUTO_TITLE_DELETED) {
+        let mut all_series = plots.iter().flat_map(|pg| pg.series.iter());
+        if let (Some(only), None) = (all_series.next(), all_series.next()) {
+            if !only.name.trim().is_empty() {
+                title = Some(ChartTitleModel {
+                    text: only.name.clone(),
+                    font_size_hundredths_pt: default_font_size_100pt
+                        .map(|sz| (sz * 105 / 100).clamp(1200, 1800))
+                        .unwrap_or(1400),
+                    bold: true,
+                    color: None,
+                });
+            }
+        }
     }
 
     let _ = Emu(0);

@@ -53,6 +53,7 @@
   },
   "files": [
     "dist/",
+    "LICENSE",
     "PROVENANCE.json",
     "verify-provenance.mjs",
     "index.html",

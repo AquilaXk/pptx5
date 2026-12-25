@@ -529,9 +529,11 @@ mod tests {
         assert_eq!(hits.len(), 2);
         assert!(hits[0].highlight_aabb.min_x > 914_400);
 
-        let mut no_notes = TextSearchOptions::default();
-        no_notes.include_notes = false;
-        no_notes.whole_word = true;
+        let no_notes = TextSearchOptions {
+            include_notes: false,
+            whole_word: true,
+            ..Default::default()
+        };
         let body_only = idx.search("revenue", no_notes);
         assert_eq!(body_only.len(), 1);
         assert_eq!(body_only[0].shape_id, 7);

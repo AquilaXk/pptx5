@@ -251,7 +251,7 @@ fn ensure_ct_default_local(
         el.local_name() == "Default"
             && el
                 .attr("Extension")
-                .map_or(false, |e| e.eq_ignore_ascii_case(ext))
+                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
     });
     if !exists {
         let mut def = XmlElement::new("Default");
@@ -282,7 +282,7 @@ fn ensure_ct_override_local(
         el.local_name() == "Override"
             && el
                 .attr("PartName")
-                .map_or(false, |p| p.eq_ignore_ascii_case(&pname))
+                .is_some_and(|p| p.eq_ignore_ascii_case(&pname))
     });
     if !exists {
         let mut ov = XmlElement::new("Override");
@@ -829,15 +829,11 @@ fn set_or_insert_pair_el(
 
 fn remap_child_from_group_space(
     child: &mut XmlElement,
-    g_x: i64,
-    g_y: i64,
-    g_cx: i64,
-    g_cy: i64,
-    ch_x: i64,
-    ch_y: i64,
-    ch_cx: i64,
-    ch_cy: i64,
+    group_rect: [i64; 4],
+    child_rect: [i64; 4],
 ) {
+    let [g_x, g_y, g_cx, g_cy] = group_rect;
+    let [ch_x, ch_y, ch_cx, ch_cy] = child_rect;
     let sx = if ch_cx != 0 {
         (g_cx as f64) / (ch_cx as f64)
     } else {
@@ -1107,7 +1103,9 @@ impl PresentationSession {
                         "grpSp" | "sp" | "cxnSp" | "pic" | "graphicFrame"
                     ) {
                         remap_child_from_group_space(
-                            &mut cel, gx, gy, gcx, gcy, chx, chy, chcx, chcy,
+                            &mut cel,
+                            [gx, gy, gcx, gcy],
+                            [chx, chy, chcx, chcy],
                         );
                         let nv = cel
                             .find_child("nvSpPr")
@@ -1267,11 +1265,9 @@ impl PresentationSession {
         slide_index: usize,
         spec: &OlePackageSpec,
         poster_png_override: Option<&[u8]>,
-        x: Emu,
-        y: Emu,
-        cx: Emu,
-        cy: Emu,
+        bounds: [Emu; 4],
     ) -> Result<u32, EngineError> {
+        let [x, y, cx, cy] = bounds;
         self.flush_dirty_slide_docs();
         let gf_id = self.next_shape_id_on_slide(slide_index)?;
         let pic_id = gf_id + 1;
@@ -1722,10 +1718,7 @@ mod tests {
             s_idx,
             &ole_spec,
             None,
-            Emu(7_315_200),
-            Emu(4_572_000),
-            Emu(1_097_280),
-            Emu(822_960),
+            [Emu(7_315_200), Emu(4_572_000), Emu(1_097_280), Emu(822_960)],
         )
         .expect("add ole");
         let oles = sess.extract_ole_objects(s_idx).expect("extract ole");

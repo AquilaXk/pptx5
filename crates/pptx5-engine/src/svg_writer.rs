@@ -18,7 +18,7 @@ use std::f64::consts::PI;
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub fn encode_base64(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(((bytes.len() + 2) / 3) * 4);
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
@@ -440,10 +440,9 @@ fn render_chart_node_svg(
     arena: &PathArena,
     scale: f64,
     raw_media_map: &HashMap<String, (String, Vec<u8>)>,
-    defs: &mut String,
-    body: &mut String,
-    def_seq: &mut u32,
+    svg_out: (&mut String, &mut String, &mut u32),
 ) {
+    let (defs, body, def_seq) = svg_out;
     let matrix = node.world_affine.to_svg_matrix(scale);
     body.push_str(&format!(
         "<g data-shape-id=\"{}\" data-name=\"{}\" data-preset=\"chart\" transform=\"{}\">",
@@ -556,9 +555,7 @@ pub fn render_compiled_scene_to_svg(
                 arena,
                 scale,
                 raw_media_map,
-                &mut defs,
-                &mut body,
-                &mut def_seq,
+                (&mut defs, &mut body, &mut def_seq),
             );
             continue;
         }

@@ -1,6 +1,6 @@
 //! Genuine behavioral tests for `pptx5-wasm` C-ABI exports (tested natively on host).
 
-use pptx5_engine::PresentationBuilder;
+use pptx5::PresentationBuilder;
 use pptx5_wasm::dx_exports::{
     pptx5_export_pdf, pptx5_verify_bytes_staged, pptx5_wasm_audit_accessibility,
     pptx5_wasm_bm25_search_staged, pptx5_wasm_explain_cost_plan, pptx5_wasm_export_markdown,

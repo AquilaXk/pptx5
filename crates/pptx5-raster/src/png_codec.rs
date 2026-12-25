@@ -211,11 +211,11 @@ fn decode_row_pixels(
         }
         (0, 1) | (0, 2) | (0, 4) | (0, 8) => {
             let key_g = if trns.len() >= 2 { Some(trns[1]) } else { None };
-            for x in 0..sub_w {
+            for (x, dst) in out_row.iter_mut().enumerate().take(sub_w) {
                 let raw_v = unpack_subbyte_sample(row_bytes, x, bit_depth);
                 let g = scale_subbyte_gray(raw_v, bit_depth);
                 let a = if Some(raw_v) == key_g { 0 } else { 255 };
-                out_row[x] = PackedRgba::new(g, g, g, a);
+                *dst = PackedRgba::new(g, g, g, a);
             }
         }
         (0, 16) => {
@@ -224,11 +224,11 @@ fn decode_row_pixels(
             }
         }
         (3, 1) | (3, 2) | (3, 4) | (3, 8) => {
-            for x in 0..sub_w {
+            for (x, dst) in out_row.iter_mut().enumerate().take(sub_w) {
                 let idx = unpack_subbyte_sample(row_bytes, x, bit_depth) as usize;
                 let rgb = plte.get(idx).copied().unwrap_or([0, 0, 0]);
                 let a = trns.get(idx).copied().unwrap_or(255);
-                out_row[x] = PackedRgba::new(rgb[0], rgb[1], rgb[2], a);
+                *dst = PackedRgba::new(rgb[0], rgb[1], rgb[2], a);
             }
         }
         _ => return None,
@@ -310,8 +310,8 @@ pub fn decode_png_rgba(data: &[u8]) -> Option<DecodedImage> {
         let mut total = 1024usize;
         for pass in 0..7 {
             if w_usize > ADAM7_X0[pass] && h_usize > ADAM7_Y0[pass] {
-                let sw = (w_usize - ADAM7_X0[pass] + ADAM7_DX[pass] - 1) / ADAM7_DX[pass];
-                let sh = (h_usize - ADAM7_Y0[pass] + ADAM7_DY[pass] - 1) / ADAM7_DY[pass];
+                let sw = (w_usize - ADAM7_X0[pass]).div_ceil(ADAM7_DX[pass]);
+                let sh = (h_usize - ADAM7_Y0[pass]).div_ceil(ADAM7_DY[pass]);
                 let st = row_byte_stride(sw, bit_depth, channels)?;
                 total = total.checked_add(sh.checked_mul(st + 1)?)?;
             }
@@ -344,8 +344,8 @@ pub fn decode_png_rgba(data: &[u8]) -> Option<DecodedImage> {
             if w_usize <= ADAM7_X0[pass] || h_usize <= ADAM7_Y0[pass] {
                 continue;
             }
-            let sw = (w_usize - ADAM7_X0[pass] + ADAM7_DX[pass] - 1) / ADAM7_DX[pass];
-            let sh = (h_usize - ADAM7_Y0[pass] + ADAM7_DY[pass] - 1) / ADAM7_DY[pass];
+            let sw = (w_usize - ADAM7_X0[pass]).div_ceil(ADAM7_DX[pass]);
+            let sh = (h_usize - ADAM7_Y0[pass]).div_ceil(ADAM7_DY[pass]);
             if sw == 0 || sh == 0 {
                 continue;
             }
@@ -364,9 +364,9 @@ pub fn decode_png_rgba(data: &[u8]) -> Option<DecodedImage> {
                 )?;
                 let dst_y = ADAM7_Y0[pass] + sy * ADAM7_DY[pass];
                 let row_base = dst_y * w_usize;
-                for sx in 0..sw {
+                for (sx, &px) in tmp_row.iter().enumerate().take(sw) {
                     let dst_x = ADAM7_X0[pass] + sx * ADAM7_DX[pass];
-                    pixels[row_base + dst_x] = tmp_row[sx];
+                    pixels[row_base + dst_x] = px;
                 }
             }
         }

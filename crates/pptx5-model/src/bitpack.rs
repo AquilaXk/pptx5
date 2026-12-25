@@ -4,40 +4,50 @@
 use crate::{AabbEmu, RgbColor};
 use pptx5_geom::SubpathShade;
 
+/// Packed 32-bit `0xAARRGGBB` pixel supporting SWAR blending, Q8 interpolation, and zero-copy RGBA8 swap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct PackedRgba(pub u32);
 
 impl PackedRgba {
+    /// Fully transparent black (`0x0000_0000`).
     pub const TRANSPARENT: Self = Self(0);
+    /// Opaque white (`0xFFFF_FFFF`).
     pub const WHITE: Self = Self(0xFFFF_FFFF);
+    /// Opaque black (`0xFF00_0000`).
     pub const BLACK: Self = Self(0xFF00_0000);
 
+    /// Packs 8-bit `(r, g, b, a)` channels into a [`PackedRgba`] word.
     #[inline(always)]
     pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self(((a as u32) << 24) | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32))
     }
 
+    /// Packs an [`RgbColor`] with an explicit 8-bit `alpha` value.
     #[inline(always)]
     pub const fn from_rgb(c: RgbColor, alpha: u8) -> Self {
         Self::new(c.r, c.g, c.b, alpha)
     }
 
+    /// Extracts the 8-bit red channel.
     #[inline(always)]
     pub const fn r(self) -> u8 {
         ((self.0 >> 16) & 0xFF) as u8
     }
 
+    /// Extracts the 8-bit green channel.
     #[inline(always)]
     pub const fn g(self) -> u8 {
         ((self.0 >> 8) & 0xFF) as u8
     }
 
+    /// Extracts the 8-bit blue channel.
     #[inline(always)]
     pub const fn b(self) -> u8 {
         (self.0 & 0xFF) as u8
     }
 
+    /// Extracts the 8-bit alpha channel.
     #[inline(always)]
     pub const fn a(self) -> u8 {
         ((self.0 >> 24) & 0xFF) as u8
@@ -49,11 +59,13 @@ impl PackedRgba {
         (self.0 & 0xFF00_FF00) | ((self.0 & 0x00FF_0000) >> 16) | ((self.0 & 0x0000_00FF) << 16)
     }
 
+    /// Converts this pixel into little-endian `[R, G, B, A]` byte order.
     #[inline(always)]
     pub const fn to_rgba_bytes(self) -> [u8; 4] {
         self.to_rgba_le_u32().to_le_bytes()
     }
 
+    /// Scales the alpha channel by a Q8 coverage factor in `0..=256`.
     #[inline(always)]
     pub const fn with_scaled_alpha(self, cov_0_256: u32) -> Self {
         let a = ((self.a() as u32) * cov_0_256) >> 8;
@@ -91,6 +103,7 @@ impl PackedRgba {
         Self((out_a << 24) | rb | (g << 8))
     }
 
+    /// 2x-wide 64-bit SWAR source-over blend of solid `src` across `dst_span`.
     #[inline]
     pub fn blend_over_solid_span_swar(src: Self, dst_span: &mut [Self]) {
         let sa = src.a() as u32;
@@ -149,6 +162,7 @@ impl PackedRgba {
         Self(rb | ag)
     }
 
+    /// Applies a DrawingML [`SubpathShade`] lighten/darken adjustment to this pixel.
     #[inline]
     pub fn apply_subpath_shade(self, shade: SubpathShade) -> Self {
         match shade {
@@ -164,6 +178,7 @@ impl PackedRgba {
     }
 }
 
+/// Half-open pixel scissor clip rectangle `[min_x..max_x) x [min_y..max_y)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PixelScissor {
     pub min_x: u32,
@@ -173,6 +188,7 @@ pub struct PixelScissor {
 }
 
 impl PixelScissor {
+    /// Empty zero-area pixel scissor rectangle.
     pub const EMPTY: Self = Self {
         min_x: 0,
         min_y: 0,
@@ -180,6 +196,7 @@ impl PixelScissor {
         max_y: 0,
     };
 
+    /// Full-canvas scissor rectangle covering `[0..width) x [0..height)`.
     #[inline(always)]
     pub const fn full(width: u32, height: u32) -> Self {
         Self {
@@ -190,26 +207,31 @@ impl PixelScissor {
         }
     }
 
+    /// Returns the scissor width in pixels.
     #[inline(always)]
     pub const fn width(self) -> u32 {
         self.max_x.saturating_sub(self.min_x)
     }
 
+    /// Returns the scissor height in pixels.
     #[inline(always)]
     pub const fn height(self) -> u32 {
         self.max_y.saturating_sub(self.min_y)
     }
 
+    /// Returns `true` if the scissor rectangle has zero width or zero height.
     #[inline(always)]
     pub const fn is_empty(self) -> bool {
         self.min_x >= self.max_x || self.min_y >= self.max_y
     }
 
+    /// Returns the total pixel count enclosed by this scissor rectangle.
     #[inline(always)]
     pub const fn pixel_area(self) -> u32 {
         self.width().saturating_mul(self.height())
     }
 
+    /// Clamps this scissor rectangle strictly inside `[0..width) x [0..height)`.
     #[inline]
     pub fn clamp_to(self, width: u32, height: u32) -> Self {
         let min_x = self.min_x.min(width);
@@ -224,6 +246,7 @@ impl PixelScissor {
         }
     }
 
+    /// Computes the bounding union of two pixel scissor rectangles.
     #[inline]
     pub fn union(self, other: Self) -> Self {
         if self.is_empty() {
@@ -240,6 +263,7 @@ impl PixelScissor {
         }
     }
 
+    /// Computes the intersection of two pixel scissor rectangles, or [`Self::EMPTY`] if disjoint.
     #[inline]
     pub fn intersect(self, other: Self) -> Self {
         let min_x = self.min_x.max(other.min_x);
@@ -258,11 +282,13 @@ impl PixelScissor {
         }
     }
 
+    /// Returns `true` if `self` and `other` share at least one pixel.
     #[inline]
     pub fn overlaps(self, other: Self) -> bool {
         !self.intersect(other).is_empty()
     }
 
+    /// Projects an EMU bounding box into a clamped pixel scissor rectangle at `dpi`.
     #[inline]
     pub fn from_emu_aabb(aabb: AabbEmu, dpi: f64, canvas_w: u32, canvas_h: u32) -> Self {
         if canvas_w == 0 || canvas_h == 0 {
@@ -289,6 +315,7 @@ impl PixelScissor {
         }
     }
 
+    /// Converts this pixel scissor rectangle back into an [`AabbEmu`] at `dpi`.
     #[inline]
     pub fn to_emu_aabb(self, dpi: f64) -> AabbEmu {
         let px_to_emu = 914_400.0 / dpi.max(1.0);
@@ -308,24 +335,30 @@ impl PixelScissor {
 pub struct DirtyTileBitboard(pub u64);
 
 impl DirtyTileBitboard {
+    /// Bitboard with no dirty tiles set.
     pub const EMPTY: Self = Self(0);
+    /// Bitboard with all 64 screen tiles marked dirty.
     pub const FULL: Self = Self(u64::MAX);
 
+    /// Returns `true` if no tiles are marked dirty.
     #[inline(always)]
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
 
+    /// Returns the number of dirty tiles set via hardware popcount.
     #[inline(always)]
     pub const fn tile_count(self) -> u32 {
         self.0.count_ones()
     }
 
+    /// Returns the bitwise union of two dirty tile bitboards.
     #[inline(always)]
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
 
+    /// Marks all `8x8` grid tiles overlapped by pixel rectangle `[min_x..max_x) x [min_y..max_y)`.
     pub fn from_pixel_rect(
         min_x: i32,
         min_y: i32,
@@ -373,6 +406,7 @@ impl DirtyTileBitboard {
         Self::from_pixel_rect(min_x, min_y, max_x, max_y, canvas_w, canvas_h)
     }
 
+    /// Returns the tightest single [`PixelScissor`] enclosing all dirty tiles, or `None` if empty.
     #[inline]
     pub fn bounding_scissor(self, canvas_w: u32, canvas_h: u32) -> Option<PixelScissor> {
         if self.0 == 0 || canvas_w == 0 || canvas_h == 0 {
@@ -453,56 +487,80 @@ impl DirtyTileBitboard {
     }
 }
 
+/// Bitmask tracking which shape properties are explicitly specified for fast inheritance short-circuiting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct PropMask(pub u16);
 
 impl PropMask {
+    /// Explicit 2D transform (`a:xfrm`) bit.
     pub const XFRM: u16 = 1 << 0;
+    /// Explicit preset or custom geometry bit.
     pub const GEOM: u16 = 1 << 1;
+    /// Explicit interior fill bit.
     pub const FILL: u16 = 1 << 2;
+    /// Explicit outline stroke bit.
     pub const STROKE: u16 = 1 << 3;
+    /// Explicit text body (`p:txBody`) bit.
     pub const TEXT: u16 = 1 << 4;
+    /// Combined mask covering transform, geometry, fill, and stroke.
     pub const CORE_VISUAL: u16 = Self::XFRM | Self::GEOM | Self::FILL | Self::STROKE;
 
+    /// Returns `true` if `bit` is present in this property mask.
     #[inline(always)]
     pub const fn has(self, bit: u16) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Sets `bit` in this property mask.
     #[inline(always)]
     pub fn set(&mut self, bit: u16) {
         self.0 |= bit;
     }
 
+    /// Returns the subset of `required` property bits still missing from `self`.
     #[inline(always)]
     pub const fn missing_from(self, required: u16) -> u16 {
         required & !self.0
     }
 }
 
+/// Bit-packed shape capability, visibility, and template flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct ShapeFlags(pub u16);
 
 impl ShapeFlags {
+    /// Shape is hidden (`p:cNvPr/@hidden="1"`).
     pub const HIDDEN: u16 = 1 << 0;
+    /// Shape is flipped horizontally (`a:xfrm/@flipH="1"`).
     pub const FLIP_H: u16 = 1 << 1;
+    /// Shape is flipped vertically (`a:xfrm/@flipV="1"`).
     pub const FLIP_V: u16 = 1 << 2;
+    /// Node originated from a group (`p:grpSp`).
     pub const IS_GROUP: u16 = 1 << 3;
+    /// Node is a picture shape (`p:pic`).
     pub const IS_PIC: u16 = 1 << 4;
+    /// Node is a connector shape (`p:cxnSp`).
     pub const IS_CONNECTOR: u16 = 1 << 5;
+    /// Shape defines custom DrawingML geometry (`a:custGeom`).
     pub const HAS_CUST_GEOM: u16 = 1 << 6;
+    /// Shape explicitly disables interior fill (`a:noFill`).
     pub const NO_FILL: u16 = 1 << 7;
+    /// Shape explicitly disables outline stroke (`a:ln/a:noFill`).
     pub const NO_STROKE: u16 = 1 << 8;
+    /// Node was inherited as non-placeholder slide master/layout background chrome.
     pub const IS_TEMPLATE_BG: u16 = 1 << 9;
+    /// Picture shape serves as an embedded audio/video poster frame.
     pub const IS_MEDIA_POSTER: u16 = 1 << 10;
 
+    /// Returns `true` if flag `bit` is enabled.
     #[inline(always)]
     pub const fn has(self, bit: u16) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Sets or clears flag `bit`.
     #[inline(always)]
     pub fn set(&mut self, bit: u16, on: bool) {
         if on {
@@ -513,6 +571,7 @@ impl ShapeFlags {
     }
 }
 
+/// Dilates the lower 16 bits of `x` into even bit positions of a `u32` for Morton interleaving.
 #[inline(always)]
 pub const fn dilate_u16_to_u32(mut x: u32) -> u32 {
     x &= 0x0000_FFFF;
@@ -523,11 +582,13 @@ pub const fn dilate_u16_to_u32(mut x: u32) -> u32 {
     x
 }
 
+/// Encodes quantized 16-bit `(qx, qy)` coordinates into a 32-bit 2D Z-order Morton code.
 #[inline(always)]
 pub const fn morton_encode_2d(qx: u16, qy: u16) -> u32 {
     dilate_u16_to_u32(qx as u32) | (dilate_u16_to_u32(qy as u32) << 1)
 }
 
+/// Quantizes a signed EMU coordinate along `0..=span_emu` into `0..=u16::MAX`.
 #[inline]
 pub fn quantize_slide_coord(coord_emu: i64, span_emu: i64) -> u16 {
     if span_emu <= 0 || coord_emu <= 0 {

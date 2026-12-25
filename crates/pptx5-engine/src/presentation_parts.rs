@@ -188,7 +188,7 @@ fn ensure_ct_default(
         el.local_name() == "Default"
             && el
                 .attr("Extension")
-                .map_or(false, |e| e.eq_ignore_ascii_case(ext))
+                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
     });
     if !exists {
         let mut def = XmlElement::new("Default");
@@ -219,7 +219,7 @@ fn ensure_ct_override(
         el.local_name() == "Override"
             && el
                 .attr("PartName")
-                .map_or(false, |p| p.eq_ignore_ascii_case(&pname))
+                .is_some_and(|p| p.eq_ignore_ascii_case(&pname))
     });
     if !exists {
         let mut ov = XmlElement::new("Override");
@@ -1642,7 +1642,7 @@ impl PresentationSession {
                         && el
                             .find_child("font")
                             .and_then(|f| f.attr("typeface"))
-                            .map_or(false, |tf| tf.eq_ignore_ascii_case(typeface))
+                            .is_some_and(|tf| tf.eq_ignore_ascii_case(typeface))
                     {
                         target_emb = Some(el);
                         break;
@@ -1724,9 +1724,11 @@ mod tests {
                 .num_fmt("$#,##0")
                 .data_labels(true),
         );
-        let mut opts = ChartAuthorLayoutOpts::default();
-        opts.title = Some("Bookings & Margin".to_string());
-        opts.show_data_table = true;
+        let opts = ChartAuthorLayoutOpts {
+            title: Some("Bookings & Margin".to_string()),
+            show_data_table: true,
+            ..Default::default()
+        };
 
         let combo = ComboChartAuthorSpec {
             primary_type: XlChartType::ColumnClustered,

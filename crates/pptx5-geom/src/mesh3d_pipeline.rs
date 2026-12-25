@@ -82,9 +82,9 @@ impl Mat4 {
 
     pub fn mul(self, rhs: Self) -> Self {
         let mut out = [[0.0f64; 4]; 4];
-        for r in 0..4 {
-            for c in 0..4 {
-                out[r][c] = self.m[r][0] * rhs.m[0][c]
+        for (r, out_row) in out.iter_mut().enumerate() {
+            for (c, cell) in out_row.iter_mut().enumerate() {
+                *cell = self.m[r][0] * rhs.m[0][c]
                     + self.m[r][1] * rhs.m[1][c]
                     + self.m[r][2] * rhs.m[2][c]
                     + self.m[r][3] * rhs.m[3][c];

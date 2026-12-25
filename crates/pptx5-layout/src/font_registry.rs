@@ -595,46 +595,43 @@ impl FontRegistry {
             try_ids[4] = self.symbol_fallback;
         }
 
-        for maybe_fid in try_ids {
-            if let Some(fid) = maybe_fid {
-                let entry = &self.entries[fid as usize];
-                let gid = entry.font.map_char(ch);
-                if gid != 0 {
-                    let upem = entry.font.upem_f64();
-                    let (adv, _lsb) = entry.font.h_metrics(gid);
-                    let (asc, desc, gap) = if entry.font.win_ascent > 0 {
-                        (
-                            ((entry.font.win_ascent as f64) / upem).clamp(0.65, 1.25),
-                            ((entry.font.win_descent as f64) / upem).clamp(0.15, 0.45),
-                            0.0,
-                        )
-                    } else {
-                        (
-                            ((entry.font.ascender as f64) / upem).clamp(0.65, 1.15),
-                            (-(entry.font.descender as f64) / upem).clamp(0.15, 0.45),
-                            ((entry.font.line_gap.max(0) as f64) / upem).clamp(0.0, 0.35),
-                        )
-                    };
-                    let syn_bold = bold && !entry.is_bold_face;
-                    let syn_italic = italic && !entry.is_italic_face;
-                    let bold_extra = if syn_bold { 0.025 } else { 0.0 };
-                    return ResolvedGlyphMetrics {
-                        cache_key: GlyphCacheKey::sfnt(fid, gid),
-                        font_id: Some(fid),
-                        glyph_id: gid,
-                        advance_norm: (adv as f64) / upem + bold_extra,
-                        ascender_norm: asc,
-                        descender_norm: desc,
-                        line_gap_norm: gap,
-                        underline_pos_norm: -(entry.font.underline_pos as f64) / upem,
-                        underline_thick_norm: ((entry.font.underline_thick as f64) / upem)
-                            .max(0.045),
-                        strike_pos_norm: -(entry.font.strikeout_pos as f64) / upem,
-                        strike_thick_norm: ((entry.font.strikeout_thick as f64) / upem).max(0.045),
-                        synthetic_bold: syn_bold,
-                        synthetic_italic: syn_italic,
-                    };
-                }
+        for fid in try_ids.into_iter().flatten() {
+            let entry = &self.entries[fid as usize];
+            let gid = entry.font.map_char(ch);
+            if gid != 0 {
+                let upem = entry.font.upem_f64();
+                let (adv, _lsb) = entry.font.h_metrics(gid);
+                let (asc, desc, gap) = if entry.font.win_ascent > 0 {
+                    (
+                        ((entry.font.win_ascent as f64) / upem).clamp(0.65, 1.25),
+                        ((entry.font.win_descent as f64) / upem).clamp(0.15, 0.45),
+                        0.0,
+                    )
+                } else {
+                    (
+                        ((entry.font.ascender as f64) / upem).clamp(0.65, 1.15),
+                        (-(entry.font.descender as f64) / upem).clamp(0.15, 0.45),
+                        ((entry.font.line_gap.max(0) as f64) / upem).clamp(0.0, 0.35),
+                    )
+                };
+                let syn_bold = bold && !entry.is_bold_face;
+                let syn_italic = italic && !entry.is_italic_face;
+                let bold_extra = if syn_bold { 0.025 } else { 0.0 };
+                return ResolvedGlyphMetrics {
+                    cache_key: GlyphCacheKey::sfnt(fid, gid),
+                    font_id: Some(fid),
+                    glyph_id: gid,
+                    advance_norm: (adv as f64) / upem + bold_extra,
+                    ascender_norm: asc,
+                    descender_norm: desc,
+                    line_gap_norm: gap,
+                    underline_pos_norm: -(entry.font.underline_pos as f64) / upem,
+                    underline_thick_norm: ((entry.font.underline_thick as f64) / upem).max(0.045),
+                    strike_pos_norm: -(entry.font.strikeout_pos as f64) / upem,
+                    strike_thick_norm: ((entry.font.strikeout_thick as f64) / upem).max(0.045),
+                    synthetic_bold: syn_bold,
+                    synthetic_italic: syn_italic,
+                };
             }
         }
 

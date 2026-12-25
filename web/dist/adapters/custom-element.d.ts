@@ -1,4 +1,6 @@
 import {
+import type { RenderBackendTarget } from "../pptx5-bridge.js";
+import { HtmlCanvas2dSink, type HtmlCanvasLike } from "../renderers.js";
 import type { Pptx5SdkExtendedWasm, SdkResult } from "../pptx5-sdk.js";
 export interface CustomElementDomHost {
   setAttribute(name: string, value: string): void;
@@ -10,6 +12,8 @@ export interface Pptx5ElementMountConfig {
   readonly host: CustomElementDomHost;
   readonly initialSlide?: number;
   readonly dpi?: number;
+  readonly canvas?: HtmlCanvasLike;
+  readonly renderTarget?: RenderBackendTarget;
 }
 export declare class Pptx5CustomElementController {
   public static readonly tagName;
@@ -17,6 +21,8 @@ export declare class Pptx5CustomElementController {
   public static connect(
     config: Pptx5ElementMountConfig,
   ): SdkResult<Pptx5CustomElementController>;
+  public attachCanvas(canvas: HtmlCanvasLike | null): void;
+  public attachRenderTarget(target: RenderBackendTarget | undefined): void;
   public onAttributeChanged(
     name: string,
     oldValue: string | null,
@@ -25,6 +31,8 @@ export declare class Pptx5CustomElementController {
   public handlePointerDown(input: PointerEventInput): EditorViewSnapshot;
   public handlePointerMove(input: PointerEventInput): EditorViewSnapshot;
   public handlePointerUp(): EditorViewSnapshot;
+  public handleDoubleClick(input: PointerEventInput): EditorViewSnapshot;
+  public commitInlineText(draft: string): EditorViewSnapshot;
   public snapshot(): EditorViewSnapshot;
   public exportPptx(): Uint8Array;
   public disconnect(): void;

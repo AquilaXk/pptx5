@@ -11,12 +11,14 @@ use pptx5_model::{
 use pptx5_query::{CompiledSceneNode, ExplainPlan, Projection, QueryOutput, SceneQuery};
 use std::fmt;
 
+/// Severity level for a non-fatal presentation diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagSeverity {
     Info,
     Warning,
 }
 
+/// Structured machine-readable diagnostic code emitted during slide resolution or validation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagCode {
     MissingRelationship,
@@ -26,6 +28,7 @@ pub enum DiagCode {
     UnsafeHyperlinkBlocked,
 }
 
+/// Structured presentation diagnostic with part path, optional shape ID, and remediation hint.
 #[derive(Debug, Clone)]
 pub struct Diagnostic {
     pub code: DiagCode,
@@ -53,6 +56,7 @@ impl fmt::Display for Diagnostic {
     }
 }
 
+/// Fluent query builder for executing projected and viewport-culled slide scene queries.
 pub struct SlideQueryBuilder<'a> {
     session: &'a PresentationSession,
     slide_index: usize,
@@ -68,11 +72,13 @@ impl<'a> SlideQueryBuilder<'a> {
         }
     }
 
+    /// Restricts query execution to shapes intersecting the EMU rectangle `(x, y, w, h)`.
     pub fn in_rect_emu(mut self, x: i64, y: i64, w: i64, h: i64) -> Self {
         self.query.viewport = Some(AabbEmu::new(x, y, x.saturating_add(w), y.saturating_add(h)));
         self
     }
 
+    /// Restricts query execution to shapes intersecting the 96-DPI pixel rectangle `(x, y, w, h)`.
     pub fn in_rect_px(self, x: f64, y: f64, w: f64, h: f64) -> Self {
         self.in_rect_emu(
             Emu::from_px(x).0,
@@ -82,60 +88,72 @@ impl<'a> SlideQueryBuilder<'a> {
         )
     }
 
+    /// Selects [`Projection::BOUNDS_ONLY`] to skip geometry, fill, text, table, and chart compilation.
     pub fn bounds_only(mut self) -> Self {
         self.query.projection = Projection::BOUNDS_ONLY;
         self
     }
 
+    /// Selects [`Projection::WIREFRAME`] to resolve bounds and vector paths only.
     pub fn wireframe(mut self) -> Self {
         self.query.projection = Projection::WIREFRAME;
         self
     }
 
+    /// Selects [`Projection::HIT_TEST`] to resolve geometry, fills, tables, and charts for picking.
     pub fn hit_test_mode(mut self) -> Self {
         self.query.projection = Projection::HIT_TEST;
         self
     }
 
+    /// Selects [`Projection::SHAPES_NO_TEXT`] to resolve all shapes without text glyph layout.
     pub fn shapes_without_text(mut self) -> Self {
         self.query.projection = Projection::SHAPES_NO_TEXT;
         self
     }
 
+    /// Selects [`Projection::FULL_RENDER`] to resolve all visual, text, table, and chart layers.
     pub fn full_render(mut self) -> Self {
         self.query.projection = Projection::FULL_RENDER;
         self
     }
 
+    /// Sets an explicit custom [`Projection`] bitmask.
     pub fn projection(mut self, proj: Projection) -> Self {
         self.query.projection = proj;
         self
     }
 
+    /// Controls whether hidden shapes are included in the query output.
     pub fn include_hidden(mut self, include: bool) -> Self {
         self.query.include_hidden = include;
         self
     }
 
+    /// Restricts query output to picture shapes (`p:pic`) only.
     pub fn only_pictures(mut self) -> Self {
         self.query.only_pictures = true;
         self
     }
 
+    /// Filters query output to the single shape matching `shape_id`.
     pub fn only_shape(mut self, shape_id: u32) -> Self {
         self.query.shape_id_filter = Some(shape_id);
         self
     }
 
+    /// Executes the configured slide query and returns its [`QueryOutput`].
     pub fn run(self) -> Result<QueryOutput, EngineError> {
         self.session.execute_query(self.slide_index, &self.query)
     }
 
+    /// Executes the configured slide query and returns only its [`ExplainPlan`] telemetry.
     pub fn explain(self) -> Result<ExplainPlan, EngineError> {
         Ok(self.run()?.explain)
     }
 }
 
+/// Specification for a single styled text run inside a [`RichParagraphSpec`].
 #[derive(Debug, Clone)]
 pub struct RichRunSpec {
     pub text: String,
@@ -154,6 +172,7 @@ pub struct RichRunSpec {
 }
 
 impl RichRunSpec {
+    /// Creates a plain text run with default inherited styling.
     pub fn text(content: impl Into<String>) -> Self {
         Self {
             text: content.into(),
@@ -172,78 +191,93 @@ impl RichRunSpec {
         }
     }
 
+    /// Creates an explicit soft line break (`a:br`) run.
     pub fn line_break() -> Self {
         let mut s = Self::text("\n");
         s.is_line_break = true;
         s
     }
 
+    /// Sets the run font size in points.
     pub fn size_pt(mut self, pt: f64) -> Self {
         self.font_size_hundredths_pt = Some((pt * 100.0).round().clamp(100.0, 400_000.0) as u32);
         self
     }
 
+    /// Sets bold weight on this run.
     pub fn bold(mut self, yes: bool) -> Self {
         self.bold = Some(yes);
         self
     }
 
+    /// Sets italic slant on this run.
     pub fn italic(mut self, yes: bool) -> Self {
         self.italic = Some(yes);
         self
     }
 
+    /// Sets the underline style for this run.
     pub fn underline(mut self, kind: UnderlineKind) -> Self {
         self.underline = Some(kind);
         self
     }
 
+    /// Sets the strikethrough style for this run.
     pub fn strike(mut self, kind: StrikeKind) -> Self {
         self.strike = Some(kind);
         self
     }
 
+    /// Sets the foreground text color from an [`RgbColor`].
     pub fn color_rgb(mut self, c: RgbColor) -> Self {
         self.color = Some(c);
         self
     }
 
+    /// Sets the foreground text color from a 6-digit hex string.
     pub fn color_hex(mut self, hex: &str) -> Self {
         self.color = RgbColor::from_hex(hex);
         self
     }
 
+    /// Sets the run background highlight color from a 6-digit hex string.
     pub fn highlight_hex(mut self, hex: &str) -> Self {
         self.highlight = RgbColor::from_hex(hex);
         self
     }
 
+    /// Sets the Latin typeface (`a:latin`) for this run.
     pub fn font(mut self, latin: impl Into<String>) -> Self {
         self.latin_font = Some(latin.into());
         self
     }
 
+    /// Sets the East Asian typeface (`a:ea`) for this run.
     pub fn east_asian_font(mut self, ea: impl Into<String>) -> Self {
         self.ea_font = Some(ea.into());
         self
     }
 
+    /// Sets character tracking/letter-spacing in points.
     pub fn tracking_pt(mut self, pt: f64) -> Self {
         self.char_spacing_hundredths_pt = Some((pt * 100.0).round() as i32);
         self
     }
 
+    /// Elevates the run baseline for superscript rendering (+30%).
     pub fn superscript(mut self) -> Self {
         self.baseline_100k = Some(30_000);
         self
     }
 
+    /// Lowers the run baseline for subscript rendering (-25%).
     pub fn subscript(mut self) -> Self {
         self.baseline_100k = Some(-25_000);
         self
     }
 }
 
+/// Specification for a rich text paragraph including alignment, bullets, spacing, and runs.
 #[derive(Debug, Clone)]
 pub struct RichParagraphSpec {
     pub level: u8,
@@ -265,6 +299,7 @@ impl Default for RichParagraphSpec {
 }
 
 impl RichParagraphSpec {
+    /// Creates an empty level-0 paragraph specification.
     pub fn new() -> Self {
         Self {
             level: 0,
@@ -280,42 +315,50 @@ impl RichParagraphSpec {
         }
     }
 
+    /// Sets the outline indentation level (`0..=8`).
     pub fn level(mut self, lvl: u8) -> Self {
         self.level = lvl.min(8);
         self
     }
 
+    /// Sets horizontal paragraph alignment.
     pub fn align(mut self, align: TextAlign) -> Self {
         self.align = Some(align);
         self
     }
 
+    /// Sets left margin and first-line indent in EMU.
     pub fn margins_emu(mut self, mar_l: i64, indent: i64) -> Self {
         self.mar_l = Some(Emu(mar_l.max(0)));
         self.indent = Some(Emu(indent));
         self
     }
 
+    /// Sets proportional line spacing as a percentage (e.g. `120.0` for 1.2x).
     pub fn line_spacing_pct(mut self, pct: f64) -> Self {
         self.line_spacing_pct_100k = Some((pct * 1000.0).round() as i32);
         self
     }
 
+    /// Sets space before the paragraph in points.
     pub fn space_before_pt(mut self, pt: f64) -> Self {
         self.space_before_pts_100 = Some((pt * 100.0).round().max(0.0) as i32);
         self
     }
 
+    /// Sets space after the paragraph in points.
     pub fn space_after_pt(mut self, pt: f64) -> Self {
         self.space_after_pts_100 = Some((pt * 100.0).round().max(0.0) as i32);
         self
     }
 
+    /// Assigns a character bullet glyph (e.g. `'•'`).
     pub fn bullet_char(mut self, ch: char) -> Self {
         self.bullet = Some(BulletMode::Char(ch));
         self
     }
 
+    /// Assigns an OOXML auto-numbering scheme (e.g. `"arabicPeriod"`) starting at `start_at`.
     pub fn auto_number(mut self, scheme: impl Into<String>, start_at: u32) -> Self {
         self.bullet = Some(BulletMode::AutoNum {
             scheme: scheme.into(),
@@ -324,27 +367,32 @@ impl RichParagraphSpec {
         self
     }
 
+    /// Explicitly disables bullets (`a:buNone`) on this paragraph.
     pub fn no_bullet(mut self) -> Self {
         self.bullet = Some(BulletMode::None);
         self
     }
 
+    /// Sets the bullet glyph color from a 6-digit hex string.
     pub fn bullet_color_hex(mut self, hex: &str) -> Self {
         self.bullet_color = RgbColor::from_hex(hex);
         self
     }
 
+    /// Appends a [`RichRunSpec`] to this paragraph.
     pub fn add_run(mut self, run: RichRunSpec) -> Self {
         self.runs.push(run);
         self
     }
 
+    /// Appends a soft line break (`a:br`) to this paragraph.
     pub fn add_line_break(mut self) -> Self {
         self.runs.push(RichRunSpec::line_break());
         self
     }
 }
 
+/// Specification for an entire shape text body (`p:txBody`) used in rich text patches.
 #[derive(Debug, Clone, Default)]
 pub struct RichTextBodySpec {
     pub anchor: Option<TextAnchor>,
@@ -358,6 +406,7 @@ pub struct RichTextBodySpec {
 pub struct MathFormula;
 
 impl MathFormula {
+    /// Creates an italic mathematical variable run.
     pub fn var(text: impl Into<String>) -> MathNode {
         MathNode::Run {
             text: text.into(),
@@ -368,6 +417,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates a bold mathematical variable run.
     pub fn bold_var(text: impl Into<String>) -> MathNode {
         MathNode::Run {
             text: text.into(),
@@ -378,6 +428,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates an upright numeric literal math run.
     pub fn num(text: impl Into<String>) -> MathNode {
         MathNode::Run {
             text: text.into(),
@@ -388,6 +439,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates an upright mathematical operator run.
     pub fn op(text: impl Into<String>) -> MathNode {
         MathNode::Run {
             text: text.into(),
@@ -398,6 +450,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates an upright plain-text math run.
     pub fn text(text: impl Into<String>) -> MathNode {
         MathNode::Run {
             text: text.into(),
@@ -408,6 +461,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates a standard barred fraction node (`num / den`).
     pub fn frac(num: Vec<MathNode>, den: Vec<MathNode>) -> MathNode {
         MathNode::Fraction {
             num,
@@ -416,6 +470,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates a square-root radical node.
     pub fn sqrt(radicand: Vec<MathNode>) -> MathNode {
         MathNode::Radical {
             degree: None,
@@ -423,6 +478,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates an nth-root radical node with explicit `degree`.
     pub fn root(degree: Vec<MathNode>, radicand: Vec<MathNode>) -> MathNode {
         MathNode::Radical {
             degree: Some(degree),
@@ -430,6 +486,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates a superscript expression (`base^sup`).
     pub fn sup(base: Vec<MathNode>, sup: Vec<MathNode>) -> MathNode {
         MathNode::Script {
             base,
@@ -438,6 +495,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates a subscript expression (`base_sub`).
     pub fn sub(base: Vec<MathNode>, sub: Vec<MathNode>) -> MathNode {
         MathNode::Script {
             base,
@@ -446,6 +504,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates a combined subscript and superscript expression (`base_sub^sup`).
     pub fn subsup(base: Vec<MathNode>, sub: Vec<MathNode>, sup: Vec<MathNode>) -> MathNode {
         MathNode::Script {
             base,
@@ -454,6 +513,7 @@ impl MathFormula {
         }
     }
 
+    /// Creates an n-ary operator node (integral, summation, product) with optional limits.
     pub fn nary(
         chr: char,
         sub: Option<Vec<MathNode>>,
@@ -470,6 +530,7 @@ impl MathFormula {
         }
     }
 
+    /// Wraps `inner` in stretchy parentheses `(...)`.
     pub fn parens(inner: Vec<MathNode>) -> MathNode {
         MathNode::Delimiter {
             beg_chr: '(',
@@ -479,6 +540,7 @@ impl MathFormula {
         }
     }
 
+    /// Wraps `inner` in stretchy square brackets `[...]`.
     pub fn brackets(inner: Vec<MathNode>) -> MathNode {
         MathNode::Delimiter {
             beg_chr: '[',
@@ -488,6 +550,7 @@ impl MathFormula {
         }
     }
 
+    /// Wraps `inner` in stretchy curly braces `{...}`.
     pub fn braces(inner: Vec<MathNode>) -> MathNode {
         MathNode::Delimiter {
             beg_chr: '{',
@@ -497,11 +560,13 @@ impl MathFormula {
         }
     }
 
+    /// Creates a 2D matrix math node from row-major cell trees.
     pub fn matrix(rows: Vec<Vec<Vec<MathNode>>>) -> MathNode {
         MathNode::Matrix { rows }
     }
 }
 
+/// High-level chart family selector for [`ChartBuilder`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChartKindSpec {
     ClusteredColumn,
@@ -516,6 +581,7 @@ pub enum ChartKindSpec {
     Radar { filled: bool },
 }
 
+/// Specification for one data series inside a [`ChartSpec`].
 #[derive(Debug, Clone)]
 pub struct ChartSeriesSpec {
     pub name: String,
@@ -526,6 +592,7 @@ pub struct ChartSeriesSpec {
 }
 
 impl ChartSeriesSpec {
+    /// Creates a chart series with `name` and Y values.
     pub fn new(name: impl Into<String>, values: Vec<f64>) -> Self {
         Self {
             name: name.into(),
@@ -536,27 +603,32 @@ impl ChartSeriesSpec {
         }
     }
 
+    /// Attaches explicit X coordinates for scatter or bubble charts.
     pub fn with_x_values(mut self, x_values: Vec<f64>) -> Self {
         self.x_values = Some(x_values);
         self
     }
 
+    /// Sets the series primary color from an [`RgbColor`].
     pub fn color_rgb(mut self, color: RgbColor) -> Self {
         self.color = Some(color);
         self
     }
 
+    /// Sets the series primary color from a 6-digit hex string.
     pub fn color_hex(mut self, hex: &str) -> Self {
         self.color = RgbColor::from_hex(hex);
         self
     }
 
+    /// Toggles data value labels on this series.
     pub fn data_labels(mut self, show: bool) -> Self {
         self.show_data_labels = show;
         self
     }
 }
 
+/// Complete specification for authoring a native ChartML graphic frame.
 #[derive(Debug, Clone)]
 pub struct ChartSpec {
     pub name: String,
@@ -571,6 +643,7 @@ pub struct ChartSpec {
     pub series: Vec<ChartSeriesSpec>,
 }
 
+/// Fluent builder producing an [`EditCommand::AddChart`] command.
 #[derive(Debug, Clone)]
 pub struct ChartBuilder {
     slide_index: usize,
@@ -579,6 +652,7 @@ pub struct ChartBuilder {
 }
 
 impl ChartBuilder {
+    /// Starts a new chart builder targeting `slide_index` with `shape_id` and `kind`.
     pub fn on_slide(slide_index: usize, shape_id: u32, kind: ChartKindSpec) -> Self {
         Self {
             slide_index,
@@ -598,46 +672,55 @@ impl ChartBuilder {
         }
     }
 
+    /// Sets the chart graphic frame name (`p:cNvPr/@name`).
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.spec.name = name.into();
         self
     }
 
+    /// Positions the chart top-left corner at `(x, y)` in EMU.
     pub fn at_emu(mut self, x: i64, y: i64) -> Self {
         self.spec.x = Emu(x);
         self.spec.y = Emu(y);
         self
     }
 
+    /// Positions the chart top-left corner at `(x_px, y_px)` in 96-DPI pixels.
     pub fn at_px(self, x_px: f64, y_px: f64) -> Self {
         self.at_emu(Emu::from_px(x_px).0, Emu::from_px(y_px).0)
     }
 
+    /// Sets the chart frame size `(cx, cy)` in EMU.
     pub fn size_emu(mut self, cx: i64, cy: i64) -> Self {
         self.spec.cx = Emu(cx.max(91_440));
         self.spec.cy = Emu(cy.max(91_440));
         self
     }
 
+    /// Sets the chart frame size `(w_px, h_px)` in 96-DPI pixels.
     pub fn size_px(self, w_px: f64, h_px: f64) -> Self {
         self.size_emu(Emu::from_px(w_px).0, Emu::from_px(h_px).0)
     }
 
+    /// Sets an explicit chart title string.
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.spec.title = Some(title.into());
         self
     }
 
+    /// Places the chart legend at `pos`.
     pub fn legend(mut self, pos: LegendPos) -> Self {
         self.spec.legend_pos = Some(pos);
         self
     }
 
+    /// Hides the chart legend.
     pub fn no_legend(mut self) -> Self {
         self.spec.legend_pos = None;
         self
     }
 
+    /// Sets the category axis labels for all series.
     pub fn categories<I, S>(mut self, cats: I) -> Self
     where
         I: IntoIterator<Item = S>,
@@ -647,11 +730,13 @@ impl ChartBuilder {
         self
     }
 
+    /// Appends a [`ChartSeriesSpec`] to the chart.
     pub fn add_series(mut self, series: ChartSeriesSpec) -> Self {
         self.spec.series.push(series);
         self
     }
 
+    /// Consumes the builder and returns an [`EditCommand::AddChart`].
     pub fn into_command(self) -> EditCommand {
         EditCommand::AddChart {
             slide_index: self.slide_index,
@@ -661,6 +746,7 @@ impl ChartBuilder {
     }
 }
 
+/// Patch payload updating a single numeric chart data point.
 #[derive(Debug, Clone)]
 pub struct ChartValuePatch {
     pub series_index: usize,
@@ -669,6 +755,7 @@ pub struct ChartValuePatch {
     pub new_x_value: Option<f64>,
 }
 
+/// Fluent builder producing an [`EditCommand::PatchChartValue`] command.
 #[derive(Debug, Clone)]
 pub struct ChartValuePatchBuilder {
     slide_index: usize,
@@ -677,6 +764,7 @@ pub struct ChartValuePatchBuilder {
 }
 
 impl ChartValuePatchBuilder {
+    /// Targets point `(series_index, point_index)` of `chart_shape_id` on `slide_index`.
     pub fn on_slide(
         slide_index: usize,
         chart_shape_id: u32,
@@ -696,11 +784,13 @@ impl ChartValuePatchBuilder {
         }
     }
 
+    /// Also updates the X coordinate for scatter/bubble charts.
     pub fn with_x_value(mut self, x_val: f64) -> Self {
         self.patch.new_x_value = Some(x_val);
         self
     }
 
+    /// Consumes the builder and returns an [`EditCommand::PatchChartValue`].
     pub fn into_command(self) -> EditCommand {
         EditCommand::PatchChartValue {
             slide_index: self.slide_index,
@@ -710,6 +800,7 @@ impl ChartValuePatchBuilder {
     }
 }
 
+/// Specification for a single cell inside a [`TableSpec`].
 #[derive(Debug, Clone)]
 pub struct TableCellSpec {
     pub text: String,
@@ -743,6 +834,7 @@ impl Default for TableCellSpec {
     }
 }
 
+/// Complete specification for authoring a DrawingML table (`a:tbl`) graphic frame.
 #[derive(Debug, Clone)]
 pub struct TableSpec {
     pub name: String,
@@ -755,6 +847,7 @@ pub struct TableSpec {
     pub cells: Vec<TableCellSpec>,
 }
 
+/// Fluent builder producing an [`EditCommand::AddTable`] command.
 #[derive(Debug, Clone)]
 pub struct TableBuilder {
     slide_index: usize,
@@ -763,6 +856,7 @@ pub struct TableBuilder {
 }
 
 impl TableBuilder {
+    /// Starts a new `rows x cols` table builder on `slide_index` with `shape_id`.
     pub fn on_slide(slide_index: usize, shape_id: u32, rows: usize, cols: usize) -> Self {
         let r = rows.max(1);
         let c = cols.max(1);
@@ -784,26 +878,31 @@ impl TableBuilder {
         }
     }
 
+    /// Sets the table graphic frame name.
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.spec.name = name.into();
         self
     }
 
+    /// Positions the table top-left corner at `(x, y)` in EMU.
     pub fn at_emu(mut self, x: i64, y: i64) -> Self {
         self.spec.x = Emu(x);
         self.spec.y = Emu(y);
         self
     }
 
+    /// Positions the table top-left corner at `(x_px, y_px)` in 96-DPI pixels.
     pub fn at_px(self, x_px: f64, y_px: f64) -> Self {
         self.at_emu(Emu::from_px(x_px).0, Emu::from_px(y_px).0)
     }
 
+    /// Assigns an Office table style GUID to the table.
     pub fn style_id(mut self, guid: impl Into<String>) -> Self {
         self.spec.style_id = Some(guid.into());
         self
     }
 
+    /// Configures header/banding table flags (`firstRow`, `bandRow`, `firstCol`, `lastRow`).
     pub fn flags(
         mut self,
         first_row: bool,
@@ -818,6 +917,7 @@ impl TableBuilder {
         self
     }
 
+    /// Sets explicit grid column widths in EMU.
     pub fn col_widths_emu(mut self, widths: &[i64]) -> Self {
         if widths.len() == self.spec.col_widths.len() {
             self.spec.col_widths = widths.iter().map(|&w| Emu(w.max(12_700))).collect();
@@ -825,6 +925,7 @@ impl TableBuilder {
         self
     }
 
+    /// Sets explicit row heights in EMU (`0` enables automatic content-height expansion).
     pub fn row_heights_emu(mut self, heights: &[i64]) -> Self {
         if heights.len() == self.spec.row_heights.len() {
             self.spec.row_heights = heights.iter().map(|&h| Emu(h.max(0))).collect();
@@ -832,6 +933,7 @@ impl TableBuilder {
         self
     }
 
+    /// Sets plain text content for cell `(row, col)`.
     pub fn cell_text(mut self, row: usize, col: usize, text: impl Into<String>) -> Self {
         let cols = self.spec.col_widths.len();
         let rows = self.spec.row_heights.len();
@@ -841,6 +943,7 @@ impl TableBuilder {
         self
     }
 
+    /// Sets an explicit solid hex fill color for cell `(row, col)`.
     pub fn cell_fill_hex(mut self, row: usize, col: usize, hex: &str) -> Self {
         let cols = self.spec.col_widths.len();
         let rows = self.spec.row_heights.len();
@@ -850,6 +953,7 @@ impl TableBuilder {
         self
     }
 
+    /// Sets vertical text anchor alignment for cell `(row, col)`.
     pub fn cell_anchor(mut self, row: usize, col: usize, anchor: TextAnchor) -> Self {
         let cols = self.spec.col_widths.len();
         let rows = self.spec.row_heights.len();
@@ -859,6 +963,7 @@ impl TableBuilder {
         self
     }
 
+    /// Merges a rectangular cell block starting at `(row, col)` spanning `(row_span, col_span)`.
     pub fn merge_cells(mut self, row: usize, col: usize, row_span: usize, col_span: usize) -> Self {
         let rows = self.spec.row_heights.len();
         let cols = self.spec.col_widths.len();
@@ -887,6 +992,7 @@ impl TableBuilder {
         self
     }
 
+    /// Consumes the builder and returns an [`EditCommand::AddTable`].
     pub fn into_command(self) -> EditCommand {
         EditCommand::AddTable {
             slide_index: self.slide_index,
@@ -896,6 +1002,7 @@ impl TableBuilder {
     }
 }
 
+/// Patch payload modifying a single table cell's text, fill, margins, or merge span.
 #[derive(Debug, Clone)]
 pub struct TableCellPatch {
     pub row: usize,
@@ -908,6 +1015,7 @@ pub struct TableCellPatch {
     pub merge_span: Option<(u16, u16)>,
 }
 
+/// Fluent builder producing an [`EditCommand::PatchTableCell`] command.
 #[derive(Debug, Clone)]
 pub struct TableCellPatchBuilder {
     slide_index: usize,
@@ -916,6 +1024,7 @@ pub struct TableCellPatchBuilder {
 }
 
 impl TableCellPatchBuilder {
+    /// Targets cell `(row, col)` of `table_shape_id` on `slide_index`.
     pub fn on_slide(slide_index: usize, table_shape_id: u32, row: usize, col: usize) -> Self {
         Self {
             slide_index,
@@ -933,31 +1042,37 @@ impl TableCellPatchBuilder {
         }
     }
 
+    /// Replaces cell plain text.
     pub fn text(mut self, content: impl Into<String>) -> Self {
         self.patch.text = Some(content.into());
         self
     }
 
+    /// Replaces cell text body with a structured [`RichTextBodySpec`].
     pub fn rich_text(mut self, spec: RichTextBodySpec) -> Self {
         self.patch.rich_text = Some(spec);
         self
     }
 
+    /// Sets cell solid fill color from an [`RgbColor`].
     pub fn fill_rgb(mut self, color: RgbColor) -> Self {
         self.patch.fill = Some(color);
         self
     }
 
+    /// Sets cell solid fill color from a 6-digit hex string.
     pub fn fill_hex(mut self, hex: &str) -> Self {
         self.patch.fill = RgbColor::from_hex(hex);
         self
     }
 
+    /// Sets cell vertical text anchor alignment.
     pub fn anchor(mut self, anchor: TextAnchor) -> Self {
         self.patch.anchor = Some(anchor);
         self
     }
 
+    /// Sets cell left, top, right, and bottom margins in EMU.
     pub fn margins_emu(mut self, mar_l: i64, mar_t: i64, mar_r: i64, mar_b: i64) -> Self {
         self.patch.margins_emu = Some((
             Emu(mar_l.max(0)),
@@ -968,11 +1083,13 @@ impl TableCellPatchBuilder {
         self
     }
 
+    /// Updates the cell's `(row_span, col_span)` merge dimensions.
     pub fn merge_span(mut self, row_span: u16, col_span: u16) -> Self {
         self.patch.merge_span = Some((row_span.max(1), col_span.max(1)));
         self
     }
 
+    /// Consumes the builder and returns an [`EditCommand::PatchTableCell`].
     pub fn into_command(self) -> EditCommand {
         EditCommand::PatchTableCell {
             slide_index: self.slide_index,
@@ -982,6 +1099,7 @@ impl TableCellPatchBuilder {
     }
 }
 
+/// Fluent multi-property patch builder generating atomic [`EditCommand`] batches for one shape.
 #[derive(Debug, Clone)]
 pub struct ShapePatchBuilder {
     slide_index: usize,
@@ -990,6 +1108,7 @@ pub struct ShapePatchBuilder {
 }
 
 impl ShapePatchBuilder {
+    /// Starts a patch batch targeting `shape_id` on `slide_index`.
     pub fn on_slide(slide_index: usize, shape_id: u32) -> Self {
         Self {
             slide_index,
@@ -998,6 +1117,7 @@ impl ShapePatchBuilder {
         }
     }
 
+    /// Moves the shape origin to `(x, y)` in EMU.
     pub fn move_emu(mut self, x: i64, y: i64) -> Self {
         self.commands.push(EditCommand::MoveShape {
             slide_index: self.slide_index,
@@ -1008,10 +1128,12 @@ impl ShapePatchBuilder {
         self
     }
 
+    /// Moves the shape origin to `(x_px, y_px)` in 96-DPI pixels.
     pub fn move_px(self, x_px: f64, y_px: f64) -> Self {
         self.move_emu(Emu::from_px(x_px).0, Emu::from_px(y_px).0)
     }
 
+    /// Resizes the shape bounding box to `(cx, cy)` in EMU.
     pub fn resize_emu(mut self, cx: i64, cy: i64) -> Self {
         self.commands.push(EditCommand::ResizeShape {
             slide_index: self.slide_index,
@@ -1022,10 +1144,12 @@ impl ShapePatchBuilder {
         self
     }
 
+    /// Resizes the shape bounding box to `(w_px, h_px)` in 96-DPI pixels.
     pub fn resize_px(self, w_px: f64, h_px: f64) -> Self {
         self.resize_emu(Emu::from_px(w_px).0, Emu::from_px(h_px).0)
     }
 
+    /// Switches the shape geometry to OOXML preset `preset_name`.
     pub fn preset(mut self, preset_name: &str) -> Self {
         let pid = PresetId::from_name_or_rect(preset_name);
         self.commands.push(EditCommand::SetShapePreset {
@@ -1036,6 +1160,7 @@ impl ShapePatchBuilder {
         self
     }
 
+    /// Sets the shape solid fill color from an [`RgbColor`].
     pub fn fill_rgb(mut self, color: RgbColor) -> Self {
         self.commands.push(EditCommand::SetShapeSolidFill {
             slide_index: self.slide_index,
@@ -1045,6 +1170,7 @@ impl ShapePatchBuilder {
         self
     }
 
+    /// Sets the shape solid fill color from a 6-digit hex string.
     pub fn fill_hex(self, hex: &str) -> Self {
         if let Some(c) = RgbColor::from_hex(hex) {
             self.fill_rgb(c)
@@ -1053,6 +1179,7 @@ impl ShapePatchBuilder {
         }
     }
 
+    /// Sets the shape outline stroke color, width in points, and dash preset.
     pub fn stroke_pt(mut self, hex: &str, width_pt: f64, dash: DashPreset) -> Self {
         if let Some(color) = RgbColor::from_hex(hex) {
             self.commands.push(EditCommand::SetShapeStroke {
@@ -1066,6 +1193,7 @@ impl ShapePatchBuilder {
         self
     }
 
+    /// Replaces the shape's plain text content.
     pub fn text(mut self, content: impl Into<String>) -> Self {
         self.commands.push(EditCommand::SetShapeText {
             slide_index: self.slide_index,
@@ -1075,6 +1203,7 @@ impl ShapePatchBuilder {
         self
     }
 
+    /// Replaces the shape's text body with a structured [`RichTextBodySpec`].
     pub fn rich_text(mut self, spec: RichTextBodySpec) -> Self {
         self.commands.push(EditCommand::SetShapeRichText {
             slide_index: self.slide_index,
@@ -1084,6 +1213,7 @@ impl ShapePatchBuilder {
         self
     }
 
+    /// Replaces the shape's text body with an Office MathML (`m:oMath`) equation tree.
     pub fn math_formula(
         mut self,
         nodes: Vec<MathNode>,
@@ -1101,11 +1231,13 @@ impl ShapePatchBuilder {
         self
     }
 
+    /// Consumes the builder and returns the accumulated [`EditCommand`] sequence.
     pub fn into_commands(self) -> Vec<EditCommand> {
         self.commands
     }
 }
 
+/// Exact topmost hit-test result returned by [`hit_test_compiled_scene`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct HitTestMatch {
     pub shape_id: u32,
@@ -1115,6 +1247,7 @@ pub struct HitTestMatch {
     pub local_point_emu: (f64, f64),
 }
 
+/// Performs exact painter's-order hit-testing against compiled shapes, tables, and charts at `(world_x_emu, world_y_emu)`.
 pub fn hit_test_compiled_scene(
     nodes: &[CompiledSceneNode],
     arena: &PathArena,

@@ -71,5 +71,6 @@ export declare class Pptx5InteractiveEditor {
   public deleteActiveSlide(): SdkResult<EditorViewSnapshot>;
   public setSearchQuery(query: string): EditorViewSnapshot;
   public exportPptxBytes(): Uint8Array;
+  public attachRenderTarget(target: RenderBackendTarget | undefined): void;
   public dispose(): void;
 }

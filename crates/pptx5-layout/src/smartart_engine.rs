@@ -560,10 +560,11 @@ impl SmartArtLayoutSpec {
                         out.box_w_ratio = rule.factor;
                     }
                 }
-                ConstraintAttr::Height if rule.ref_attr == Some(ConstraintAttr::Height) => {
-                    if (0.20..=0.98).contains(&rule.factor) {
-                        out.box_h_ratio = rule.factor;
-                    }
+                ConstraintAttr::Height
+                    if rule.ref_attr == Some(ConstraintAttr::Height)
+                        && (0.20..=0.98).contains(&rule.factor) =>
+                {
+                    out.box_h_ratio = rule.factor;
                 }
                 _ => {}
             }
@@ -825,11 +826,10 @@ fn build_smartart_box_shape(
     if styled_paras.is_empty() {
         styled_paras.push(ParagraphModel {
             level: 0,
-            p_style: {
-                let mut st = TextLevelStyle::default();
-                st.align = TextAlign::Center;
-                st.p_mask.set(pptx5_model::ParaPropMask::ALIGN);
-                st
+            p_style: TextLevelStyle {
+                align: TextAlign::Center,
+                p_mask: pptx5_model::ParaPropMask(pptx5_model::ParaPropMask::ALIGN),
+                ..Default::default()
             },
             end_rpr: None,
             runs: vec![TextRunModel {
@@ -851,7 +851,7 @@ fn build_smartart_box_shape(
         tail_end: ArrowEndKind::None,
     });
 
-    RawSceneNode::Leaf(RawShapeStyle {
+    RawSceneNode::leaf(RawShapeStyle {
         id: shape_id,
         name,
         prop_mask: mask,
@@ -891,7 +891,7 @@ fn build_smartart_box_shape(
             },
             ..TextBodyProps::default()
         }),
-        lst_style: Some(NineLevelStyleSheet::default()),
+        lst_style: Some(Box::new(NineLevelStyleSheet::default())),
         paragraphs: styled_paras,
     })
 }
@@ -915,7 +915,7 @@ fn build_connector_arrow(
     let cx = (x1 - x0).abs().max(12_700);
     let cy = (y1 - y0).abs().max(12_700);
 
-    RawSceneNode::Leaf(RawShapeStyle {
+    RawSceneNode::leaf(RawShapeStyle {
         id: shape_id,
         name: format!("SmartArtConn {}", shape_id),
         prop_mask: mask,
@@ -1079,7 +1079,7 @@ fn layout_snake_flow(
 ) {
     let n = nodes.len();
     let cols = spec.snake_cols.max(2).min(n.max(2));
-    let rows = (n + cols - 1) / cols;
+    let rows = n.div_ceil(cols);
     let pad_x = (total_w as f64 * 0.04) as i64;
     let pad_y = (total_h as f64 * 0.06) as i64;
     let gap_x = (total_w as f64 * 0.04) as i64;
@@ -1507,7 +1507,7 @@ fn layout_matrix_grid(
 ) {
     let n = nodes.len();
     let cols = ((n as f64).sqrt().ceil() as usize).max(2);
-    let rows = (n + cols - 1) / cols;
+    let rows = n.div_ceil(cols);
     let pad_x = (total_w as f64 * 0.06) as i64;
     let pad_y = (total_h as f64 * 0.06) as i64;
     let gap = 76_200i64;

@@ -15,11 +15,9 @@ pub fn emit_corners_rect(
     w: f64,
     h: f64,
     ss: f64,
-    tl: (bool, f64),
-    tr: (bool, f64),
-    br: (bool, f64),
-    bl: (bool, f64),
+    corners: [(bool, f64); 4],
 ) {
+    let [tl, tr, br, bl] = corners;
     let r_tl = (tl.1 * ss).min(w * 0.5).min(h * 0.5).max(0.0);
     let r_tr = (tr.1 * ss).min(w * 0.5).min(h * 0.5).max(0.0);
     let r_br = (br.1 * ss).min(w * 0.5).min(h * 0.5).max(0.0);
@@ -144,7 +142,7 @@ pub fn try_compile_rect_poly_family(
         }
         "roundRect" => {
             let a = (adj_pinned(env, "adj", 16_667, 0, 50_000) as f64) / 100_000.0;
-            emit_corners_rect(arena, w, h, ss, (true, a), (true, a), (true, a), (true, a));
+            emit_corners_rect(arena, w, h, ss, [(true, a); 4]);
         }
         "round1Rect" => {
             let a = (adj_pinned(env, "adj", 16_667, 0, 50_000) as f64) / 100_000.0;
@@ -153,10 +151,7 @@ pub fn try_compile_rect_poly_family(
                 w,
                 h,
                 ss,
-                (true, 0.0),
-                (true, a),
-                (true, 0.0),
-                (true, 0.0),
+                [(true, 0.0), (true, a), (true, 0.0), (true, 0.0)],
             );
         }
         "round2SameRect" => {
@@ -167,10 +162,7 @@ pub fn try_compile_rect_poly_family(
                 w,
                 h,
                 ss,
-                (true, a1),
-                (true, a1),
-                (true, a2),
-                (true, a2),
+                [(true, a1), (true, a1), (true, a2), (true, a2)],
             );
         }
         "round2DiagRect" => {
@@ -181,10 +173,7 @@ pub fn try_compile_rect_poly_family(
                 w,
                 h,
                 ss,
-                (true, a1),
-                (true, a2),
-                (true, a1),
-                (true, a2),
+                [(true, a1), (true, a2), (true, a1), (true, a2)],
             );
         }
         "snip1Rect" => {
@@ -194,10 +183,7 @@ pub fn try_compile_rect_poly_family(
                 w,
                 h,
                 ss,
-                (false, 0.0),
-                (false, a),
-                (false, 0.0),
-                (false, 0.0),
+                [(false, 0.0), (false, a), (false, 0.0), (false, 0.0)],
             );
         }
         "snip2SameRect" => {
@@ -208,10 +194,7 @@ pub fn try_compile_rect_poly_family(
                 w,
                 h,
                 ss,
-                (false, a1),
-                (false, a1),
-                (false, a2),
-                (false, a2),
+                [(false, a1), (false, a1), (false, a2), (false, a2)],
             );
         }
         "snip2DiagRect" => {
@@ -222,10 +205,7 @@ pub fn try_compile_rect_poly_family(
                 w,
                 h,
                 ss,
-                (false, a1),
-                (false, a2),
-                (false, a1),
-                (false, a2),
+                [(false, a1), (false, a2), (false, a1), (false, a2)],
             );
         }
         "snipRoundRect" => {
@@ -236,10 +216,7 @@ pub fn try_compile_rect_poly_family(
                 w,
                 h,
                 ss,
-                (true, a1),
-                (false, a2),
-                (true, 0.0),
-                (true, 0.0),
+                [(true, a1), (false, a2), (true, 0.0), (true, 0.0)],
             );
         }
         "plaque" => {

@@ -745,7 +745,7 @@ impl PresentationSession {
                 let mut bg_flags = ShapeFlags::default();
                 bg_flags.set(ShapeFlags::NO_STROKE, true);
                 bg_flags.set(ShapeFlags::IS_TEMPLATE_BG, true);
-                combined_raw_tree.push(RawSceneNode::Leaf(RawShapeStyle {
+                combined_raw_tree.push(RawSceneNode::leaf(RawShapeStyle {
                     id: 0xFFFF_FFFE,
                     name: "__slide_bg__".to_string(),
                     prop_mask: bg_mask,

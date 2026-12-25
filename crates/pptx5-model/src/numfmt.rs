@@ -353,7 +353,7 @@ fn format_excel_serial_date(serial: f64, pat: &str) -> String {
                 'm' => {
                     let next_is_s = chars
                         .get(i + run..)
-                        .map(|sl| sl.iter().any(|&c| c.to_ascii_lowercase() == 's'))
+                        .map(|sl| sl.iter().any(|&c| c.eq_ignore_ascii_case(&'s')))
                         .unwrap_or(false);
                     if prev_was_hour || next_is_s {
                         if run >= 2 {

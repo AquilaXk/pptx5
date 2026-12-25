@@ -334,9 +334,9 @@ fn emit_text_layout_vector(
     parent_xf: &Affine2D,
     page_h_pt: f64,
     media: &HashMap<String, DecodedImage>,
-    img_reg: &mut HashMap<String, usize>,
-    images: &mut Vec<PdfImageResource>,
+    img_sink: (&mut HashMap<String, usize>, &mut Vec<PdfImageResource>),
 ) {
+    let (img_reg, images) = img_sink;
     for q in &tl.quads {
         if q.kind == DecorationKind::Highlight {
             let (x0, y0) = parent_xf.apply(q.x_emu, q.y_emu);
@@ -530,7 +530,15 @@ fn emit_table_vector(
         }
         if let Some(ref tl) = cell.text_layout {
             let cell_xf = xf.compose(&Affine2D::translation(cx0, cy0));
-            emit_text_layout_vector(out, tl, arena, &cell_xf, page_h_pt, media, img_reg, images);
+            emit_text_layout_vector(
+                out,
+                tl,
+                arena,
+                &cell_xf,
+                page_h_pt,
+                media,
+                (img_reg, images),
+            );
         }
     }
 
@@ -598,7 +606,13 @@ fn emit_chart_vector(
             } => {
                 let t_xf = xf.compose(&Affine2D::translation(*x_emu as f64, *y_emu as f64));
                 emit_text_layout_vector(
-                    out, layout, arena, &t_xf, page_h_pt, media, img_reg, images,
+                    out,
+                    layout,
+                    arena,
+                    &t_xf,
+                    page_h_pt,
+                    media,
+                    (img_reg, images),
                 );
             }
         }
@@ -752,8 +766,7 @@ impl PresentationSession {
                         &node.world_affine,
                         page_h_pt,
                         &media,
-                        &mut img_reg,
-                        &mut images,
+                        (&mut img_reg, &mut images),
                     );
                 }
             }

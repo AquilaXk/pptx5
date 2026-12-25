@@ -946,7 +946,9 @@ fn parse_rgb_from_clr_container(el: &XmlElement) -> Option<RgbColor> {
     None
 }
 
-fn extract_target_from_cbhvr(cbhvr: &XmlElement) -> Option<(u32, Option<(u32, u32)>, String)> {
+type BehaviorTarget = (u32, Option<(u32, u32)>, String);
+
+fn extract_target_from_cbhvr(cbhvr: &XmlElement) -> Option<BehaviorTarget> {
     let tgt = cbhvr.find_child("tgtEl")?.find_child("spTgt")?;
     let spid = tgt.attr_u32("spid")?;
     let prg = tgt
@@ -1134,7 +1136,7 @@ fn collect_behaviors_in_subtree(
                         .unwrap_or((800, 0, 0, false, 1.0));
                     let path_d = el.attr("path").unwrap_or("M 0 0 L 0.25 0");
                     let r_ang = el.attr_i32("rAng").unwrap_or(0) as f64 / 60_000.0;
-                    let auto_rot = el.attr("ptsTypes").map_or(false, |s| s.contains('A'));
+                    let auto_rot = el.attr("ptsTypes").is_some_and(|s| s.contains('A'));
                     let compiled_path =
                         CompiledMotionPath::parse_svg_motion_path(path_d, auto_rot, r_ang);
                     out.push(CompiledSmilChannel {
@@ -1655,10 +1657,10 @@ impl PresentationSession {
         shape_id: u32,
         svg_motion_path: &str,
         duration_ms: u32,
-        accel_pct_100k: u32,
-        decel_pct_100k: u32,
+        accel_decel_100k: (u32, u32),
         trigger_on_shape_id: Option<u32>,
     ) -> Result<(), EngineError> {
+        let (accel_pct_100k, decel_pct_100k) = accel_decel_100k;
         self.flush_dirty_slide_docs();
         let slide_path = self
             .slide_paths

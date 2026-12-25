@@ -282,7 +282,7 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                     });
                 }
             }
-            62 | 63 | 64 => {
+            62..=64 => {
                 let do_fill = rtype == 62 || rtype == 63;
                 let do_stroke = rtype == 63 || rtype == 64;
                 draw_meta_contours(

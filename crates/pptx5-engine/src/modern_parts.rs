@@ -115,7 +115,7 @@ fn ensure_override_in_ct(
         el.local_name() == "Override"
             && el
                 .attr("PartName")
-                .map_or(false, |p| p.eq_ignore_ascii_case(&pname))
+                .is_some_and(|p| p.eq_ignore_ascii_case(&pname))
     });
     if !exists {
         let mut ov = XmlElement::new("Override");

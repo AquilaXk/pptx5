@@ -51,7 +51,7 @@ impl PresentationSession {
         for (sid, xml_el) in pairs {
             let updated_node = match xml_el.local_name() {
                 "sp" | "cxnSp" | "pic" => {
-                    parse_leaf_shape(xml_el, &ctx.theme, &ctx.color_map).map(RawSceneNode::Leaf)
+                    parse_leaf_shape(xml_el, &ctx.theme, &ctx.color_map).map(RawSceneNode::leaf)
                 }
                 "graphicFrame" => parse_graphic_frame(xml_el, &ctx.theme, &ctx.color_map),
                 _ => None,

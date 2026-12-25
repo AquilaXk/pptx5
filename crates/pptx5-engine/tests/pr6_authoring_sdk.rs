@@ -20,10 +20,7 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
                     b: 252,
                 })
                 .add_banner_rect(
-                    Emu(0),
-                    Emu(0),
-                    Emu(12_192_000),
-                    Emu(548_640),
+                    [Emu(0), Emu(0), Emu(12_192_000), Emu(548_640)],
                     RgbColor {
                         r: 30,
                         g: 64,
@@ -275,10 +272,7 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
                     b: 250,
                 })
                 .add_banner_rect(
-                    Emu(0),
-                    Emu(0),
-                    Emu(12_192_000),
-                    Emu(685_800),
+                    [Emu(0), Emu(0), Emu(12_192_000), Emu(685_800)],
                     RgbColor {
                         r: 30,
                         g: 58,

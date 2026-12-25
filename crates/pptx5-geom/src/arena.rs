@@ -3,6 +3,7 @@
 
 use std::f64::consts::PI;
 
+/// DrawingML subpath shading mode (`a:path/@fill`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum SubpathShade {
@@ -14,14 +15,19 @@ pub enum SubpathShade {
     DarkenLess = 5,
 }
 
+/// Bit-packed subpath rendering flags (shading mode, stroke toggle, fill rule).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SubpathFlags(pub u8);
 
 impl SubpathFlags {
+    /// Bit indicating the subpath receives the shape outline stroke.
     pub const STROKE_BIT: u8 = 0x80;
+    /// Bit indicating even-odd fill winding rule instead of non-zero winding.
     pub const EVEN_ODD_BIT: u8 = 0x40;
+    /// Low 3-bit mask encoding [`SubpathShade`].
     pub const SHADE_MASK: u8 = 0x07;
 
+    /// Constructs subpath flags from a shading mode and stroke enable bit.
     #[inline(always)]
     pub const fn new(shade: SubpathShade, stroked: bool) -> Self {
         let mut bits = shade as u8;
@@ -31,26 +37,31 @@ impl SubpathFlags {
         Self(bits)
     }
 
+    /// Normal shaded fill with stroke enabled.
     #[inline(always)]
     pub const fn norm() -> Self {
         Self::new(SubpathShade::Norm, true)
     }
 
+    /// Normal shaded even-odd fill with stroke enabled.
     #[inline(always)]
     pub const fn even_odd_norm() -> Self {
         Self(Self::new(SubpathShade::Norm, true).0 | Self::EVEN_ODD_BIT)
     }
 
+    /// Stroke-only subpath with no interior fill.
     #[inline(always)]
     pub const fn stroke_only() -> Self {
         Self::new(SubpathShade::None, true)
     }
 
+    /// Fill-only subpath with stroke disabled and the given [`SubpathShade`].
     #[inline(always)]
     pub const fn fill_only(shade: SubpathShade) -> Self {
         Self::new(shade, false)
     }
 
+    /// Unpacks the [`SubpathShade`] mode from the low bits.
     #[inline(always)]
     pub fn shade(self) -> SubpathShade {
         match self.0 & Self::SHADE_MASK {
@@ -64,16 +75,19 @@ impl SubpathFlags {
         }
     }
 
+    /// Returns `true` if the stroke bit is set.
     #[inline(always)]
     pub fn is_stroked(self) -> bool {
         (self.0 & Self::STROKE_BIT) != 0
     }
 
+    /// Returns `true` if the even-odd fill rule bit is set.
     #[inline(always)]
     pub fn is_even_odd(self) -> bool {
         (self.0 & Self::EVEN_ODD_BIT) != 0
     }
 
+    /// Parses DrawingML `a:path` `fill` and `stroke` attributes into [`SubpathFlags`].
     pub fn from_dml_attrs(fill_attr: Option<&str>, stroke_attr: Option<bool>) -> Self {
         let shade = match fill_attr {
             Some("none") => SubpathShade::None,
@@ -87,6 +101,7 @@ impl SubpathFlags {
     }
 }
 
+/// Vector path command opcode stored inside [`PathArena`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum CmdOpcode {
@@ -98,12 +113,14 @@ pub enum CmdOpcode {
     Close = 5,
 }
 
+/// Packed path command pairing an opcode with its coordinate offset in [`PathArena`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PackedCmd {
     pub opcode: CmdOpcode,
     pub coord_offset: u32,
 }
 
+/// Contiguous slice of commands forming one subpath inside [`PathArena`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SubpathSpan {
     pub cmd_start: u32,
@@ -111,12 +128,14 @@ pub struct SubpathSpan {
     pub flags: SubpathFlags,
 }
 
+/// Lightweight handle referencing one or more [`SubpathSpan`] entries in a [`PathArena`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ArenaPathRef {
     pub sub_start: u32,
     pub sub_len: u16,
 }
 
+/// Flat contiguous arena storing vector commands, coordinates, and subpath spans for a slide.
 #[derive(Debug, Clone, Default)]
 pub struct PathArena {
     cmds: Vec<PackedCmd>,
@@ -124,6 +143,7 @@ pub struct PathArena {
     subpaths: Vec<SubpathSpan>,
 }
 
+/// Builder for appending drawing commands to a single subpath inside [`PathArena`].
 pub struct SubpathBuilder<'a> {
     arena: &'a mut PathArena,
     cmd_start: u32,
@@ -133,6 +153,7 @@ pub struct SubpathBuilder<'a> {
 }
 
 impl<'a> SubpathBuilder<'a> {
+    /// Starts a new contour at `(x, y)`.
     #[inline]
     pub fn move_to(&mut self, x: f64, y: f64) -> &mut Self {
         let off = self.arena.push_coords(&[x, y]);
@@ -145,6 +166,7 @@ impl<'a> SubpathBuilder<'a> {
         self
     }
 
+    /// Appends a straight line segment to `(x, y)`.
     #[inline]
     pub fn line_to(&mut self, x: f64, y: f64) -> &mut Self {
         let off = self.arena.push_coords(&[x, y]);
@@ -157,6 +179,7 @@ impl<'a> SubpathBuilder<'a> {
         self
     }
 
+    /// Appends a quadratic Bezier curve with control point `(cx, cy)` ending at `(x, y)`.
     #[inline]
     pub fn quad_to(&mut self, cx: f64, cy: f64, x: f64, y: f64) -> &mut Self {
         let off = self.arena.push_coords(&[cx, cy, x, y]);
@@ -169,6 +192,7 @@ impl<'a> SubpathBuilder<'a> {
         self
     }
 
+    /// Appends a cubic Bezier curve with control points `(c1x, c1y)` and `(c2x, c2y)` ending at `(x, y)`.
     #[inline]
     pub fn cubic_to(
         &mut self,
@@ -189,6 +213,7 @@ impl<'a> SubpathBuilder<'a> {
         self
     }
 
+    /// Appends a DrawingML elliptical arc (`a:arcTo`) with radii `(rx, ry)` and degree angles.
     #[inline]
     pub fn dml_arc_to(&mut self, rx: f64, ry: f64, start_deg: f64, swing_deg: f64) -> &mut Self {
         if rx.abs() < 1e-6 || ry.abs() < 1e-6 || swing_deg.abs() < 1e-6 {
@@ -212,6 +237,7 @@ impl<'a> SubpathBuilder<'a> {
         self
     }
 
+    /// Appends a closed axis-aligned ellipse centered at `(cx, cy)` with radii `(rx, ry)`.
     pub fn ellipse_loop(
         &mut self,
         cx: f64,
@@ -227,6 +253,7 @@ impl<'a> SubpathBuilder<'a> {
         self.close()
     }
 
+    /// Appends a closed rectangle contour `(x, y, w, h)` in clockwise or counter-clockwise winding.
     pub fn rect_loop(&mut self, x: f64, y: f64, w: f64, h: f64, clockwise: bool) -> &mut Self {
         if clockwise {
             self.move_to(x, y)
@@ -243,6 +270,7 @@ impl<'a> SubpathBuilder<'a> {
         }
     }
 
+    /// Closes the current contour back to its initial point.
     #[inline]
     pub fn close(&mut self) -> &mut Self {
         self.arena.cmds.push(PackedCmd {
@@ -252,6 +280,7 @@ impl<'a> SubpathBuilder<'a> {
         self
     }
 
+    /// Commits the recorded commands as a [`SubpathSpan`] in the arena.
     pub fn finish(self) {
         let cmd_end = self.arena.cmds.len() as u32;
         if cmd_end > self.cmd_start {
@@ -264,6 +293,7 @@ impl<'a> SubpathBuilder<'a> {
     }
 }
 
+/// Piecewise-linear flattened polyline contour ready for scanline rasterization or tessellation.
 #[derive(Debug, Clone)]
 pub struct FlattenedContour {
     pub points: Vec<(f64, f64)>,
@@ -271,6 +301,7 @@ pub struct FlattenedContour {
 }
 
 impl PathArena {
+    /// Pre-allocates a [`PathArena`] with capacity for `cmds` commands and `coords` coordinate floats.
     pub fn with_capacity(cmds: usize, coords: usize) -> Self {
         Self {
             cmds: Vec::with_capacity(cmds),
@@ -286,11 +317,13 @@ impl PathArena {
         off
     }
 
+    /// Records the current subpath watermark prior to emitting a shape's subpaths.
     #[inline]
     pub fn mark_shape_start(&self) -> u32 {
         self.subpaths.len() as u32
     }
 
+    /// Finalizes a shape started at `sub_start`, returning an [`ArenaPathRef`].
     #[inline]
     pub fn finish_shape(&self, sub_start: u32) -> ArenaPathRef {
         let total = self.subpaths.len() as u32;
@@ -300,6 +333,7 @@ impl PathArena {
         }
     }
 
+    /// Begins building a new subpath with the specified [`SubpathFlags`].
     #[inline]
     pub fn begin_subpath(&mut self, flags: SubpathFlags) -> SubpathBuilder<'_> {
         let cmd_start = self.cmds.len() as u32;
@@ -312,6 +346,7 @@ impl PathArena {
         }
     }
 
+    /// Returns the slice of [`SubpathSpan`] entries referenced by `pref`.
     #[inline]
     pub fn subpaths_of(&self, pref: ArenaPathRef) -> &[SubpathSpan] {
         let s = pref.sub_start as usize;
@@ -319,6 +354,7 @@ impl PathArena {
         &self.subpaths[s..e]
     }
 
+    /// Returns the packed commands belonging to `span`.
     #[inline]
     pub fn cmds_of(&self, span: SubpathSpan) -> &[PackedCmd] {
         let s = span.cmd_start as usize;
@@ -326,12 +362,14 @@ impl PathArena {
         &self.cmds[s..e]
     }
 
+    /// Returns `count` consecutive coordinate values starting at `offset`.
     #[inline]
     pub fn coords_at(&self, offset: u32, count: usize) -> &[f64] {
         let s = offset as usize;
         &self.coords[s..s + count]
     }
 
+    /// Formats `span` as an SVG `d="..."` path string scaled by `scale`.
     pub fn format_subpath_svg(&self, span: SubpathSpan, scale: f64) -> String {
         let mut out = String::new();
         for cmd in self.cmds_of(span) {

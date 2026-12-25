@@ -3,7 +3,9 @@
 //! fail-closed `<!DOCTYPE` / `<!ENTITY` blocking, XML 1.0 control-character rejection,
 //! bounded element depth and node budgets, and iterative heap-stack serialization.
 
+/// OOXML schema child-element canonicalizer for ECMA-376 serialization order.
 pub mod schema_order;
+/// SWAR 64-bit accelerated XML byte scanners, entity decoders, and tag Bloom filters.
 pub mod swar_scan;
 pub use schema_order::canonicalize_ooxml_element;
 pub use swar_scan::{
@@ -14,7 +16,9 @@ pub use swar_scan::{
 
 use std::fmt;
 
+/// Maximum permitted XML element nesting depth before Fail-Closed rejection.
 pub const MAX_XML_DEPTH: usize = 256;
+/// Maximum permitted total XML DOM nodes before Fail-Closed rejection.
 pub const MAX_XML_NODES: usize = 500_000;
 
 const LUT_WS: u8 = 1 << 0;
@@ -52,6 +56,7 @@ fn is_name_stop(b: u8) -> bool {
     (CHAR_LUT[b as usize] & LUT_NAME_STOP) != 0
 }
 
+/// Returns `true` if Unicode scalar `cp` is legal in XML 1.0 documents.
 #[inline(always)]
 pub const fn is_valid_xml10_char(cp: u32) -> bool {
     matches!(
@@ -105,12 +110,14 @@ impl fmt::Display for XmlError {
 
 impl std::error::Error for XmlError {}
 
+/// A child node inside an [`XmlElement`]: either a nested element or character data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum XmlNode {
     Element(XmlElement),
     Text(String),
 }
 
+/// Order-preserving XML element DOM node storing qualified tag name, attributes, and children.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XmlElement {
     pub name: String,
@@ -118,12 +125,14 @@ pub struct XmlElement {
     pub children: Vec<XmlNode>,
 }
 
+/// Parsed XML document consisting of an optional XML declaration and root [`XmlElement`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XmlDocument {
     pub declaration: Option<String>,
     pub root: XmlElement,
 }
 
+/// Strips any namespace prefix from a qualified XML name (`"p:sp"` -> `"sp"`).
 #[inline]
 pub fn local_tag_name(qname: &str) -> &str {
     match qname.as_bytes().iter().rposition(|&b| b == b':') {
@@ -133,6 +142,7 @@ pub fn local_tag_name(qname: &str) -> &str {
 }
 
 impl XmlElement {
+    /// Creates an empty [`XmlElement`] with qualified tag `name`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -141,11 +151,13 @@ impl XmlElement {
         }
     }
 
+    /// Returns the local tag name without namespace prefix.
     #[inline]
     pub fn local_name(&self) -> &str {
         local_tag_name(&self.name)
     }
 
+    /// Returns `true` if `self` matches `target` (qualified if `target` contains `:`, otherwise local).
     #[inline]
     pub fn matches_tag(&self, target: &str) -> bool {
         if target.as_bytes().contains(&b':') {
@@ -155,6 +167,7 @@ impl XmlElement {
         }
     }
 
+    /// Looks up an attribute value by exact qualified name or local name.
     pub fn attr(&self, key: &str) -> Option<&str> {
         let has_colon = key.as_bytes().contains(&b':');
         for (k, v) in &self.attrs {
@@ -165,22 +178,27 @@ impl XmlElement {
         None
     }
 
+    /// Parses attribute `key` as a signed 64-bit integer.
     pub fn attr_i64(&self, key: &str) -> Option<i64> {
         self.attr(key).and_then(|v| v.parse::<i64>().ok())
     }
 
+    /// Parses attribute `key` as a signed 32-bit integer.
     pub fn attr_i32(&self, key: &str) -> Option<i32> {
         self.attr(key).and_then(|v| v.parse::<i32>().ok())
     }
 
+    /// Parses attribute `key` as an unsigned 32-bit integer.
     pub fn attr_u32(&self, key: &str) -> Option<u32> {
         self.attr(key).and_then(|v| v.parse::<u32>().ok())
     }
 
+    /// Parses an OOXML boolean attribute (`"1"`, `"true"`, `"t"` -> `true`).
     pub fn attr_bool(&self, key: &str) -> Option<bool> {
         self.attr(key).map(|v| v == "1" || v == "true" || v == "t")
     }
 
+    /// Sets or updates attribute `key` to `val` while preserving attribute order.
     pub fn set_attr(&mut self, key: &str, val: impl Into<String>) {
         let val_s = val.into();
         for (k, v) in &mut self.attrs {
@@ -192,6 +210,7 @@ impl XmlElement {
         self.attrs.push((key.to_string(), val_s));
     }
 
+    /// Iterates over all direct child [`XmlElement`] nodes, skipping text nodes.
     pub fn child_elements(&self) -> impl Iterator<Item = &XmlElement> {
         self.children.iter().filter_map(|n| match n {
             XmlNode::Element(el) => Some(el),
@@ -199,10 +218,12 @@ impl XmlElement {
         })
     }
 
+    /// Returns the first direct child element matching `tag`.
     pub fn find_child(&self, tag: &str) -> Option<&XmlElement> {
         self.child_elements().find(|el| el.matches_tag(tag))
     }
 
+    /// Returns a mutable reference to the first direct child element matching `tag`.
     pub fn find_child_mut(&mut self, tag: &str) -> Option<&mut XmlElement> {
         for node in &mut self.children {
             if let XmlNode::Element(el) = node {
@@ -214,6 +235,7 @@ impl XmlElement {
         None
     }
 
+    /// Returns a mutable reference to child `qname`, appending a new empty element if absent.
     pub fn ensure_child_mut(&mut self, qname: &str) -> &mut XmlElement {
         let idx = self.children.iter().position(|n| match n {
             XmlNode::Element(el) => el.matches_tag(qname),

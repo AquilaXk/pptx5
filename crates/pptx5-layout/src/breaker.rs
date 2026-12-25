@@ -188,18 +188,13 @@ pub fn resolve_next_tab_x(
     left_origin_emu + next_slot
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum KoreanWordBreak {
     /// Breaks at any Hangul syllable boundary (CJK `word-break: break-all`).
+    #[default]
     BreakAll,
     /// Preserves Hangul eojeol words and attached particles (`word-break: keep-all`).
     KeepAll,
-}
-
-impl Default for KoreanWordBreak {
-    fn default() -> Self {
-        Self::BreakAll
-    }
 }
 
 #[inline(always)]

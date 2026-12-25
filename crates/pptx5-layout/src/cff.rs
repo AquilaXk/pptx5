@@ -482,7 +482,7 @@ impl<'a> Type2Vm<'a> {
                         self.clear_optional_width(true);
                         self.num_stems += self.stack.len() / 2;
                         self.stack.clear();
-                        let mask_bytes = (self.num_stems + 7) / 8;
+                        let mask_bytes = self.num_stems.div_ceil(8);
                         if pos + mask_bytes > code.len() {
                             break;
                         }

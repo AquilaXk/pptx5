@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -183,19 +184,39 @@ function getRustToolchain() {
 
 function main() {
   const compileWasm = process.argv.includes("--compile-wasm");
+  const canonicalRustflags =
+    "--remap-path-prefix=$WORKSPACE=/pptx5 --remap-path-prefix=$HOME=/home";
   const buildCommand =
-    "CARGO_BUILD_JOBS=2 cargo build -p pptx5-wasm --target wasm32-unknown-unknown --release --locked";
+    `CARGO_BUILD_JOBS=2 RUSTFLAGS="${canonicalRustflags}" cargo build -p pptx5-wasm --target wasm32-unknown-unknown --release --locked`;
 
   if (compileWasm) {
+    const actualRustflags = [
+      process.env.RUSTFLAGS ?? "",
+      `--remap-path-prefix=${ROOT_DIR}=/pptx5`,
+      `--remap-path-prefix=${os.homedir()}=/home`,
+    ]
+      .filter(Boolean)
+      .join(" ");
     execFileSync(
       "cargo",
       ["build", "-p", "pptx5-wasm", "--target", "wasm32-unknown-unknown", "--release", "--locked"],
       {
         cwd: ROOT_DIR,
         stdio: "inherit",
-        env: { ...process.env, CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS ?? "2" },
+        env: {
+          ...process.env,
+          CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS ?? "2",
+          RUSTFLAGS: actualRustflags,
+        },
       },
     );
+  }
+
+  // Sync root LICENSE into web/LICENSE so the published npm tarball always ships LICENSE
+  const rootLicense = path.join(ROOT_DIR, "LICENSE");
+  const webLicense = path.join(WEB_DIR, "LICENSE");
+  if (fs.existsSync(rootLicense)) {
+    fs.copyFileSync(rootLicense, webLicense);
   }
 
   fs.mkdirSync(DIST_DIR, { recursive: true });
@@ -258,11 +279,19 @@ function main() {
     bytes: wasmBuf.byteLength,
     sha256: wasmSha,
   });
-  artifacts.push({
-    path: "pptx5_wasm.wasm",
-    bytes: wasmBuf.byteLength,
-    sha256: wasmSha,
-  });
+
+  // Record tarball-shipped runtime assets and LICENSE (never unshipped paths)
+  for (const extraRel of ["LICENSE", "index.html", "studio.css", "studio.js", "dev-server.mjs"]) {
+    const extraPath = path.join(WEB_DIR, extraRel);
+    if (fs.existsSync(extraPath)) {
+      const buf = fs.readFileSync(extraPath);
+      artifacts.push({
+        path: extraRel,
+        bytes: buf.byteLength,
+        sha256: sha256Hex(buf),
+      });
+    }
+  }
 
   // Verify WASM export count directly during build (Fail-Closed)
   const mod = new WebAssembly.Module(wasmBuf);
@@ -275,6 +304,8 @@ function main() {
     "pptx5_wasm_export_storyboard_json",
     "pptx5_wasm_audit_accessibility",
     "pptx5_wasm_bm25_search_staged",
+    "pptx5_wasm_read_paragraphs_json",
+    "pptx5_wasm_apply_copilot_edits_staged",
     "pptx5_export_pdf",
     "pptx5_verify_bytes_staged",
     "pptx5_register_font_staged",
@@ -294,6 +325,7 @@ function main() {
     commit: getGitCommit(),
     rustToolchain: getRustToolchain(),
     nodeVersion: process.version,
+    rustflags: canonicalRustflags,
     buildCommand,
     wasmTarget: "wasm32-unknown-unknown",
     wasmExportCount: exports.length,

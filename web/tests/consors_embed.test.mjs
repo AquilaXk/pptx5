@@ -15,12 +15,56 @@ import {
   createPptx5VueController,
   definePptx5VueCanvasComponent,
   instantiatePptx5Wasm,
+  isUsableParentOrigin,
+  isValidConnectHandshake,
 } from "../dist/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const ROOT_DIR = path.resolve(WEB_DIR, "..");
 const WASM_PATH = path.join(WEB_DIR, "dist", "pptx5_wasm.wasm");
+
+function createMockCanvas() {
+  const blits = [];
+  let nonWhitePixels = 0;
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext(kind) {
+      if (kind !== "2d") return null;
+      return {
+        putImageData(img, dx, dy, dirtyX, dirtyY, dirtyW, dirtyH) {
+          let nonWhite = 0;
+          const data = img.data;
+          for (let i = 0; i + 3 < data.length; i += 4) {
+            if (data[i] !== 255 || data[i + 1] !== 255 || data[i + 2] !== 255) {
+              nonWhite += 1;
+            }
+          }
+          nonWhitePixels += nonWhite;
+          blits.push({
+            w: img.width,
+            h: img.height,
+            dx,
+            dy,
+            dirtyX,
+            dirtyY,
+            dirtyW,
+            dirtyH,
+            nonWhite,
+          });
+        },
+      };
+    },
+  };
+  return {
+    canvas,
+    blits,
+    get nonWhitePixels() {
+      return nonWhitePixels;
+    },
+  };
+}
 
 function createRpcClient(port) {
   let nextId = 1;
@@ -31,12 +75,11 @@ function createRpcClient(port) {
   port.addEventListener("message", (ev) => {
     const data = ev.data;
     if (!data || typeof data !== "object") return;
-    if (data.reason === "shell_fonts" && fontResponder) {
-      fontResponder(data);
-      return;
-    }
     if (data.type === "pptx5-event") {
       events.push(data);
+      if (data.event === "shell_fonts" && fontResponder) {
+        fontResponder(data.payload);
+      }
       return;
     }
     if (data.type === "pptx5-response" && pending.has(data.id)) {
@@ -76,165 +119,252 @@ function findSystemFontBytes() {
   return null;
 }
 
-test("ConsorsOffice MessagePort embed protocol supports full RPC, transferable 64MiB loadFile, exports, chrome, and host-fonts-v1", async () => {
+test("Origin and handshake validators enforce ConsorsOffice Fail-Closed security rules", () => {
+  assert.equal(isUsableParentOrigin("https://app.consorsoffice.local"), true);
+  assert.equal(isUsableParentOrigin("http://127.0.0.1:4173"), true);
+  assert.equal(isUsableParentOrigin("tauri://localhost"), true);
+  assert.equal(isUsableParentOrigin("null"), false);
+  assert.equal(isUsableParentOrigin(""), false);
+  assert.equal(isUsableParentOrigin("file:///etc/passwd"), false);
+  assert.equal(isUsableParentOrigin("javascript:alert(1)"), false);
+
+  assert.equal(
+    isValidConnectHandshake({
+      type: "pptx5-connect",
+      version: 1,
+      sessionId: "sess-1",
+    }),
+    true,
+  );
+  assert.equal(
+    isValidConnectHandshake({
+      type: "pptx5-connect",
+      version: 2,
+      sessionId: "sess-1",
+    }),
+    false,
+  );
+  assert.equal(
+    isValidConnectHandshake({
+      type: "pptx5-connect",
+      version: 1,
+      sessionId: "",
+    }),
+    false,
+  );
+});
+
+test("ConsorsOffice MessagePort embed protocol supports all 19/19 RPCs, Copilot edits, and host-fonts-v1", async () => {
   const wasm = await instantiatePptx5Wasm(fs.readFileSync(WASM_PATH));
   const channel = new MessageChannel();
   let runtime = null;
   try {
+    const mock = createMockCanvas();
+    const canvasSink = new HtmlCanvas2dSink(mock.canvas);
 
-  const blits = [];
-  const mockCanvas = {
-    width: 0,
-    height: 0,
-    getContext() {
-      return {
-        putImageData(img, dx, dy, dirtyX, dirtyY, dirtyW, dirtyH) {
-          blits.push({ w: img.width, h: img.height, dx, dy, dirtyX, dirtyY, dirtyW, dirtyH });
+    const client = createRpcClient(channel.port1);
+    runtime = new Pptx5EmbedRuntime({
+      wasm,
+      port: channel.port2,
+      sessionId: "consor-session-42",
+      renderTarget: canvasSink.asRenderTarget(),
+    });
+
+    // 1. ready RPC + capabilities
+    const readyInfo = await client.call("ready");
+    assert.equal(readyInfo.version, 1);
+    assert.equal(readyInfo.sessionId, "consor-session-42");
+    for (const cap of PPTX5_EMBED_CAPABILITIES) {
+      assert.ok(readyInfo.capabilities.includes(cap), `missing capability ${cap}`);
+    }
+
+    // 2. createBlankDocument + getDocumentState + chrome.set + setShellContext + setDragOver + getCaretRect
+    const blankState = await client.call("createBlankDocument");
+    assert.equal(blankState.open, true);
+    assert.equal(blankState.slideCount, 1);
+    assert.equal(blankState.dirty, false);
+
+    const docState = await client.call("getDocumentState");
+    assert.equal(docState.open, true);
+    assert.equal(docState.slideCount, 1);
+
+    const chrome = await client.call("chrome.set", { toolbar: false, theme: "dark" });
+    assert.equal(chrome.toolbar, false);
+    assert.equal(chrome.theme, "dark");
+
+    const ctx = await client.call("setShellContext", {
+      locale: "ko-KR",
+      theme: "dark",
+      readOnly: false,
+      hostCapabilities: ["host-fonts-v1"],
+    });
+    assert.equal(ctx.locale, "ko-KR");
+
+    const drag = await client.call("setDragOver", { active: true });
+    assert.equal(drag.dragOver, true);
+    assert.equal(runtime.isDragOver(), true);
+
+    runtime.setCaretRect({ x: 120, y: 240, width: 2, height: 24, visible: true });
+    const caret = await client.call("getCaretRect");
+    assert.deepEqual(caret, { x: 120, y: 240, width: 2, height: 24, visible: true });
+
+    // 3. loadFile with transferable ArrayBuffer (real upstream corpus deck) + >64 MiB Fail-Closed check
+    const sampleBytes = fs.readFileSync(
+      path.join(ROOT_DIR, "tests/fixtures/upstream_samples/PPTX2HTML/text.pptx"),
+    );
+    const ab = sampleBytes.buffer.slice(
+      sampleBytes.byteOffset,
+      sampleBytes.byteOffset + sampleBytes.byteLength,
+    );
+    const loadedState = await client.call("loadFile", { buffer: ab, dpi: 96 }, [ab]);
+    assert.equal(ab.byteLength, 0, "ArrayBuffer must be transferred zero-copy");
+    assert.equal(loadedState.slideCount, 8);
+    assert.equal(loadedState.dirty, false);
+    assert.ok(mock.blits.length > 0 && mock.nonWhitePixels > 500, "loadFile must blit live pixels");
+
+    await assert.rejects(
+      () => client.call("loadFile", { buffer: new ArrayBuffer(64 * 1024 * 1024 + 1) }),
+      /64 MiB Fail-Closed/,
+    );
+
+    // 4. verifyBytes
+    const vOk = await client.call("verifyBytes", { bytes: sampleBytes });
+    assert.equal(vOk.valid, true);
+    const vBad = await client.call("verifyBytes", { bytes: new Uint8Array([0, 1, 2, 3]) });
+    assert.equal(vBad.valid, false);
+
+    // 5. readParagraphRange + applyCopilotEdits (backed by real Rust WASM exports)
+    const paraRange = await client.call("readParagraphRange", {
+      slideIndex: 0,
+      start: 0,
+      limit: 20,
+    });
+    assert.ok(Array.isArray(paraRange.paragraphs) && paraRange.paragraphs.length >= 1);
+    const firstPara = paraRange.paragraphs[0];
+    assert.equal(typeof firstPara.shapeId, "number");
+    assert.equal(typeof firstPara.text, "string");
+
+    const copilotRes = await client.call("applyCopilotEdits", {
+      edits: [
+        {
+          slideIndex: firstPara.slideIndex,
+          shapeId: firstPara.shapeId,
+          text: "Copilot Rewritten Headline",
         },
-      };
-    },
-  };
-  const canvasSink = new HtmlCanvas2dSink(mockCanvas);
-
-  const client = createRpcClient(channel.port1);
-  runtime = new Pptx5EmbedRuntime({
-    wasm,
-    port: channel.port2,
-    sessionId: "consor-session-42",
-    renderTarget: canvasSink.asRenderTarget(),
-  });
-
-  // 1. ready RPC + capabilities
-  const readyInfo = await client.call("ready");
-  assert.equal(readyInfo.version, 1);
-  assert.equal(readyInfo.sessionId, "consor-session-42");
-  for (const cap of PPTX5_EMBED_CAPABILITIES) {
-    assert.ok(readyInfo.capabilities.includes(cap), `missing capability ${cap}`);
-  }
-
-  // 2. createBlankDocument + chrome.set + setShellContext + setDragOver + getCaretRect
-  const blankState = await client.call("createBlankDocument");
-  assert.equal(blankState.open, true);
-  assert.equal(blankState.slideCount, 1);
-  assert.equal(blankState.dirty, false);
-
-  const chrome = await client.call("chrome.set", { toolbar: false, theme: "dark" });
-  assert.equal(chrome.toolbar, false);
-  assert.equal(chrome.theme, "dark");
-
-  const ctx = await client.call("setShellContext", {
-    locale: "ko-KR",
-    theme: "dark",
-    readOnly: false,
-    hostCapabilities: ["host-fonts-v1"],
-  });
-  assert.equal(ctx.locale, "ko-KR");
-
-  const drag = await client.call("setDragOver", { active: true });
-  assert.equal(drag.dragOver, true);
-  assert.equal(runtime.isDragOver(), true);
-
-  runtime.setCaretRect({ x: 120, y: 240, width: 2, height: 24, visible: true });
-  const caret = await client.call("getCaretRect");
-  assert.deepEqual(caret, { x: 120, y: 240, width: 2, height: 24, visible: true });
-
-  // 3. loadFile with transferable ArrayBuffer (real upstream corpus deck) + >64 MiB Fail-Closed check
-  const sampleBytes = fs.readFileSync(
-    path.join(ROOT_DIR, "tests/fixtures/upstream_samples/PPTX2HTML/text.pptx"),
-  );
-  const ab = sampleBytes.buffer.slice(
-    sampleBytes.byteOffset,
-    sampleBytes.byteOffset + sampleBytes.byteLength,
-  );
-  const loadedState = await client.call("loadFile", { buffer: ab, dpi: 96 }, [ab]);
-  assert.equal(ab.byteLength, 0, "ArrayBuffer must be transferred zero-copy");
-  assert.equal(loadedState.slideCount, 8);
-  assert.equal(loadedState.dirty, false);
-
-  await assert.rejects(
-    () => client.call("loadFile", { buffer: new ArrayBuffer(64 * 1024 * 1024 + 1) }),
-    /64 MiB Fail-Closed/,
-  );
-
-  // 4. verifyBytes
-  const vOk = await client.call("verifyBytes", { bytes: sampleBytes });
-  assert.equal(vOk.valid, true);
-  const vBad = await client.call("verifyBytes", { bytes: new Uint8Array([0, 1, 2, 3]) });
-  assert.equal(vBad.valid, false);
-
-  // 5. automation.execute + dirty/notifySaved lifecycle + document-change-events-v1
-  const inspected = await client.call("automation.execute", { action: "inspect" });
-  assert.equal(inspected.slides, 8);
-  const afterAdd = await client.call("automation.execute", { action: "addSlide", layoutIndex: 0 });
-  assert.equal(afterAdd.slideCount, 9);
-  assert.equal(afterAdd.dirty, true);
-  const afterSave = await client.call("notifySaved");
-  assert.equal(afterSave.dirty, false);
-
-  // 6. All 4 export formats + getPrintPages
-  const expPptx = await client.call("exportPptx");
-  assert.ok(expPptx.buffer instanceof ArrayBuffer && expPptx.byteLength > 10_000);
-  const expPdf = await client.call("exportPdf");
-  assert.ok(expPdf.buffer instanceof ArrayBuffer && expPdf.byteLength > 1000);
-  assert.equal(new TextDecoder().decode(new Uint8Array(expPdf.buffer, 0, 7)), "%PDF-1.");
-  const expHtml = await client.call("exportHtml");
-  assert.ok(typeof expHtml.html === "string" && expHtml.html.length > 5000);
-  const expOdp = await client.call("exportOdp");
-  assert.ok(expOdp.buffer instanceof ArrayBuffer && expOdp.byteLength > 2000);
-
-  const printPages = await client.call("getPrintPages");
-  assert.equal(printPages.pageCount, 9);
-  assert.ok(printPages.pages[0].svg.startsWith("<svg "));
-
-  // 7. host-fonts-v1 (shell_fonts list + read transferable ArrayBuffer -> WASM registration)
-  const fontBuf = findSystemFontBytes();
-  if (fontBuf) {
-    client.setFontResponder((req) => {
-      if (req.op === "list") {
-        channel.port1.postMessage({
-          reason: "shell_fonts_response",
-          requestId: req.requestId,
-          ok: true,
-          revision: 7,
-          fonts: [
-            { family: "Calibri", face: "Calibri-Regular", faceIndex: 0, bold: false, italic: false, revision: 7 },
-          ],
-        });
-      } else if (req.op === "read") {
-        const copy = fontBuf.buffer.slice(fontBuf.byteOffset, fontBuf.byteOffset + fontBuf.byteLength);
-        channel.port1.postMessage(
-          {
-            reason: "shell_fonts_response",
-            requestId: req.requestId,
-            ok: true,
-            family: "Calibri",
-            face: "Calibri-Regular",
-            faceIndex: 0,
-            bold: false,
-            italic: false,
-            buffer: copy,
-          },
-          [copy],
-        );
-      }
+      ],
     });
-    const syncRes = await client.call("automation.execute", {
-      action: "syncHostFonts",
-      faces: ["Calibri"],
+    assert.equal(copilotRes.appliedCount, 1);
+    const afterCopilot = await client.call("readParagraphRange", {
+      start: 0,
+      count: 20,
     });
-    assert.equal(syncRes.registered, 1);
-  }
+    assert.ok(
+      afterCopilot.paragraphs.some((p) => p.text.includes("Copilot Rewritten Headline")),
+      "applyCopilotEdits must persist mutated paragraph text",
+    );
 
-  // 8. shell_shortcut + shell_command + document-change-events-v1 events received
-  runtime.emitShellShortcut("Mod+S");
-  runtime.emitShellCommand("file.save");
-  await new Promise((r) => setTimeout(r, 20));
-  const eventNames = client.events.map((e) => e.event);
-  assert.ok(eventNames.includes("ready"));
-  assert.ok(eventNames.includes("document-change-events-v1"));
-  assert.ok(eventNames.includes("shell_shortcut"));
-  assert.ok(eventNames.includes("shell_command"));
+    // 6. automation.execute + dirty/notifySaved lifecycle + document-change-events-v1
+    const inspected = await client.call("automation.execute", { action: "inspect" });
+    assert.equal(inspected.slides, 8);
+    const afterAdd = await client.call("automation.execute", { action: "addSlide", layoutIndex: 0 });
+    assert.equal(afterAdd.slideCount, 9);
+    assert.equal(afterAdd.dirty, true);
+    const afterSave = await client.call("notifySaved");
+    assert.equal(afterSave.dirty, false);
 
+    // 7. All 4 export formats + getPrintPages
+    const expPptx = await client.call("exportPptx");
+    assert.ok(expPptx.buffer instanceof ArrayBuffer && expPptx.byteLength > 10_000);
+    const expPdf = await client.call("exportPdf");
+    assert.ok(expPdf.buffer instanceof ArrayBuffer && expPdf.byteLength > 1000);
+    assert.equal(new TextDecoder().decode(new Uint8Array(expPdf.buffer, 0, 7)), "%PDF-1.");
+    const expHtml = await client.call("exportHtml");
+    assert.ok(typeof expHtml.html === "string" && expHtml.html.length > 5000);
+    const expOdp = await client.call("exportOdp");
+    assert.ok(expOdp.buffer instanceof ArrayBuffer && expOdp.byteLength > 2000);
+
+    const printPages = await client.call("getPrintPages");
+    assert.equal(printPages.pageCount, 9);
+    assert.ok(printPages.pages[0].svg.startsWith("<svg "));
+
+    // 8. Exact host-fonts-v1 (enableHostFonts + shell_fonts list/read + hostFontsReply PD-128 wire format)
+    await assert.rejects(
+      () => client.call("hostFontsReply", { requestId: 999, unexpectedKey: true }),
+      /unknown field/,
+    );
+
+    const fontBuf = findSystemFontBytes();
+    if (fontBuf) {
+      const seenRequests = [];
+      client.setFontResponder((req) => {
+        seenRequests.push(req);
+        assert.equal(req.schemaVersion, 1);
+        assert.equal(req.reason, "shell_fonts");
+        if (req.op === "list") {
+          channel.port1.postMessage({
+            type: "pptx5-request",
+            id: `hf-reply-list-${req.requestId}`,
+            method: "hostFontsReply",
+            params: {
+              requestId: req.requestId,
+              list: {
+                revision: "rev-7",
+                faces: [
+                  {
+                    id: "calibri-regular",
+                    family: "Calibri",
+                    weight: 400,
+                    style: "normal",
+                    faceIndex: 0,
+                  },
+                ],
+              },
+            },
+          });
+        } else if (req.op === "read") {
+          assert.equal(req.face, "calibri-regular");
+          assert.equal(req.revision, "rev-7");
+          const copy = fontBuf.buffer.slice(
+            fontBuf.byteOffset,
+            fontBuf.byteOffset + fontBuf.byteLength,
+          );
+          channel.port1.postMessage(
+            {
+              type: "pptx5-request",
+              id: `hf-reply-read-${req.requestId}`,
+              method: "hostFontsReply",
+              params: {
+                requestId: req.requestId,
+                data: {
+                  bytes: copy,
+                  faceIndex: 0,
+                },
+              },
+            },
+            [copy],
+          );
+        }
+      });
+      const enableFontsRes = await client.call("enableHostFonts", { faces: ["Calibri"] });
+      assert.equal(enableFontsRes.registered, 1);
+      assert.ok(seenRequests.some((r) => r.op === "list"));
+      assert.ok(seenRequests.some((r) => r.op === "read"));
+    }
+
+    // 9. Bidirectional shell_shortcut + shell_command RPCs & events
+    const scRes = await client.call("shell_shortcut", { shortcut: "Mod+Z" });
+    assert.equal(scRes.handled, true);
+    const cmdRes = await client.call("shell_command", { command: "edit.redo" });
+    assert.equal(cmdRes.handled, true);
+
+    runtime.emitShellShortcut("Mod+S");
+    runtime.emitShellCommand("file.save");
+    await new Promise((r) => setTimeout(r, 20));
+    const eventNames = client.events.map((e) => e.event);
+    assert.ok(eventNames.includes("ready"));
+    assert.ok(eventNames.includes("document-change-events-v1"));
+    assert.ok(eventNames.includes("shell_shortcut"));
+    assert.ok(eventNames.includes("shell_command"));
   } finally {
     runtime?.dispose();
     channel.port1.close();
@@ -242,7 +372,7 @@ test("ConsorsOffice MessagePort embed protocol supports full RPC, transferable 6
   }
 });
 
-test("Concrete BrowserWebGpuSink + React, Vue, and CustomElement adapters mount and run cleanly", async () => {
+test("React, Vue, and CustomElement adapters genuinely bind HtmlCanvas2dSink and render live non-white slide pixels", async () => {
   const wasm = await instantiatePptx5Wasm(fs.readFileSync(WASM_PATH));
   const textBytes = fs.readFileSync(
     path.join(ROOT_DIR, "tests/fixtures/upstream_samples/PPTX2HTML/text.pptx"),
@@ -271,21 +401,31 @@ test("Concrete BrowserWebGpuSink + React, Vue, and CustomElement adapters mount 
   assert.equal(gpuWrites.length, 1);
   assert.deepEqual(gpuWrites[0].size, { width: 320, height: 180, depthOrArrayLayers: 1 });
 
-  // React binding + component factory
+  // 1. React adapter: canvas ref callback binds HtmlCanvas2dSink and renders real slide pixels
+  const reactCanvas = createMockCanvas();
   const reactBind = createPptx5ReactBinding({ wasm, pptxBytes: textBytes });
   assert.equal(reactBind.ok, true);
   const ReactCanvas = createPptx5ReactCanvasComponent({
     createElement: (type, props) => ({ type, props }),
     useRef: (v) => ({ current: v }),
-    useEffect: (fn) => { fn(); },
+    useEffect: (fn) => {
+      fn();
+    },
     useSyncExternalStore: (_sub, getSnap) => getSnap(),
   });
   const renderedReact = ReactCanvas({ binding: reactBind.value });
   assert.equal(renderedReact.type, "canvas");
   assert.equal(renderedReact.props["data-total-slides"], 8);
+  assert.equal(typeof renderedReact.props.ref, "function");
+  renderedReact.props.ref(reactCanvas.canvas);
+  assert.ok(
+    reactCanvas.blits.length >= 1 && reactCanvas.nonWhitePixels > 500,
+    `React adapter must render live non-white pixels (blits=${reactCanvas.blits.length}, nonWhite=${reactCanvas.nonWhitePixels})`,
+  );
   reactBind.value.actions.dispose();
 
-  // Vue composable + component factory
+  // 2. Vue adapter: canvas ref callback & controller attachCanvas render live slide pixels
+  const vueCanvas = createMockCanvas();
   const vueComp = definePptx5VueCanvasComponent({
     h: (type, props) => ({ type, props }),
     ref: (value) => ({ value }),
@@ -295,19 +435,47 @@ test("Concrete BrowserWebGpuSink + React, Vue, and CustomElement adapters mount 
   const renderedVue = renderVue();
   assert.equal(renderedVue.type, "canvas");
   assert.equal(renderedVue.props["data-total-slides"], 8);
+  assert.equal(typeof renderedVue.props.ref, "function");
+  renderedVue.props.ref(vueCanvas.canvas);
+  assert.ok(
+    vueCanvas.blits.length >= 1 && vueCanvas.nonWhitePixels > 500,
+    `Vue adapter must render live non-white pixels (blits=${vueCanvas.blits.length}, nonWhite=${vueCanvas.nonWhitePixels})`,
+  );
 
-  // Custom element controller
+  const vueDirectCanvas = createMockCanvas();
+  const vueCtrl = createPptx5VueController({
+    wasm,
+    pptxBytes: textBytes,
+    createRef: (initial) => ({ value: initial }),
+    canvas: vueDirectCanvas.canvas,
+  });
+  assert.equal(vueCtrl.ok, true);
+  assert.ok(vueDirectCanvas.blits.length >= 1 && vueDirectCanvas.nonWhitePixels > 500);
+  vueCtrl.value.unmount();
+
+  // 3. CustomElement adapter: connect with canvas renders live slide pixels AND re-renders on slide change
+  const ceCanvas = createMockCanvas();
   const attrs = new Map();
   const ce = Pptx5CustomElementController.connect({
     wasm,
     pptxBytes: textBytes,
+    canvas: ceCanvas.canvas,
     host: {
       setAttribute: (k, v) => attrs.set(k, v),
       dispatchCustomEvent: () => {},
     },
   });
   assert.equal(ce.ok, true);
+  assert.ok(
+    ceCanvas.blits.length >= 1 && ceCanvas.nonWhitePixels > 500,
+    `CustomElement adapter must render live non-white pixels on connect (blits=${ceCanvas.blits.length}, nonWhite=${ceCanvas.nonWhitePixels})`,
+  );
+  const blitsBefore = ceCanvas.blits.length;
   ce.value.onAttributeChanged("slide", "0", "2");
   assert.equal(ce.value.snapshot().activeSlideIndex, 2);
+  assert.ok(
+    ceCanvas.blits.length > blitsBefore,
+    "CustomElement attribute change slide=2 must trigger live canvas repaint",
+  );
   ce.value.disconnect();
 });

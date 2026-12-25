@@ -279,7 +279,7 @@ pub fn build_cfbf_ole10_container(label: &str, source_filename: &str, payload: &
         native_stream.resize(pad_target, 0);
     }
     let stream_byte_len = native_stream.len() as u64;
-    let data_sectors = (native_stream.len() + SECTOR_SIZE - 1) / SECTOR_SIZE;
+    let data_sectors = native_stream.len().div_ceil(SECTOR_SIZE);
     let padded_data_len = data_sectors * SECTOR_SIZE;
     let mut data_buf = native_stream;
     data_buf.resize(padded_data_len, 0);
@@ -293,8 +293,8 @@ pub fn build_cfbf_ole10_container(label: &str, source_filename: &str, payload: &
     let native_first_sector: u32 = 1 + (comp_sectors as u32);
     let pre_fat_sectors = 1 + comp_sectors + data_sectors;
     let entries_per_fat = SECTOR_SIZE / 4;
-    let mut fat_sectors = (pre_fat_sectors + entries_per_fat - 1) / entries_per_fat;
-    while (pre_fat_sectors + fat_sectors + entries_per_fat - 1) / entries_per_fat > fat_sectors {
+    let mut fat_sectors = pre_fat_sectors.div_ceil(entries_per_fat);
+    while (pre_fat_sectors + fat_sectors).div_ceil(entries_per_fat) > fat_sectors {
         fat_sectors += 1;
     }
     let fat_sectors = fat_sectors.min(109);

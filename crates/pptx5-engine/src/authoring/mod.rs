@@ -136,14 +136,12 @@ impl SlideMasterSpec {
 
     pub fn add_banner_rect(
         mut self,
-        x: Emu,
-        y: Emu,
-        cx: Emu,
-        cy: Emu,
+        rect_emu: [Emu; 4],
         fill: RgbColor,
         text: Option<String>,
         text_color: RgbColor,
     ) -> Self {
+        let [x, y, cx, cy] = rect_emu;
         self.fixed_shapes.push(MasterFixedShapeSpec {
             preset: PresetId::RECT,
             x,
@@ -622,7 +620,7 @@ pub(super) fn ensure_content_type_default(
         el.local_name() == "Default"
             && el
                 .attr("Extension")
-                .map_or(false, |e| e.eq_ignore_ascii_case(ext))
+                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
     });
     if !exists {
         let mut def = XmlElement::new("Default");
@@ -653,7 +651,7 @@ pub(super) fn ensure_content_type_override(
         el.local_name() == "Override"
             && el
                 .attr("PartName")
-                .map_or(false, |p| p.eq_ignore_ascii_case(&pname))
+                .is_some_and(|p| p.eq_ignore_ascii_case(&pname))
     });
     if !exists {
         let mut ov = XmlElement::new("Override");

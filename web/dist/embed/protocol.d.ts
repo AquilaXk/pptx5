@@ -1,8 +1,9 @@
 import {
-import { HostFontBridgeClient, HOST_FONTS_CAPABILITY, type MessagePortLike } from "./host-fonts.js";
+import {
 export declare const PPTX5_EMBED_PROTOCOL_VERSION: unknown;
 export declare const PPTX5_MAX_LOAD_BYTES: unknown;
 export declare const PPTX5_EMBED_CAPABILITIES: unknown;
+export declare function isUsableParentOrigin(origin: string): boolean;
 export interface Pptx5ConnectHandshake {
   readonly type: "pptx5-connect";
   readonly version: 1;
@@ -11,13 +12,13 @@ export interface Pptx5ConnectHandshake {
 }
 export interface Pptx5RpcRequest {
   readonly type: "pptx5-request";
-  readonly id: string;
+  readonly id: string | number;
   readonly method: string;
   readonly params?: Record<string, unknown>;
 }
 export interface Pptx5RpcResponse {
   readonly type: "pptx5-response";
-  readonly id: string;
+  readonly id: string | number;
   readonly ok: boolean;
   readonly result?: unknown;
   readonly error?: string;
@@ -26,6 +27,7 @@ export interface Pptx5EmbedEvent {
   readonly type: "pptx5-event";
   readonly event:
     | "ready"
+    | "shell_fonts"
     | "shell_shortcut"
     | "shell_command"
     | "document-change-events-v1";
@@ -59,9 +61,28 @@ export interface Pptx5DocumentState {
   readonly activeSlideIndex: number;
   readonly dpi: number;
 }
+export interface Pptx5ShellShortcutPayload {
+  readonly reason: "shell_shortcut";
+  readonly shortcut: string;
+  readonly key?: string;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+  readonly shiftKey?: boolean;
+  readonly altKey?: boolean;
+}
+export interface Pptx5ShellCommandPayload {
+  readonly reason: "shell_command";
+  readonly command: string;
+  readonly args?: Record<string, unknown>;
+}
+export interface Pptx5EmbedHooks {
+  readonly onShellShortcut?: (payload: Pptx5ShellShortcutPayload) => void;
+  readonly onShellCommand?: (payload: Pptx5ShellCommandPayload) => void;
+}
+export declare function isValidConnectHandshake(value: unknown): value is Pptx5ConnectHandshake;
 export declare class Pptx5EmbedRuntime {
   public constructor(options:;
-  public getHostFontClient(): HostFontBridgeClient;
+  public getFontBridge(): ShellFontBridge;
   public getChromeState(): ChromeVisibilityState;
   public getShellContext(): ShellContextState;
   public isDragOver(): boolean;

@@ -107,6 +107,21 @@ export type RenderBackendTarget =
   | { readonly kind: "canvas2d"; readonly sink: Canvas2dImageSink }
   | { readonly kind: "webgpuBgraTexture"; readonly sink: WebGpuTextureQueueSink };
 
+export interface Pptx5ParagraphRecord {
+  readonly index: number;
+  readonly slideIndex: number;
+  readonly shapeId: number;
+  readonly shapeName: string;
+  readonly paragraphIndex: number;
+  readonly text: string;
+}
+
+export interface Pptx5CopilotEdit {
+  readonly slideIndex: number;
+  readonly shapeId: number;
+  readonly text: string;
+}
+
 export interface Pptx5WasmExports {
   readonly memory: WebAssembly.Memory;
   pptx5_staging_alloc(byteLen: number): number;
@@ -188,6 +203,8 @@ export interface Pptx5WasmExports {
   pptx5_wasm_export_storyboard_json(handle: number, wpm: number): number;
   pptx5_wasm_audit_accessibility(handle: number): number;
   pptx5_wasm_bm25_search_staged(handle: number, topK: number): number;
+  pptx5_wasm_read_paragraphs_json(handle: number, start: number, count: number): number;
+  pptx5_wasm_apply_copilot_edits_staged(handle: number): number;
 }
 
 const REQUIRED_FN_NAMES = [
@@ -252,6 +269,8 @@ const REQUIRED_FN_NAMES = [
   "pptx5_wasm_export_storyboard_json",
   "pptx5_wasm_audit_accessibility",
   "pptx5_wasm_bm25_search_staged",
+  "pptx5_wasm_read_paragraphs_json",
+  "pptx5_wasm_apply_copilot_edits_staged",
 ] as const;
 
 export function isPptx5WasmExports(candidate: unknown): candidate is Pptx5WasmExports {
@@ -748,6 +767,46 @@ export class Pptx5WasmBridge {
     } catch {
       return [];
     }
+  }
+
+  public readParagraphRange(options: {
+    readonly handle: SessionHandle;
+    readonly start?: number;
+    readonly count?: number;
+  }): readonly Pptx5ParagraphRecord[] {
+    const start = Math.max(0, Math.floor(options.start ?? 0));
+    const count = Math.max(0, Math.floor(options.count ?? 50));
+    const len = this.wasm.pptx5_wasm_read_paragraphs_json(options.handle, start, count);
+    if (len <= 0) {
+      return [];
+    }
+    const ptr = this.wasm.pptx5_export_ptr(options.handle);
+    const json = this.decoder.decode(new Uint8Array(this.wasm.memory.buffer, ptr, len));
+    try {
+      const parsed: unknown = JSON.parse(json);
+      return Array.isArray(parsed) ? (parsed as Pptx5ParagraphRecord[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public applyCopilotEdits(options: {
+    readonly handle: SessionHandle;
+    readonly edits: readonly Pptx5CopilotEdit[];
+  }): number {
+    if (options.edits.length === 0) {
+      return 0;
+    }
+    const lines = options.edits.map((e) => {
+      const escaped = e.text
+        .replace(/\\/g, "\\\\")
+        .replace(/\t/g, "\\t")
+        .replace(/\r/g, "\\r")
+        .replace(/\n/g, "\\n");
+      return `${Math.floor(e.slideIndex)}\t${Math.floor(e.shapeId)}\t${escaped}`;
+    });
+    this.stageBytes(this.encoder.encode(lines.join("\n")));
+    return this.wasm.pptx5_wasm_apply_copilot_edits_staged(options.handle);
   }
 
   private dispatchEditOp(handle: SessionHandle, op: Pptx5EditOp): number {

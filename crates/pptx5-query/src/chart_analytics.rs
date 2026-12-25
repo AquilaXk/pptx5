@@ -65,9 +65,7 @@ pub fn solve_trendline_curve(
             let c0 = coeffs[0];
             let c1 = coeffs[1];
             let r2 = compute_r_squared(&pairs, |x| c0 + c1 * x);
-            let mut samples = Vec::with_capacity(2);
-            samples.push((min_x, c0 + c1 * min_x));
-            samples.push((max_x, c0 + c1 * max_x));
+            let samples = vec![(min_x, c0 + c1 * min_x), (max_x, c0 + c1 * max_x)];
             let eq = if c0 >= 0.0 {
                 format!("y = {:.4}x + {:.4}", c1, c0)
             } else {
@@ -221,8 +219,8 @@ pub fn fit_polynomial_qr(
         for (r, &(x, y)) in pairs.iter().enumerate() {
             b[r] = y - icpt;
             let mut xp = x;
-            for c in 0..cols {
-                a[r][c] = xp;
+            for cell in &mut a[r] {
+                *cell = xp;
                 xp *= x;
             }
         }
@@ -242,8 +240,8 @@ pub fn fit_polynomial_qr(
     for (r, &(x, y)) in pairs.iter().enumerate() {
         b[r] = y;
         let mut xp = 1.0;
-        for c in 0..cols {
-            a[r][c] = xp;
+        for cell in &mut a[r] {
+            *cell = xp;
             xp *= x;
         }
     }
@@ -257,10 +255,7 @@ fn householder_qr_least_squares(
     n: usize,
 ) -> Option<Vec<f64>> {
     for k in 0..n {
-        let mut norm_sq = 0.0;
-        for i in k..m {
-            norm_sq += a[i][k] * a[i][k];
-        }
+        let norm_sq: f64 = a[k..m].iter().map(|row| row[k] * row[k]).sum();
         let norm = norm_sq.sqrt();
         if norm < 1e-13 {
             return None;
@@ -268,8 +263,8 @@ fn householder_qr_least_squares(
         let alpha = if a[k][k] >= 0.0 { -norm } else { norm };
         let mut v = vec![0.0f64; m - k];
         v[0] = a[k][k] - alpha;
-        for i in (k + 1)..m {
-            v[i - k] = a[i][k];
+        for (dst, row) in v[1..].iter_mut().zip(&a[(k + 1)..m]) {
+            *dst = row[k];
         }
         let v_norm_sq: f64 = v.iter().map(|&val| val * val).sum();
         if v_norm_sq < 1e-24 {
@@ -277,13 +272,10 @@ fn householder_qr_least_squares(
         }
 
         for j in k..n {
-            let mut dot = 0.0;
-            for i in k..m {
-                dot += v[i - k] * a[i][j];
-            }
+            let dot: f64 = v.iter().zip(&a[k..m]).map(|(&vk, row)| vk * row[j]).sum();
             let scale = 2.0 * dot / v_norm_sq;
-            for i in k..m {
-                a[i][j] -= scale * v[i - k];
+            for (&vk, row) in v.iter().zip(&mut a[k..m]) {
+                row[j] -= scale * vk;
             }
         }
         let mut b_dot = 0.0;
@@ -422,20 +414,19 @@ pub fn render_chart_data_table(
             emit_chart_label(
                 prims,
                 &cat_lbl,
-                (px0 + (c as f64) * col_w) as i64,
-                table_top_y as i64,
-                col_w as i64,
-                row_h as i64,
-                tbl_font,
-                false,
-                dk1,
-                TextAlign::Center,
-                TextAnchor::Middle,
-                TextVerticalMode::Horz,
-                text_ctx,
-                arena,
-                glyph_cse,
-                explain,
+                [
+                    (px0 + (c as f64) * col_w) as i64,
+                    table_top_y as i64,
+                    col_w as i64,
+                    row_h as i64,
+                ],
+                (tbl_font, false, dk1),
+                (
+                    TextAlign::Center,
+                    TextAnchor::Middle,
+                    TextVerticalMode::Horz,
+                ),
+                (text_ctx, arena, glyph_cse, explain),
             );
         }
     }
@@ -448,10 +439,7 @@ pub fn render_chart_data_table(
             emit_rect_primitive(
                 prims,
                 arena,
-                key_x + 25_400.0,
-                ry + (row_h - sw_sz) * 0.5,
-                sw_sz,
-                sw_sz,
+                [key_x + 25_400.0, ry + (row_h - sw_sz) * 0.5, sw_sz, sw_sz],
                 FillStyle::solid_opaque(clr),
                 None,
             );
@@ -460,20 +448,15 @@ pub fn render_chart_data_table(
             emit_chart_label(
                 prims,
                 &ser.name,
-                (key_x + sw_sz + 45_720.0) as i64,
-                ry as i64,
-                (key_col_w - sw_sz - 57_150.0).max(63_500.0) as i64,
-                row_h as i64,
-                tbl_font,
-                false,
-                dk1,
-                TextAlign::Left,
-                TextAnchor::Middle,
-                TextVerticalMode::Horz,
-                text_ctx,
-                arena,
-                glyph_cse,
-                explain,
+                [
+                    (key_x + sw_sz + 45_720.0) as i64,
+                    ry as i64,
+                    (key_col_w - sw_sz - 57_150.0).max(63_500.0) as i64,
+                    row_h as i64,
+                ],
+                (tbl_font, false, dk1),
+                (TextAlign::Left, TextAnchor::Middle, TextVerticalMode::Horz),
+                (text_ctx, arena, glyph_cse, explain),
             );
 
             let yvals = model.arena.values_of(ser.y_slice);
@@ -484,20 +467,19 @@ pub fn render_chart_data_table(
                     emit_chart_label(
                         prims,
                         &v_txt,
-                        (px0 + (c as f64) * col_w) as i64,
-                        ry as i64,
-                        col_w as i64,
-                        row_h as i64,
-                        tbl_font,
-                        false,
-                        dk1,
-                        TextAlign::Center,
-                        TextAnchor::Middle,
-                        TextVerticalMode::Horz,
-                        text_ctx,
-                        arena,
-                        glyph_cse,
-                        explain,
+                        [
+                            (px0 + (c as f64) * col_w) as i64,
+                            ry as i64,
+                            col_w as i64,
+                            row_h as i64,
+                        ],
+                        (tbl_font, false, dk1),
+                        (
+                            TextAlign::Center,
+                            TextAnchor::Middle,
+                            TextVerticalMode::Horz,
+                        ),
+                        (text_ctx, arena, glyph_cse, explain),
                     );
                 }
             }

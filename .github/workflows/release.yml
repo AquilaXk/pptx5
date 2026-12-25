@@ -113,7 +113,8 @@ jobs:
       - name: Build & Package pptx5-wasm + npm tarball
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
-          cargo build --release --locked --target wasm32-unknown-unknown -p pptx5-wasm
+          RUSTFLAGS="--remap-path-prefix=${GITHUB_WORKSPACE}=/pptx5 --remap-path-prefix=${HOME}=/home" \
+            cargo build --release --locked --target wasm32-unknown-unknown -p pptx5-wasm
           npm run build
           npm run verify:provenance
           NAME="pptx5-${TAG}-wasm32-unknown-unknown"

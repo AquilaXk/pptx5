@@ -13,7 +13,6 @@ pptx5-xml = { workspace = true }
 pptx5-geom = { workspace = true }
 pptx5-model = { workspace = true }
 pptx5-layout = { workspace = true }
-pptx5-query = { workspace = true }
 
 [lib]
 path = "src/lib.rs"

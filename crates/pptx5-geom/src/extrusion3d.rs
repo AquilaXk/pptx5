@@ -13,18 +13,16 @@ pub struct CameraProjector3D {
 
 impl CameraProjector3D {
     pub fn from_angles_and_oblique(
-        lat_deg: f64,
-        lon_deg: f64,
-        rev_deg: f64,
-        fov_deg: f64,
-        oblique_x: f64,
-        oblique_y: f64,
+        angles_fov_deg: [f64; 4],
+        oblique: (f64, f64),
         zoom: f64,
-        center_x: f64,
-        center_y: f64,
+        center: (f64, f64),
         ref_extent: f64,
         z_anchor: f64,
     ) -> Self {
+        let [lat_deg, lon_deg, rev_deg, fov_deg] = angles_fov_deg;
+        let (oblique_x, oblique_y) = oblique;
+        let (center_x, center_y) = center;
         let (sx, cx) = (lat_deg * (PI / 180.0)).sin_cos();
         let (sy, cy) = (-lon_deg * (PI / 180.0)).sin_cos();
         let (sz, cz) = (rev_deg * (PI / 180.0)).sin_cos();
@@ -283,7 +281,12 @@ mod tests {
             closed: true,
         };
         let proj = CameraProjector3D::from_angles_and_oblique(
-            -35.264, 45.0, 0.0, 45.0, 0.0, 0.0, 1.0, 60.0, 40.0, 140.0, 0.0,
+            [-35.264, 45.0, 0.0, 45.0],
+            (0.0, 0.0),
+            1.0,
+            (60.0, 40.0),
+            140.0,
+            0.0,
         );
         let mesh = build_projected_extrusion_mesh(&[rect], &proj, 24.0, true);
         assert!(!mesh.side_walls_back_to_front.is_empty());

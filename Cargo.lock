@@ -81,7 +81,6 @@ dependencies = [
  "pptx5-layout",
  "pptx5-model",
  "pptx5-opc",
- "pptx5-query",
  "pptx5-xml",
 ]
 
@@ -89,10 +88,7 @@ dependencies = [
 name = "pptx5-wasm"
 version = "0.7.0"
 dependencies = [
- "pptx5-engine",
- "pptx5-model",
- "pptx5-opc",
- "pptx5-raster",
+ "pptx5",
 ]
 
 [[package]]

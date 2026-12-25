@@ -3,9 +3,8 @@
 //! and `[first_index, index_count, shape_id, flags]` draw descriptors in contiguous linear memory.
 
 use pptx5_geom::{FlattenedContour, PathArena, SubpathShade};
-use pptx5_layout::{CompiledTextLayout, DecorationKind};
+use pptx5_layout::{ChartPrimitive, CompiledSceneNode, CompiledTextLayout, DecorationKind};
 use pptx5_model::{Affine2D, Emu, FillStyle, PackedRgba, RgbColor, StrokeStyle};
-use pptx5_query::{ChartPrimitive, CompiledSceneNode};
 
 pub const WGSL_SLIDE_SHADER: &str = "
 struct VsIn {

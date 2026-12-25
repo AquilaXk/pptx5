@@ -694,12 +694,11 @@ pub(super) fn build_category_plot_xml(
     chart_type: XlChartType,
     data: &CategoryChartData,
     series_slice: &[CategorySeriesAuthor],
-    ser_idx_offset: usize,
-    col_offset: usize,
-    cat_ax_id: &str,
-    val_ax_id: &str,
-    ser_ax_id: Option<&str>,
+    offsets: (usize, usize),
+    axis_ids: (&str, &str, Option<&str>),
 ) -> XmlElement {
+    let (ser_idx_offset, col_offset) = offsets;
+    let (cat_ax_id, val_ax_id, ser_ax_id) = axis_ids;
     let (
         plot_tag,
         bar_dir,

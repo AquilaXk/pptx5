@@ -8,6 +8,7 @@ use pptx5_geom::{ArenaPathRef, PathArena};
 use pptx5_layout::{
     compile_shape_text_layout, CompiledTextLayout, GlyphCacheKey, LayoutCseStats, TextStyleCascade,
 };
+pub use pptx5_layout::{CompiledTable, CompiledTableBorderSegment, CompiledTableCell};
 use pptx5_model::{
     synthesize_builtin_office_table_style, Affine2D, BorderMask, CellFlags, Emu, FillStyle,
     NineLevelStyleSheet, PropMask, RawShapeStyle, RawTableCell, RawTableNode, RgbColor,
@@ -15,44 +16,6 @@ use pptx5_model::{
     TextVerticalMode, ThemePalette,
 };
 use std::collections::{BTreeMap, HashMap};
-
-#[derive(Debug, Clone)]
-pub struct CompiledTableCell {
-    pub row: u16,
-    pub col: u16,
-    pub grid_span: u16,
-    pub row_span: u16,
-    pub x_emu: i64,
-    pub y_emu: i64,
-    pub w_emu: i64,
-    pub h_emu: i64,
-    pub fill: FillStyle,
-    pub diag_tl_to_br: Option<StrokeStyle>,
-    pub diag_bl_to_tr: Option<StrokeStyle>,
-    pub text_layout: Option<CompiledTextLayout>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct CompiledTableBorderSegment {
-    pub x0_emu: i64,
-    pub y0_emu: i64,
-    pub x1_emu: i64,
-    pub y1_emu: i64,
-    pub stroke: StrokeStyle,
-}
-
-#[derive(Debug, Clone)]
-pub struct CompiledTable {
-    pub rows: usize,
-    pub cols: usize,
-    pub total_w_emu: i64,
-    pub total_h_emu: i64,
-    pub col_x_offsets: Vec<i64>,
-    pub row_y_offsets: Vec<i64>,
-    pub table_bg: FillStyle,
-    pub cells: Vec<CompiledTableCell>,
-    pub border_segments: Vec<CompiledTableBorderSegment>,
-}
 
 #[derive(Clone, Copy, Default)]
 struct CandidateBorder {
@@ -368,7 +331,7 @@ fn build_cell_style_sheet(
         return None;
     }
 
-    let mut sheet = cell.lst_style.clone().unwrap_or_default();
+    let mut sheet = cell.lst_style.as_deref().cloned().unwrap_or_default();
     if has_table_tx_override {
         for lvl in 0..9u8 {
             let entry = &mut sheet.levels[lvl as usize];
@@ -408,13 +371,13 @@ fn build_cell_style_sheet(
 fn compile_single_cell_text(
     cell: &RawTableCell,
     app: &ResolvedCellAppearance,
-    cell_w: i64,
-    cell_h: i64,
+    cell_size: (i64, i64),
     tctx: &mut TextQueryContext<'_>,
     arena: &mut PathArena,
     glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
     stats: &mut LayoutCseStats,
 ) -> CompiledTextLayout {
+    let (cell_w, cell_h) = cell_size;
     let mut bp = cell.body_props.unwrap_or_default();
     bp.l_ins = cell.mar_l;
     bp.r_ins = cell.mar_r;
@@ -446,7 +409,7 @@ fn compile_single_cell_text(
         style_font_color: app.text_color,
         style_font_family: app.font_family.clone(),
         body_props: Some(bp),
-        lst_style: synth_lst,
+        lst_style: synth_lst.map(Box::new),
         paragraphs: Vec::new(),
     };
 
@@ -609,8 +572,7 @@ pub fn compile_table_node(
                         let tl = compile_single_cell_text(
                             cell,
                             app,
-                            cell_w,
-                            probe_h,
+                            (cell_w, probe_h),
                             tctx,
                             arena,
                             glyph_cse,
@@ -736,8 +698,7 @@ pub fn compile_table_node(
                             tl = compile_single_cell_text(
                                 cell,
                                 app,
-                                w_emu,
-                                h_emu,
+                                (w_emu, h_emu),
                                 tctx,
                                 arena,
                                 glyph_cse,

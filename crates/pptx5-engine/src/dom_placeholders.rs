@@ -35,7 +35,7 @@ pub enum PlaceholderKind {
 
 impl PlaceholderKind {
     pub fn from_ooxml(ph_type: Option<&str>, orient: Option<&str>) -> Self {
-        let is_vert = orient.map_or(false, |o| o.eq_ignore_ascii_case("vert"));
+        let is_vert = orient.is_some_and(|o| o.eq_ignore_ascii_case("vert"));
         match ph_type.unwrap_or("obj").trim() {
             "title" if is_vert => Self::VerticalTitle,
             "title" => Self::Title,
@@ -286,7 +286,7 @@ fn ensure_default_ct_for_media(
         el.local_name() == "Default"
             && el
                 .attr("Extension")
-                .map_or(false, |e| e.eq_ignore_ascii_case(ext))
+                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
     });
     if !exists {
         let mut def = XmlElement::new("Default");

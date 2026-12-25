@@ -663,65 +663,85 @@ pub fn synthesize_predefined_table_style(
 
     match family {
         BuiltinTableFamily::NoStyleNoGrid => {
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::None);
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::None),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_all_six_borders(&mut whole.borders, None);
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
         }
         BuiltinTableFamily::TableGrid => {
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::None);
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::None),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_all_six_borders(&mut whole.borders, Some(stroke_solid(dk1, 12_700)));
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
         }
         BuiltinTableFamily::ThemedStyle1 => {
             let acc = primary_base.unwrap_or(dk2);
             let grid_clr = acc.apply_tint(50_000);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::solid_opaque(acc.apply_tint(20_000)));
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(20_000))),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_all_six_borders(&mut whole.borders, Some(stroke_solid(grid_clr, 12_700)));
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(acc.apply_tint(40_000)));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(40_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(acc.apply_tint(40_000)));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(40_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(acc));
-            frow.text_color = Some(lt1);
-            frow.bold = Some(true);
+            let mut frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             frow.borders
                 .set_slot(BorderMask::BOTTOM, Some(stroke_solid(lt1, 25_400)));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(acc, 25_400)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::ThemedStyle2 => {
             let acc = primary_base.unwrap_or(dk2);
             def.table_bg = Some(FillStyle::solid_opaque(acc.apply_tint(20_000)));
 
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::None);
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::None),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             whole
                 .borders
                 .set_slot(BorderMask::INSIDE_H, Some(stroke_solid(lt1, 12_700)));
@@ -731,36 +751,48 @@ pub fn synthesize_predefined_table_style(
             set_outer_four_borders(&mut whole.borders, Some(stroke_solid(lt1, 12_700)));
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(lt1.apply_shade(90_000)));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(lt1.apply_shade(90_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(acc));
-            frow.text_color = Some(lt1);
-            frow.bold = Some(true);
+            let frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.fill = Some(FillStyle::solid_opaque(acc.apply_shade(75_000)));
-            lrow.text_color = Some(lt1);
-            lrow.bold = Some(true);
+            let lrow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_shade(75_000))),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::LightStyle1 => {
             let acc = primary_base.unwrap_or(dk1);
             let bdr = stroke_solid(acc, 12_700);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::None);
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::None),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             whole.borders.set_slot(BorderMask::TOP, Some(bdr));
             whole.borders.set_slot(BorderMask::BOTTOM, Some(bdr));
             whole.borders.set_slot(BorderMask::LEFT, None);
@@ -774,44 +806,58 @@ pub fn synthesize_predefined_table_style(
             } else {
                 dk1.apply_tint(12_000)
             };
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(band_clr));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(band_clr)),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(band_clr));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(band_clr)),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::None);
-            frow.text_color = Some(dk1);
-            frow.bold = Some(true);
+            let mut frow = TablePartStyle {
+                fill: Some(FillStyle::None),
+                text_color: Some(dk1),
+                bold: Some(true),
+                ..Default::default()
+            };
             frow.borders.set_slot(BorderMask::BOTTOM, Some(bdr));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.bold = Some(true);
-            lrow.text_color = Some(acc);
+            let mut lrow = TablePartStyle {
+                bold: Some(true),
+                text_color: Some(acc),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(acc, 25_400)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.bold = Some(true);
-            fcol.text_color = Some(acc);
+            let fcol = TablePartStyle {
+                bold: Some(true),
+                text_color: Some(acc),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
-            lcol.text_color = Some(acc);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                text_color: Some(acc),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::LightStyle2 => {
             let acc = primary_base.unwrap_or(dk1);
             let bdr = stroke_solid(acc, 12_700);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::None);
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::None),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_outer_four_borders(&mut whole.borders, Some(bdr));
             whole.borders.set_slot(BorderMask::INSIDE_H, None);
             whole.borders.set_slot(BorderMask::INSIDE_V, None);
@@ -822,107 +868,145 @@ pub fn synthesize_predefined_table_style(
             b1h.borders.set_slot(BorderMask::BOTTOM, Some(bdr));
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(acc.apply_tint(20_000)));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(20_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(acc));
-            frow.text_color = Some(lt1);
-            frow.bold = Some(true);
+            let frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(acc, 25_400)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::LightStyle3 => {
             let acc = primary_base.unwrap_or(dk1);
             let bdr = stroke_solid(acc.apply_tint(50_000), 12_700);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::None);
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::None),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_all_six_borders(&mut whole.borders, Some(bdr));
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
             let band_clr = acc.apply_tint(20_000);
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(band_clr));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(band_clr)),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(band_clr));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(band_clr)),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::None);
-            frow.text_color = Some(acc);
-            frow.bold = Some(true);
+            let mut frow = TablePartStyle {
+                fill: Some(FillStyle::None),
+                text_color: Some(acc),
+                bold: Some(true),
+                ..Default::default()
+            };
             frow.borders
                 .set_slot(BorderMask::BOTTOM, Some(stroke_solid(acc, 25_400)));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(acc, 25_400)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::MediumStyle1 => {
             let acc = primary_base.unwrap_or(dk1);
             let bdr = stroke_solid(acc.apply_tint(60_000), 12_700);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::solid_opaque(lt1));
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(lt1)),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_outer_four_borders(&mut whole.borders, Some(bdr));
             whole.borders.set_slot(BorderMask::INSIDE_H, Some(bdr));
             whole.borders.set_slot(BorderMask::INSIDE_V, None);
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(acc.apply_tint(20_000)));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(20_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(acc.apply_tint(20_000)));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(20_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(acc));
-            frow.text_color = Some(lt1);
-            frow.bold = Some(true);
+            let frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(acc, 25_400)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::MediumStyle2 => {
@@ -936,54 +1020,70 @@ pub fn synthesize_predefined_table_style(
                     })
             });
             let w_st = stroke_solid(lt1, 12_700);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::solid_opaque(acc.apply_tint(20_000)));
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(20_000))),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_all_six_borders(&mut whole.borders, Some(w_st));
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(acc.apply_tint(40_000)));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(40_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(acc.apply_tint(40_000)));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(40_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(acc));
-            frow.text_color = Some(lt1);
-            frow.bold = Some(true);
+            let mut frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             frow.borders
                 .set_slot(BorderMask::BOTTOM, Some(stroke_solid(lt1, 38_100)));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.fill = Some(FillStyle::solid_opaque(acc));
-            lrow.text_color = Some(lt1);
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(lt1, 38_100)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.fill = Some(FillStyle::solid_opaque(acc));
-            fcol.text_color = Some(lt1);
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.fill = Some(FillStyle::solid_opaque(acc));
-            lcol.text_color = Some(lt1);
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::MediumStyle3 => {
             let acc = primary_base.unwrap_or(dk1);
             let st = stroke_solid(dk1, 12_700);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::solid_opaque(lt1));
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(lt1)),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             whole.borders.set_slot(BorderMask::TOP, Some(st));
             whole.borders.set_slot(BorderMask::BOTTOM, Some(st));
             whole.borders.set_slot(BorderMask::LEFT, None);
@@ -992,184 +1092,246 @@ pub fn synthesize_predefined_table_style(
             whole.borders.set_slot(BorderMask::INSIDE_V, None);
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(dk1.apply_tint(20_000)));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(dk1.apply_tint(20_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(dk1.apply_tint(20_000)));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(dk1.apply_tint(20_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(acc));
-            frow.text_color = Some(lt1);
-            frow.bold = Some(true);
+            let mut frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             frow.borders
                 .set_slot(BorderMask::BOTTOM, Some(stroke_solid(dk1, 25_400)));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(dk1, 25_400)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.fill = Some(FillStyle::solid_opaque(acc.apply_shade(75_000)));
-            fcol.text_color = Some(lt1);
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_shade(75_000))),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::MediumStyle4 => {
             let acc = primary_base.unwrap_or(dk1);
             let bdr = stroke_solid(acc, 12_700);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::solid_opaque(acc.apply_tint(20_000)));
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(20_000))),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_all_six_borders(&mut whole.borders, Some(bdr));
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(acc.apply_tint(40_000)));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(40_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(acc.apply_tint(40_000)));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(40_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(acc.apply_tint(20_000)));
-            frow.text_color = Some(acc.apply_shade(55_000));
-            frow.bold = Some(true);
+            let mut frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(acc.apply_tint(20_000))),
+                text_color: Some(acc.apply_shade(55_000)),
+                bold: Some(true),
+                ..Default::default()
+            };
             frow.borders
                 .set_slot(BorderMask::BOTTOM, Some(stroke_solid(acc, 25_400)));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.fill = Some(FillStyle::solid_opaque(dk1.apply_tint(25_000)));
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(dk1.apply_tint(25_000))),
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(acc, 25_400)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
         BuiltinTableFamily::DarkStyle1 => {
             let base = primary_base.unwrap_or(dk1);
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::solid_opaque(base.apply_tint(25_000)));
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(25_000))),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_all_six_borders(&mut whole.borders, None);
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(base.apply_tint(45_000)));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(45_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(base.apply_tint(45_000)));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(45_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
-            fcol.text_color = Some(dk1);
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(62_000))),
+                text_color: Some(dk1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
-            lcol.text_color = Some(dk1);
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(62_000))),
+                text_color: Some(dk1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(base));
-            frow.text_color = Some(lt1);
-            frow.bold = Some(true);
+            let mut frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             frow.borders
                 .set_slot(BorderMask::BOTTOM, Some(stroke_solid(lt1, 19_050)));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut nw = TablePartStyle::default();
-            nw.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
-            nw.text_color = Some(lt1);
-            nw.bold = Some(true);
+            let nw = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(62_000))),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::NwCell as usize] = Some(nw);
 
-            let mut ne = TablePartStyle::default();
-            ne.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
-            ne.text_color = Some(lt1);
-            ne.bold = Some(true);
+            let ne = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(62_000))),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::NeCell as usize] = Some(ne);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.fill = Some(FillStyle::solid_opaque(base));
-            lrow.text_color = Some(lt1);
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(lt1, 19_050)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut sw = TablePartStyle::default();
-            sw.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
-            sw.text_color = Some(dk1);
-            sw.bold = Some(true);
+            let sw = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(62_000))),
+                text_color: Some(dk1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::SwCell as usize] = Some(sw);
 
-            let mut se = TablePartStyle::default();
-            se.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
-            se.text_color = Some(dk1);
-            se.bold = Some(true);
+            let se = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(base.apply_tint(62_000))),
+                text_color: Some(dk1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::SeCell as usize] = Some(se);
         }
         BuiltinTableFamily::DarkStyle2 => {
             let hdr_clr = primary_base.unwrap_or(dk1);
             let body_clr = secondary_base.unwrap_or(dk2);
 
-            let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::solid_opaque(body_clr.apply_tint(20_000)));
-            whole.text_color = Some(dk1);
+            let mut whole = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(body_clr.apply_tint(20_000))),
+                text_color: Some(dk1),
+                ..Default::default()
+            };
             set_all_six_borders(&mut whole.borders, None);
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
-            let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(body_clr.apply_tint(40_000)));
+            let b1h = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(body_clr.apply_tint(40_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
-            let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(body_clr.apply_tint(40_000)));
+            let b1v = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(body_clr.apply_tint(40_000))),
+                ..Default::default()
+            };
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
-            let mut frow = TablePartStyle::default();
-            frow.fill = Some(FillStyle::solid_opaque(hdr_clr));
-            frow.text_color = Some(lt1);
-            frow.bold = Some(true);
+            let frow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(hdr_clr)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
-            let mut lrow = TablePartStyle::default();
-            lrow.fill = Some(FillStyle::solid_opaque(body_clr));
-            lrow.text_color = Some(lt1);
-            lrow.bold = Some(true);
+            let mut lrow = TablePartStyle {
+                fill: Some(FillStyle::solid_opaque(body_clr)),
+                text_color: Some(lt1),
+                bold: Some(true),
+                ..Default::default()
+            };
             lrow.borders
                 .set_slot(BorderMask::TOP, Some(stroke_solid(lt1, 25_400)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
-            let mut fcol = TablePartStyle::default();
-            fcol.bold = Some(true);
+            let fcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
-            let mut lcol = TablePartStyle::default();
-            lcol.bold = Some(true);
+            let lcol = TablePartStyle {
+                bold: Some(true),
+                ..Default::default()
+            };
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
         }
     }

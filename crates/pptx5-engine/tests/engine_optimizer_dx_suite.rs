@@ -336,10 +336,7 @@ fn fluent_dx_builder_diff_validate_template_merge_pdf_a11y_bm25_and_storyboard()
             s.title("Quarterly Architecture {{quarter}}")?;
             s.shape_inches(
                 PresetId::from_name("roundRect").expect("roundRect"),
-                1.0,
-                2.0,
-                4.0,
-                1.5,
+                [1.0, 2.0, 4.0, 1.5],
                 Some(RgbColor {
                     r: 30,
                     g: 64,
@@ -354,10 +351,7 @@ fn fluent_dx_builder_diff_validate_template_merge_pdf_a11y_bm25_and_storyboard()
             s.title("Performance Benchmarks")?;
             s.shape_inches(
                 PresetId::from_name("ellipse").expect("ellipse"),
-                2.0,
-                2.5,
-                3.0,
-                1.5,
+                [2.0, 2.5, 3.0, 1.5],
                 Some(RgbColor {
                     r: 16,
                     g: 185,

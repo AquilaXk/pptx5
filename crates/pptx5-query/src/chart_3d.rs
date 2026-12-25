@@ -183,10 +183,7 @@ pub fn emit_3d_bar_solid(
                     emit_rect_primitive(
                         prims,
                         arena,
-                        x,
-                        y + h * t0,
-                        w,
-                        (h * (t1 - t0)).max(1.0),
+                        [x, y + h * t0, w, (h * (t1 - t0)).max(1.0)],
                         FillStyle::solid_opaque(band_c),
                         None,
                     );
@@ -194,10 +191,7 @@ pub fn emit_3d_bar_solid(
                     emit_rect_primitive(
                         prims,
                         arena,
-                        x + w * t0,
-                        y,
-                        (w * (t1 - t0)).max(1.0),
-                        h,
+                        [x + w * t0, y, (w * (t1 - t0)).max(1.0), h],
                         FillStyle::solid_opaque(band_c),
                         None,
                     );
@@ -266,10 +260,7 @@ pub fn emit_3d_bar_solid(
             emit_rect_primitive(
                 prims,
                 arena,
-                x,
-                y,
-                w,
-                h,
+                [x, y, w, h],
                 FillStyle::solid_opaque(front_c),
                 None,
             );
@@ -345,7 +336,8 @@ pub fn render_pie_3d(
         cur_ang += sweep;
     }
 
-    let mut rim_quads: Vec<(f64, [(f64, f64); 4], RgbColor)> = Vec::new();
+    type RimQuad = (f64, [(f64, f64); 4], RgbColor);
+    let mut rim_quads: Vec<RimQuad> = Vec::new();
     for &(_, a0, a1, clr, exp_pct) in &slices {
         let mid = 0.5 * (a0 + a1);
         let exp_r = (exp_pct / 100.0).clamp(0.0, 0.45) * rx * 0.45;
@@ -480,20 +472,14 @@ pub fn render_pie_3d(
                 emit_chart_label(
                     prims,
                     &lbl,
-                    lx as i64,
-                    ly as i64,
-                    600_000,
-                    220_000,
-                    1_100,
-                    false,
-                    dk1,
-                    TextAlign::Center,
-                    TextAnchor::Middle,
-                    TextVerticalMode::Horz,
-                    text_ctx,
-                    arena,
-                    glyph_cse,
-                    explain,
+                    [lx as i64, ly as i64, 600_000, 220_000],
+                    (1_100, false, dk1),
+                    (
+                        TextAlign::Center,
+                        TextAnchor::Middle,
+                        TextVerticalMode::Horz,
+                    ),
+                    (text_ctx, arena, glyph_cse, explain),
                 );
             }
         }
@@ -716,10 +702,7 @@ pub fn render_of_pie_chart(
                     emit_rect_primitive(
                         prims,
                         arena,
-                        bx,
-                        cur_y,
-                        bw,
-                        sh.max(9_525.0),
+                        [bx, cur_y, bw, sh.max(9_525.0)],
                         FillStyle::solid_opaque(*sclr),
                         Some(sep_st),
                     );
@@ -728,20 +711,15 @@ pub fn render_of_pie_chart(
                     emit_chart_label(
                         prims,
                         sname,
-                        (bx + bw + 25_400.0) as i64,
-                        cur_y as i64,
-                        450_000,
-                        sh as i64,
-                        800,
-                        false,
-                        dk1,
-                        TextAlign::Left,
-                        TextAnchor::Middle,
-                        TextVerticalMode::Horz,
-                        text_ctx,
-                        arena,
-                        glyph_cse,
-                        explain,
+                        [
+                            (bx + bw + 25_400.0) as i64,
+                            cur_y as i64,
+                            450_000,
+                            sh as i64,
+                        ],
+                        (800, false, dk1),
+                        (TextAlign::Left, TextAnchor::Middle, TextVerticalMode::Horz),
+                        (text_ctx, arena, glyph_cse, explain),
                     );
                 }
                 cur_y += sh;

@@ -39,19 +39,13 @@ impl SmartArtFamily {
         if lower.contains("radial") || lower.contains("target") {
             return Self::RadialHub;
         }
-        if lower.contains("cycle")
-            || lower.contains("gear")
-            || alg_hints.iter().any(|h| *h == "cycle")
-        {
+        if lower.contains("cycle") || lower.contains("gear") || alg_hints.contains(&"cycle") {
             return Self::CycleOrbit;
         }
         if lower.contains("chevron") || lower.contains("accentprocess") || lower.contains("arrow") {
             return Self::ChevronProcess;
         }
-        if lower.contains("snake")
-            || lower.contains("bending")
-            || alg_hints.iter().any(|h| *h == "snake")
-        {
+        if lower.contains("snake") || lower.contains("bending") || alg_hints.contains(&"snake") {
             return Self::BendingSnakeProcess;
         }
         if lower.contains("matrix") || lower.contains("grid") {
@@ -60,7 +54,7 @@ impl SmartArtFamily {
         if lower.contains("funnel") {
             return Self::FunnelStack;
         }
-        if lower.contains("pyramid") || alg_hints.iter().any(|h| *h == "pyra") {
+        if lower.contains("pyramid") || alg_hints.contains(&"pyra") {
             return Self::PyramidStack;
         }
         if lower.contains("venn") {

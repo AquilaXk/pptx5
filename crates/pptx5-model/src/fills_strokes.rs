@@ -10,6 +10,7 @@ use crate::{
 use pptx5_xml::XmlElement;
 use std::collections::BTreeMap;
 
+/// Outer drop-shadow parameters parsed from DrawingML `a:outerShdw`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OuterShadowSpec {
     pub color: RgbColor,
@@ -20,6 +21,7 @@ pub struct OuterShadowSpec {
     pub rot_with_shape: bool,
 }
 
+/// Inner shadow parameters parsed from DrawingML `a:innerShdw`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InnerShadowSpec {
     pub color: RgbColor,
@@ -29,6 +31,7 @@ pub struct InnerShadowSpec {
     pub dir_60k: i32,
 }
 
+/// Outer glow halo radius and color parsed from `a:glow`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GlowSpec {
     pub color: RgbColor,
@@ -36,6 +39,7 @@ pub struct GlowSpec {
     pub rad: Emu,
 }
 
+/// Vertical reflection fade, distance, and skew parameters parsed from `a:reflection`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReflectionSpec {
     pub blur_rad: Emu,
@@ -45,6 +49,7 @@ pub struct ReflectionSpec {
     pub end_pos_100k: i32,
 }
 
+/// Shape top/bottom bevel width, height, and preset profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Bevel3DSpec {
     pub top_w: Emu,
@@ -55,6 +60,7 @@ pub struct Bevel3DSpec {
     pub contour_color: Option<RgbColor>,
 }
 
+/// Aggregated non-drop-shadow visual effects attached to a shape `a:effectLst`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ExtraShapeEffects {
     pub inner_shadow: Option<InnerShadowSpec>,
@@ -66,6 +72,7 @@ pub struct ExtraShapeEffects {
 }
 
 impl ExtraShapeEffects {
+    /// Returns `true` when no glow, soft edge, reflection, inner shadow, blur, or bevel is active.
     pub fn is_empty(&self) -> bool {
         self.inner_shadow.is_none()
             && self.glow.is_none()
@@ -75,6 +82,7 @@ impl ExtraShapeEffects {
             && self.three_d.is_none()
     }
 
+    /// Computes the maximum extra bounding-box halo margin in EMU needed for rasterizing active effects.
     pub fn halo_margin_emu(&self) -> i64 {
         let mut m = 0i64;
         if let Some(g) = self.glow {
@@ -93,6 +101,7 @@ impl ExtraShapeEffects {
     }
 }
 
+/// Parses an `a:outerShdw` element inside `a:effectLst` with theme and placeholder color resolution.
 pub fn parse_outer_shadow(
     shdw: &XmlElement,
     theme: &ThemePalette,
@@ -114,6 +123,7 @@ pub fn parse_outer_shadow(
     })
 }
 
+/// Parses glow, soft edge, reflection, inner shadow, blur, and 3D bevel effects from a shape properties node.
 pub fn parse_extra_shape_effects(
     sp_pr: &XmlElement,
     theme: &ThemePalette,
@@ -197,6 +207,7 @@ pub fn parse_extra_shape_effects(
     out
 }
 
+/// Single color stop along a DrawingML gradient ramp (`pos_pct` in 0..=100_000).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GradientStop {
     pub pos_100k: i32,
@@ -204,6 +215,7 @@ pub struct GradientStop {
     pub alpha: u8,
 }
 
+/// Linear or path (radial/rectangular/shape) DrawingML gradient geometry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GradientKind {
     Linear {
@@ -238,6 +250,7 @@ pub enum GradientKind {
     },
 }
 
+/// Image source crop percentages (1/1000th of a percent) from `a:srcRect`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CropRectPct {
     pub left_100k: i32,
@@ -247,10 +260,12 @@ pub struct CropRectPct {
 }
 
 impl CropRectPct {
+    /// Returns `true` when all four crop margins are zero.
     pub fn is_identity(&self) -> bool {
         self.left_100k == 0 && self.top_100k == 0 && self.right_100k == 0 && self.bottom_100k == 0
     }
 
+    /// Parses `l`, `t`, `r`, and `b` crop percentages from an `a:srcRect` XML element.
     pub fn from_xml(el: &XmlElement) -> Self {
         Self {
             left_100k: el.attr_i32("l").unwrap_or(0),
@@ -261,8 +276,10 @@ impl CropRectPct {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Axis mirroring mode for tiled blip fills (`a:tile/@flip`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TileFlipMode {
+    #[default]
     None,
     X,
     Y,
@@ -270,6 +287,7 @@ pub enum TileFlipMode {
 }
 
 impl TileFlipMode {
+    /// Parses an OOXML `ST_TileFlipMode` attribute value.
     pub fn from_xml(s: Option<&str>) -> Self {
         match s {
             Some("x") => Self::X,
@@ -280,8 +298,10 @@ impl TileFlipMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Nine-point anchor alignment used by tiled blips and shadows (`ST_RectAlignment`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RectAlign {
+    #[default]
     TopLeft,
     Top,
     TopRight,
@@ -294,6 +314,7 @@ pub enum RectAlign {
 }
 
 impl RectAlign {
+    /// Parses an OOXML `ST_TileFlipMode` attribute value.
     pub fn from_xml(s: Option<&str>) -> Self {
         match s {
             Some("t") => Self::Top,
@@ -308,6 +329,7 @@ impl RectAlign {
         }
     }
 
+    /// Returns normalized `(x, y)` anchor fractions in `0.0..=1.0` for this alignment.
     pub fn anchor_factors(self) -> (f64, f64) {
         match self {
             Self::TopLeft => (0.0, 0.0),
@@ -323,6 +345,7 @@ impl RectAlign {
     }
 }
 
+/// Offset, scale, flip, and alignment parameters for tiled image fills (`a:tile`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BlipTileSpec {
     pub tx: Emu,
@@ -333,6 +356,7 @@ pub struct BlipTileSpec {
     pub algn: RectAlign,
 }
 
+/// Color adjustment modifiers (luminance, contrast, grayscale, duotone, alpha) on an image blip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BlipColorEffects {
     pub lum_bright_100k: i32,
@@ -343,6 +367,7 @@ pub struct BlipColorEffects {
 }
 
 impl BlipColorEffects {
+    /// Returns `true` when all four crop margins are zero.
     pub fn is_identity(&self) -> bool {
         self.lum_bright_100k == 0
             && self.lum_contrast_100k == 0
@@ -352,6 +377,7 @@ impl BlipColorEffects {
     }
 }
 
+/// Resolved image fill descriptor referencing an OPC relationship ID, crop, tiling, and filter chain.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BlipFillSpec {
     pub rel_id: String,
@@ -365,6 +391,7 @@ pub struct BlipFillSpec {
     pub dpi: u32,
 }
 
+/// DrawingML shape or text fill variant (`noFill`, solid, gradient, blip, pattern, or group inherit).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FillStyle {
     None,
@@ -387,11 +414,13 @@ pub enum FillStyle {
 }
 
 impl FillStyle {
+    /// Constructs a fully opaque solid fill from an RGB color.
     #[inline]
     pub const fn solid_opaque(color: RgbColor) -> Self {
         Self::Solid { color, alpha: 255 }
     }
 
+    /// Prefixes any embedded OPC relationship ID when merging master/layout shapes into a slide.
     pub fn prefix_rel_ids(&mut self, prefix: &str) {
         if let Self::Blip(ref mut b) = self {
             if !b.rel_id.is_empty() && !b.rel_id.contains("::") {
@@ -406,6 +435,7 @@ impl FillStyle {
     }
 }
 
+/// Stroke compound line multiplicity (`sng`, `dbl`, `thickThin`, `thinThick`, `tri`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompoundLineKind {
     Single,
@@ -416,6 +446,7 @@ pub enum CompoundLineKind {
 }
 
 impl CompoundLineKind {
+    /// Parses an OOXML `ST_TileFlipMode` attribute value.
     pub fn from_xml(s: Option<&str>) -> Self {
         match s {
             Some("dbl") => Self::Double,
@@ -427,6 +458,7 @@ impl CompoundLineKind {
     }
 }
 
+/// DrawingML preset stroke dash pattern (`ST_PresetLineDashVal`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DashPreset {
     Solid,
@@ -461,6 +493,7 @@ impl DashPreset {
         }
     }
 
+    /// Returns dash/gap length multipliers in units of stroke width.
     pub fn multipliers(self) -> &'static [f64] {
         match self {
             Self::Solid | Self::Compound(_) | Self::Custom(_, _) => &[],
@@ -477,6 +510,7 @@ impl DashPreset {
         }
     }
 
+    /// Writes dash/gap length multipliers into a caller-provided stack buffer.
     pub fn dynamic_multipliers(self, buf: &mut [f64; 8]) -> &[f64] {
         if let Self::Custom(pairs, cnt) = self {
             let n = (cnt as usize).min(4);
@@ -490,6 +524,7 @@ impl DashPreset {
         }
     }
 
+    /// Formats this dash preset as an SVG `stroke-dasharray` string for the given pixel width.
     pub fn svg_dasharray(self, width_px: f64) -> Option<String> {
         let mut buf = [0.0f64; 8];
         let m = self.dynamic_multipliers(&mut buf);
@@ -502,6 +537,7 @@ impl DashPreset {
     }
 }
 
+/// Line-end arrow width or length size tier (`sm`, `med`, `lg`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArrowEndSize {
     Sm,
@@ -510,6 +546,7 @@ pub enum ArrowEndSize {
 }
 
 impl ArrowEndSize {
+    /// Parses an OOXML `ST_TileFlipMode` attribute value.
     pub fn from_xml(s: Option<&str>) -> Self {
         match s {
             Some("sm") => Self::Sm,
@@ -518,6 +555,7 @@ impl ArrowEndSize {
         }
     }
 
+    /// Returns the stroke-width scaling factor corresponding to this arrow size tier.
     pub fn multiplier(self) -> f64 {
         match self {
             Self::Sm => 2.2,
@@ -527,6 +565,7 @@ impl ArrowEndSize {
     }
 }
 
+/// Geometric silhouette of a DrawingML line-end arrowhead (`ST_LineEndType`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArrowShape {
     Triangle,
@@ -536,6 +575,7 @@ pub enum ArrowShape {
     OpenArrow,
 }
 
+/// Resolved arrowhead shape combined with its width and length size tiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArrowEndKind {
     None,
@@ -563,6 +603,7 @@ impl ArrowEndKind {
         }
     }
 
+    /// Parses an `a:headEnd` or `a:tailEnd` XML element into an `ArrowEndKind`.
     pub fn from_element(el: Option<&XmlElement>) -> Self {
         let e = match el {
             Some(x) => x,
@@ -591,6 +632,7 @@ impl ArrowEndKind {
         }
     }
 
+    /// Unpacks a non-empty arrowhead into `(shape, width_mult, length_mult)`.
     pub fn unpack(self) -> Option<(ArrowShape, f64, f64)> {
         match self {
             Self::None => None,
@@ -604,6 +646,7 @@ impl ArrowEndKind {
     }
 }
 
+/// Resolved DrawingML outline stroke specification (`a:ln`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StrokeStyle {
     pub color: RgbColor,
@@ -621,6 +664,7 @@ impl Default for StrokeStyle {
 }
 
 impl StrokeStyle {
+    /// Constructs a solid opaque single-line stroke with the given color and EMU width.
     pub fn solid(color: RgbColor, width: Emu) -> Self {
         Self {
             color,
@@ -633,6 +677,7 @@ impl StrokeStyle {
     }
 }
 
+/// All 54 ECMA-376 preset pattern fill names (`ST_PresetPatternVal`).
 pub const ALL_54_PRESET_PATTERNS: [&str; 54] = [
     "pct5",
     "pct10",
@@ -690,6 +735,7 @@ pub const ALL_54_PRESET_PATTERNS: [&str; 54] = [
     "zigZag",
 ];
 
+/// Returns the canonical 8x8 foreground bitboard for an ECMA-376 preset pattern name.
 pub fn pattern_bitboard_8x8(prst: &str) -> u64 {
     match prst.trim() {
         "pct5" => 0x0000_0008_0000_0080,
@@ -713,10 +759,10 @@ pub fn pattern_bitboard_8x8(prst: &str) -> u64 {
         "pct95" => 0xFFFF_FFF7_FFFF_FF7F,
         "horz" => 0xFF00_0000_FF00_0000,
         "vert" => 0x1111_1111_1111_1111,
-        "ltHorz" => 0xFF00_FF00_FF00_FF00,
-        "ltVert" => 0x5555_5555_5555_5555,
-        "dkHorz" | "wdHorz" => 0xFFFF_00FF_FFFF_00FF,
-        "dkVert" | "wdVert" => 0x7777_7777_7777_7777,
+        "ltHorz" => 0x0000_00FF_0000_00FF,
+        "ltVert" => 0x1111_1111_1111_1111,
+        "dkHorz" | "wdHorz" => 0xFFFF_0000_FFFF_0000,
+        "dkVert" | "wdVert" => 0x3333_3333_3333_3333,
         "narHorz" => 0x00FF_00FF_00FF_00FF,
         "narVert" => 0xAAAA_AAAA_AAAA_AAAA,
         "dashHorz" => 0x0000_0F00_0000_F000,
@@ -735,8 +781,8 @@ pub fn pattern_bitboard_8x8(prst: &str) -> u64 {
         "diagCross" => 0x8142_2418_1824_4281,
         "smCheck" => 0x3333_CCCC_3333_CCCC,
         "lgCheck" => 0x0F0F_0F0F_F0F0_F0F0,
-        "smGrid" => 0x55FF_55FF_55FF_55FF,
-        "lgGrid" => 0xFF11_1111_FF11_1111,
+        "smGrid" => 0xFF11_1111_FF11_1111,
+        "lgGrid" => 0xFF01_0101_0101_0101,
         "dotGrid" => 0x5500_0100_5500_0100,
         "smConfetti" => 0x0220_0801_4004_1080,
         "lgConfetti" => 0x0C30_30C0_030C_C003,
@@ -757,6 +803,7 @@ pub fn pattern_bitboard_8x8(prst: &str) -> u64 {
     }
 }
 
+/// Samples whether pixel `(x mod 8, y mod 8)` uses the foreground color in an 8x8 pattern bitboard.
 #[inline(always)]
 pub const fn sample_pattern_bit(bitboard: u64, x: u32, y: u32) -> bool {
     let bit_idx = ((y & 7) << 3) | (x & 7);
@@ -781,6 +828,7 @@ fn find_svg_blip_rel_id(blip: &XmlElement) -> Option<String> {
     None
 }
 
+/// Parses a single fill element (`solidFill`, `gradFill`, `blipFill`, `pattFill`, `noFill`, `grpFill`) with placeholder color substitution.
 pub fn parse_single_fill_element_with_ph(
     el: &XmlElement,
     theme: &ThemePalette,
@@ -999,6 +1047,7 @@ pub fn parse_single_fill_element_with_ph(
     }
 }
 
+/// Finds and parses the first DrawingML fill child inside a container element with placeholder color substitution.
 pub fn parse_fill_from_container_with_ph(
     container: &XmlElement,
     theme: &ThemePalette,
@@ -1023,6 +1072,7 @@ pub fn parse_fill_from_container_with_ph(
     None
 }
 
+/// Finds and parses the first DrawingML fill child inside a container element.
 pub fn parse_fill_from_container(
     container: &XmlElement,
     theme: &ThemePalette,
@@ -1031,6 +1081,7 @@ pub fn parse_fill_from_container(
     parse_fill_from_container_with_ph(container, theme, color_map, None)
 }
 
+/// Parses an `a:ln` outline element with optional placeholder color substitution.
 pub fn parse_stroke_element_with_ph(
     ln: &XmlElement,
     theme: &ThemePalette,
@@ -1093,22 +1144,11 @@ pub fn parse_stroke_element_with_ph(
     })
 }
 
+/// Parses an `a:ln` outline element against a theme and color map.
 pub fn parse_stroke_element(
     ln: &XmlElement,
     theme: &ThemePalette,
     color_map: &BTreeMap<String, String>,
 ) -> Option<StrokeStyle> {
     parse_stroke_element_with_ph(ln, theme, color_map, None)
-}
-
-impl Default for TileFlipMode {
-    fn default() -> Self {
-        Self::None
-    }
-}
-
-impl Default for RectAlign {
-    fn default() -> Self {
-        Self::TopLeft
-    }
 }

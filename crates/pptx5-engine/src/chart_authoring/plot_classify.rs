@@ -2,9 +2,7 @@ use super::*;
 use crate::LegendPos;
 use pptx5_xml::{XmlDocument, XmlElement, XmlNode};
 
-pub(super) fn classify_category_plot_attrs(
-    t: XlChartType,
-) -> (
+pub(super) type CategoryPlotAttrs = (
     &'static str,
     Option<&'static str>,
     Option<&'static str>,
@@ -15,7 +13,9 @@ pub(super) fn classify_category_plot_attrs(
     bool,
     bool,
     bool,
-) {
+);
+
+pub(super) fn classify_category_plot_attrs(t: XlChartType) -> CategoryPlotAttrs {
     match t {
         XlChartType::ThreeDArea => (
             "c:area3DChart",

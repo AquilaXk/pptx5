@@ -6,9 +6,8 @@
 
 use crate::{ExplainPlan, Projection, SceneQuery, TextQueryContext};
 use pptx5_geom::{ArenaPathRef, PathArena, SubpathFlags, SubpathShade};
-use pptx5_layout::{
-    compile_shape_text_layout, CompiledTextLayout, GlyphCacheKey, LayoutCseStats, TextStyleCascade,
-};
+use pptx5_layout::{compile_shape_text_layout, GlyphCacheKey, LayoutCseStats, TextStyleCascade};
+pub use pptx5_layout::{ChartPrimitive, CompiledChart};
 use pptx5_model::{
     Affine2D, Angle60k, ArrowEndKind, AxisFlags, AxisPos, BarGrouping, ChartPlotGroup,
     ChartSeriesModel, ChartSpaceModel, DashPreset, Emu, ErrorBarAmount, ErrorBarDir, FillStyle,
@@ -23,30 +22,6 @@ mod cartesian;
 mod radial_and_legend;
 use cartesian::*;
 use radial_and_legend::*;
-
-#[derive(Debug, Clone)]
-pub enum ChartPrimitive {
-    Path {
-        path_ref: ArenaPathRef,
-        fill: FillStyle,
-        stroke: Option<StrokeStyle>,
-    },
-    Text {
-        x_emu: i64,
-        y_emu: i64,
-        layout: CompiledTextLayout,
-    },
-}
-
-#[derive(Debug, Clone)]
-pub struct CompiledChart {
-    pub total_w_emu: i64,
-    pub total_h_emu: i64,
-    pub primitives: Vec<ChartPrimitive>,
-    pub series_count: usize,
-    pub points_compiled: usize,
-    pub points_pruned_by_viewport: usize,
-}
 
 #[derive(Clone, Copy)]
 pub(crate) struct NiceScale {
@@ -337,13 +312,11 @@ pub(crate) fn series_primary_color(
 pub(crate) fn emit_rect_primitive(
     prims: &mut Vec<ChartPrimitive>,
     arena: &mut PathArena,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+    rect: [f64; 4],
     fill: FillStyle,
     stroke: Option<StrokeStyle>,
 ) {
+    let [x, y, w, h] = rect;
     if w <= 0.5 || h <= 0.5 {
         return;
     }
@@ -439,14 +412,14 @@ pub(crate) fn emit_polyline_primitive(
 pub(crate) fn emit_marker_primitive(
     prims: &mut Vec<ChartPrimitive>,
     arena: &mut PathArena,
-    cx: f64,
-    cy: f64,
+    center: (f64, f64),
     r_emu: f64,
-    sym: MarkerSymbol,
-    auto_idx: usize,
+    sym_info: (MarkerSymbol, usize),
     fill: FillStyle,
     stroke: Option<StrokeStyle>,
 ) {
+    let (cx, cy) = center;
+    let (sym, auto_idx) = sym_info;
     let eff_sym = match sym {
         MarkerSymbol::None => return,
         MarkerSymbol::Auto => match auto_idx % 4 {
@@ -522,21 +495,20 @@ pub(crate) fn emit_marker_primitive(
 pub(crate) fn emit_chart_label(
     prims: &mut Vec<ChartPrimitive>,
     text: &str,
-    x_emu: i64,
-    y_emu: i64,
-    w_emu: i64,
-    h_emu: i64,
-    font_size_100pt: u32,
-    bold: bool,
-    color: RgbColor,
-    align: TextAlign,
-    anchor: TextAnchor,
-    vert: TextVerticalMode,
-    text_ctx: &mut Option<&mut TextQueryContext<'_>>,
-    arena: &mut PathArena,
-    glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
-    explain: &mut ExplainPlan,
+    rect: [i64; 4],
+    font: (u32, bool, RgbColor),
+    layout_opts: (TextAlign, TextAnchor, TextVerticalMode),
+    sink: (
+        &mut Option<&mut TextQueryContext<'_>>,
+        &mut PathArena,
+        &mut HashMap<GlyphCacheKey, ArenaPathRef>,
+        &mut ExplainPlan,
+    ),
 ) {
+    let [x_emu, y_emu, w_emu, h_emu] = rect;
+    let (font_size_100pt, bold, color) = font;
+    let (align, anchor, vert) = layout_opts;
+    let (text_ctx, arena, glyph_cse, explain) = sink;
     if text.trim().is_empty() || w_emu <= 6_350 || h_emu <= 6_350 {
         return;
     }
@@ -545,23 +517,27 @@ pub(crate) fn emit_chart_label(
         None => return,
     };
 
-    let mut r_patch = RunStylePatch::default();
-    r_patch.font_size_hundredths_pt = font_size_100pt;
-    r_patch.bold = bold;
-    r_patch.color = Some(color);
-    r_patch.text_fill = Some(FillStyle::solid_opaque(color));
-    r_patch.latin_font = Some(tctx.theme_minor_font.to_string());
-    r_patch.mask.set(
-        RunPropMask::FONT_SIZE
-            | RunPropMask::BOLD
-            | RunPropMask::COLOR
-            | RunPropMask::TEXT_FILL
-            | RunPropMask::LATIN_FONT,
-    );
+    let r_patch = RunStylePatch {
+        font_size_hundredths_pt: font_size_100pt,
+        bold,
+        color: Some(color),
+        text_fill: Some(FillStyle::solid_opaque(color)),
+        latin_font: Some(tctx.theme_minor_font.to_string()),
+        mask: RunPropMask(
+            RunPropMask::FONT_SIZE
+                | RunPropMask::BOLD
+                | RunPropMask::COLOR
+                | RunPropMask::TEXT_FILL
+                | RunPropMask::LATIN_FONT,
+        ),
+        ..Default::default()
+    };
 
-    let mut p_style = TextLevelStyle::default();
-    p_style.align = align;
-    p_style.p_mask.set(ParaPropMask::ALIGN);
+    let p_style = TextLevelStyle {
+        align,
+        p_mask: ParaPropMask(ParaPropMask::ALIGN),
+        ..Default::default()
+    };
 
     let para = ParagraphModel {
         level: 0,
@@ -576,14 +552,16 @@ pub(crate) fn emit_chart_label(
         }],
     };
 
-    let mut bp = TextBodyProps::default();
-    bp.l_ins = Emu(0);
-    bp.r_ins = Emu(0);
-    bp.t_ins = Emu(0);
-    bp.b_ins = Emu(0);
-    bp.anchor = anchor;
-    bp.wrap = false;
-    bp.vert = vert;
+    let bp = TextBodyProps {
+        l_ins: Emu(0),
+        r_ins: Emu(0),
+        t_ins: Emu(0),
+        b_ins: Emu(0),
+        anchor,
+        wrap: false,
+        vert,
+        ..Default::default()
+    };
 
     let synth_shape = RawShapeStyle {
         id: 0,
@@ -660,16 +638,14 @@ pub(crate) fn eval_error_delta(amount: ErrorBarAmount, val: f64, series_vals: &[
 pub(crate) fn emit_vertical_error_bar(
     prims: &mut Vec<ChartPrimitive>,
     arena: &mut PathArena,
-    cx: f64,
-    val: f64,
-    delta: f64,
-    dir: ErrorBarDir,
-    end_cap: bool,
+    bar: (f64, f64, f64),
+    dir_cap: (ErrorBarDir, bool),
     stroke: Option<StrokeStyle>,
-    y_scale: NiceScale,
-    py0: f64,
-    ph: f64,
+    plot_y: (NiceScale, f64, f64),
 ) {
+    let (cx, val, delta) = bar;
+    let (dir, end_cap) = dir_cap;
+    let (y_scale, py0, ph) = plot_y;
     let hi_v = match dir {
         ErrorBarDir::Both | ErrorBarDir::Plus => val + delta,
         ErrorBarDir::Minus => val,
@@ -716,14 +692,14 @@ pub(crate) struct LegendEntry {
 }
 pub fn compile_chart_node(
     model: &ChartSpaceModel,
-    box_size_emu: (i64, i64),
-    world_affine: &Affine2D,
+    placement: ((i64, i64), &Affine2D),
     query: &SceneQuery,
     text_ctx: &mut Option<&mut TextQueryContext<'_>>,
     arena: &mut PathArena,
     glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
     explain: &mut ExplainPlan,
 ) -> CompiledChart {
+    let (box_size_emu, world_affine) = placement;
     let total_w = box_size_emu.0.max(381_000);
     let total_h = box_size_emu.1.max(285_750);
     let wf = total_w as f64;
@@ -785,10 +761,7 @@ pub fn compile_chart_node(
         emit_rect_primitive(
             &mut prims,
             arena,
-            0.0,
-            0.0,
-            wf,
-            hf,
+            [0.0, 0.0, wf, hf],
             model.chart_bg.clone().unwrap_or(FillStyle::None),
             model.chart_border,
         );
@@ -802,20 +775,19 @@ pub fn compile_chart_node(
             emit_chart_label(
                 &mut prims,
                 &tm.text,
-                (wf * 0.03) as i64,
-                (hf * 0.015) as i64,
-                (wf * 0.94) as i64,
-                th as i64,
-                tm.font_size_hundredths_pt,
-                tm.bold,
-                tm.color.unwrap_or(dk1),
-                TextAlign::Center,
-                TextAnchor::Middle,
-                TextVerticalMode::Horz,
-                text_ctx,
-                arena,
-                glyph_cse,
-                explain,
+                [
+                    (wf * 0.03) as i64,
+                    (hf * 0.015) as i64,
+                    (wf * 0.94) as i64,
+                    th as i64,
+                ],
+                (tm.font_size_hundredths_pt, tm.bold, tm.color.unwrap_or(dk1)),
+                (
+                    TextAlign::Center,
+                    TextAnchor::Middle,
+                    TextVerticalMode::Horz,
+                ),
+                (text_ctx, arena, glyph_cse, explain),
             );
         }
     }
@@ -962,10 +934,7 @@ pub fn compile_chart_node(
         emit_rect_primitive(
             &mut prims,
             arena,
-            px0,
-            py0,
-            pw,
-            ph,
+            [px0, py0, pw, ph],
             model.plot_bg.clone().unwrap_or(FillStyle::None),
             model.plot_border,
         );
@@ -1140,21 +1109,17 @@ pub fn compile_chart_node(
         render_pie_or_doughnut(
             model,
             &model.plots[0],
-            px0,
-            py0,
-            pw,
-            ph,
-            &palette,
-            dk1,
-            lt1,
-            need_fill_stroke,
-            need_text,
-            text_ctx,
-            arena,
-            glyph_cse,
-            &mut prims,
-            &mut points_compiled,
-            explain,
+            [px0, py0, pw, ph],
+            (&palette, dk1, lt1),
+            (need_fill_stroke, need_text),
+            (
+                text_ctx,
+                arena,
+                glyph_cse,
+                &mut prims,
+                &mut points_compiled,
+                explain,
+            ),
         );
     } else if is_treemap_or_funnel {
         render_treemap_or_funnel(
@@ -1198,25 +1163,18 @@ pub fn compile_chart_node(
     } else {
         render_cartesian_plots(
             model,
-            label_font_100pt,
-            px0,
-            py0,
-            pw,
-            ph,
-            y_axis_title.as_deref(),
-            &palette,
-            dk1,
-            world_affine,
-            query,
-            need_fill_stroke,
-            need_text,
-            text_ctx,
-            arena,
-            glyph_cse,
-            &mut prims,
-            &mut points_compiled,
-            &mut points_pruned,
-            explain,
+            [px0, py0, pw, ph],
+            (label_font_100pt, y_axis_title.as_deref(), &palette, dk1),
+            (world_affine, query, need_fill_stroke, need_text),
+            (
+                text_ctx,
+                arena,
+                glyph_cse,
+                &mut prims,
+                &mut points_compiled,
+                &mut points_pruned,
+                explain,
+            ),
         );
     }
 

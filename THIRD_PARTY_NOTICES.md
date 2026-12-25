@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-`pptx5` has **zero external Rust runtime or build crate dependencies** (`Cargo.lock` contains only the 9 internal workspace crates).
+`pptx5` has **zero external Rust runtime or build crate dependencies** (`Cargo.lock` contains only the 11 internal workspace crates).
 
 This repository vendors black-box `.pptx` test fixtures under `tests/fixtures/upstream_samples/` strictly for automated parsing, layout, rendering, round-trip, and regression testing. Every vendored fixture is sourced from permissive open-source repositories (MIT or Apache-2.0 only) and tracked by SHA-256 in `tests/fixtures/upstream_samples/MANIFEST.sha256.tsv`.
 

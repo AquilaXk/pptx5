@@ -118,8 +118,10 @@ pub fn decode_svg_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
     };
 
     let mut surface = RasterSurface::new(out_w, out_h, PackedRgba::TRANSPARENT);
-    let mut init_state = SvgStyleState::default();
-    init_state.affine = root_affine;
+    let mut init_state = SvgStyleState {
+        affine: root_affine,
+        ..Default::default()
+    };
     apply_svg_element_style(&doc.root, &mut init_state);
     render_svg_children(&doc.root, init_state, &mut surface, 0);
 

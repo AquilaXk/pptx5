@@ -5,15 +5,17 @@
 //! flat NDC `Float32`/`Uint32` triangle batches, 64-bit `DirtyTileBitboard` disjoint rect spans,
 //! sub-2ms incremental dirty-rect editing, hit-testing, and lossless `.pptx` round-trip export.
 
-use pptx5_engine::{
+use pptx5::engine::{
     ChartValuePatchBuilder, EditCommand, Emu, IncrementalSlideEditor, PresentationSession,
     RgbColor, WGSL_SLIDE_SHADER,
 };
-use pptx5_opc::ArchiveLimits;
+use pptx5::opc::ArchiveLimits;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+/// Extended DX inspection, Copilot, accessibility, and PDF WASM exports.
 pub mod dx_exports;
+/// Interactive slide editor, shape authoring, chart, HTML table, and search WASM exports.
 pub mod editor_abi;
 
 pub(crate) struct WasmSessionSlot {
@@ -41,7 +43,7 @@ impl WasmRegistry {
 }
 
 thread_local! {
-    pub(crate) static STAGING_BUFFER: RefCell<Vec<u8>> = RefCell::new(Vec::new());
+    pub(crate) static STAGING_BUFFER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     pub(crate) static REGISTRY: RefCell<WasmRegistry> = RefCell::new(WasmRegistry::new());
 }
 
@@ -55,8 +57,10 @@ pub(crate) fn refresh_dirty_flat(slot: &mut WasmSessionSlot) {
     }
 }
 
+/// Maximum allowed byte length for the shared WASM linear-memory staging buffer (256 MiB).
 pub const MAX_WASM_STAGING_BYTES: usize = 256 * 1024 * 1024;
 
+/// Allocates and zeroes `byte_len` bytes in the WASM staging buffer, returning its pointer or null if oversized.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_staging_alloc(byte_len: usize) -> *mut u8 {
     if byte_len > MAX_WASM_STAGING_BYTES {
@@ -70,11 +74,13 @@ pub extern "C" fn pptx5_staging_alloc(byte_len: usize) -> *mut u8 {
     })
 }
 
+/// Returns the current byte length of the WASM staging buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_staging_len() -> usize {
     STAGING_BUFFER.with(|cell| cell.borrow().len())
 }
 
+/// Opens a `.pptx` archive from the staging buffer and returns a non-zero session handle (`0` on error).
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_session_open_staged() -> u32 {
     let opened = STAGING_BUFFER.with(|cell| {
@@ -105,6 +111,7 @@ pub extern "C" fn pptx5_session_open_staged() -> u32 {
     })
 }
 
+/// Closes an active session handle and frees its framebuffer and export buffers.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_session_close(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -116,6 +123,7 @@ pub extern "C" fn pptx5_session_close(handle: u32) -> u32 {
     })
 }
 
+/// Returns the total number of slides in session `handle`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_count(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -127,6 +135,7 @@ pub extern "C" fn pptx5_slide_count(handle: u32) -> u32 {
     })
 }
 
+/// Returns the presentation slide width in EMU for session `handle`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_width_emu(handle: u32) -> i64 {
     REGISTRY.with(|rc| {
@@ -138,6 +147,7 @@ pub extern "C" fn pptx5_slide_width_emu(handle: u32) -> i64 {
     })
 }
 
+/// Returns the presentation slide height in EMU for session `handle`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_height_emu(handle: u32) -> i64 {
     REGISTRY.with(|rc| {
@@ -149,6 +159,7 @@ pub extern "C" fn pptx5_slide_height_emu(handle: u32) -> i64 {
     })
 }
 
+/// Registers a staged NUL-delimited `family\0<font-bytes>` TrueType/OpenType face into session `handle`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_register_font_staged(
     handle: u32,
@@ -193,6 +204,7 @@ pub extern "C" fn pptx5_register_font_staged(
     })
 }
 
+/// Mounts `slide_index` at `dpi` into the session's incremental dirty-rect editor framebuffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_editor_mount_slide(handle: u32, slide_index: u32, dpi: f64) -> u32 {
     REGISTRY.with(|rc| {
@@ -219,6 +231,7 @@ pub extern "C" fn pptx5_editor_mount_slide(handle: u32, slide_index: u32, dpi: f
     })
 }
 
+/// Returns the mounted slide framebuffer width in pixels.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_width(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -231,6 +244,7 @@ pub extern "C" fn pptx5_fb_width(handle: u32) -> u32 {
     })
 }
 
+/// Returns the mounted slide framebuffer height in pixels.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_height(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -243,6 +257,7 @@ pub extern "C" fn pptx5_fb_height(handle: u32) -> u32 {
     })
 }
 
+/// Returns a zero-copy pointer to the mounted RGBA8 framebuffer bytes.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_rgba_ptr(handle: u32) -> *const u8 {
     REGISTRY.with(|rc| {
@@ -255,6 +270,7 @@ pub extern "C" fn pptx5_fb_rgba_ptr(handle: u32) -> *const u8 {
     })
 }
 
+/// Returns the byte length of the mounted RGBA8 framebuffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_rgba_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -267,6 +283,7 @@ pub extern "C" fn pptx5_fb_rgba_len(handle: u32) -> usize {
     })
 }
 
+/// Returns a zero-copy pointer to the mounted BGRA8 (`u32`) framebuffer words for WebGPU uploads.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_bgra_ptr(handle: u32) -> *const u32 {
     REGISTRY.with(|rc| {
@@ -279,6 +296,7 @@ pub extern "C" fn pptx5_fb_bgra_ptr(handle: u32) -> *const u32 {
     })
 }
 
+/// Returns the `u32` word count of the mounted BGRA8 framebuffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_bgra_word_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -291,6 +309,7 @@ pub extern "C" fn pptx5_fb_bgra_word_len(handle: u32) -> usize {
     })
 }
 
+/// Returns the 64-bit dirty tile bitboard mask from the most recent incremental update.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_bitboard(handle: u32) -> u64 {
     REGISTRY.with(|rc| {
@@ -303,6 +322,7 @@ pub extern "C" fn pptx5_dirty_bitboard(handle: u32) -> u64 {
     })
 }
 
+/// Returns the number of dirty tiles re-rasterized by the last incremental edit.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_tiles(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -315,6 +335,7 @@ pub extern "C" fn pptx5_dirty_tiles(handle: u32) -> u32 {
     })
 }
 
+/// Returns the number of dirty pixels re-rasterized by the last incremental edit.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_pixels(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -327,6 +348,7 @@ pub extern "C" fn pptx5_dirty_pixels(handle: u32) -> u32 {
     })
 }
 
+/// Returns the number of coalesced disjoint dirty rectangles in the last update.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_rect_count(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -338,6 +360,7 @@ pub extern "C" fn pptx5_dirty_rect_count(handle: u32) -> u32 {
     })
 }
 
+/// Returns a pointer to packed `[x, y, width, height]` `u32` dirty rectangle tuples.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_rects_ptr(handle: u32) -> *const u32 {
     REGISTRY.with(|rc| {
@@ -349,6 +372,7 @@ pub extern "C" fn pptx5_dirty_rects_ptr(handle: u32) -> *const u32 {
     })
 }
 
+/// Hit-tests pixel coordinates `(x_px, y_px)` on the mounted slide, returning the topmost shape ID or `0`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_hit_test_px(handle: u32, x_px: f64, y_px: f64) -> u32 {
     REGISTRY.with(|rc| {
@@ -400,6 +424,7 @@ fn apply_single_cmd(handle: u32, build_fn: impl FnOnce(usize) -> EditCommand) ->
     })
 }
 
+/// Moves `shape_id` to `(x_emu, y_emu)` on the mounted slide with incremental dirty-rect re-rendering.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_move_shape(handle: u32, shape_id: u32, x_emu: i64, y_emu: i64) -> u32 {
     apply_single_cmd(handle, |slide_index| EditCommand::MoveShape {
@@ -410,6 +435,7 @@ pub extern "C" fn pptx5_edit_move_shape(handle: u32, shape_id: u32, x_emu: i64, 
     })
 }
 
+/// Resizes `shape_id` to `(cx_emu, cy_emu)` on the mounted slide with incremental dirty-rect re-rendering.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_resize_shape(
     handle: u32,
@@ -425,6 +451,7 @@ pub extern "C" fn pptx5_edit_resize_shape(
     })
 }
 
+/// Updates the solid RGB fill (`0xRRGGBB`) of `shape_id` on the mounted slide.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_fill_rgb(handle: u32, shape_id: u32, rgb_hex24: u32) -> u32 {
     let color = RgbColor {
@@ -439,6 +466,7 @@ pub extern "C" fn pptx5_edit_fill_rgb(handle: u32, shape_id: u32, rgb_hex24: u32
     })
 }
 
+/// Replaces the plain text of `shape_id` using UTF-8 text from the staging buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_text_staged(handle: u32, shape_id: u32) -> u32 {
     let text_opt = STAGING_BUFFER.with(|cell| {
@@ -456,6 +484,7 @@ pub extern "C" fn pptx5_edit_text_staged(handle: u32, shape_id: u32) -> u32 {
     })
 }
 
+/// Patches a single numeric chart point value in `chart_shape_id` and re-renders dirty tiles.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_chart_value(
     handle: u32,
@@ -476,6 +505,7 @@ pub extern "C" fn pptx5_edit_chart_value(
     })
 }
 
+/// Undoes the most recent edit command and updates the mounted framebuffer incrementally.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_undo(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -501,6 +531,7 @@ pub extern "C" fn pptx5_edit_undo(handle: u32) -> u32 {
     })
 }
 
+/// Redoes the most recently undone edit command and updates the mounted framebuffer incrementally.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_redo(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -526,6 +557,7 @@ pub extern "C" fn pptx5_edit_redo(handle: u32) -> u32 {
     })
 }
 
+/// Compiles the mounted slide into flat NDC WebGPU vertex, index, and draw-command buffers.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_compile(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -544,6 +576,7 @@ pub extern "C" fn pptx5_webgpu_compile(handle: u32) -> u32 {
     })
 }
 
+/// Returns a pointer to compiled WebGPU `[x, y, r, g, b, a]` `f32` vertex data.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_vertices_ptr(handle: u32) -> *const f32 {
     REGISTRY.with(|rc| {
@@ -557,6 +590,7 @@ pub extern "C" fn pptx5_webgpu_vertices_ptr(handle: u32) -> *const f32 {
     })
 }
 
+/// Returns the `f32` element count of the compiled WebGPU vertex buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_vertices_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -570,6 +604,7 @@ pub extern "C" fn pptx5_webgpu_vertices_len(handle: u32) -> usize {
     })
 }
 
+/// Returns a pointer to the compiled WebGPU `u32` triangle index buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_indices_ptr(handle: u32) -> *const u32 {
     REGISTRY.with(|rc| {
@@ -583,6 +618,7 @@ pub extern "C" fn pptx5_webgpu_indices_ptr(handle: u32) -> *const u32 {
     })
 }
 
+/// Returns the `u32` element count of the compiled WebGPU triangle index buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_indices_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -596,6 +632,7 @@ pub extern "C" fn pptx5_webgpu_indices_len(handle: u32) -> usize {
     })
 }
 
+/// Returns a pointer to packed `[first_index, index_count, shape_id, flags]` WebGPU draw commands.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_draws_ptr(handle: u32) -> *const u32 {
     REGISTRY.with(|rc| {
@@ -609,6 +646,7 @@ pub extern "C" fn pptx5_webgpu_draws_ptr(handle: u32) -> *const u32 {
     })
 }
 
+/// Returns the `u32` element count of the WebGPU draw command buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_draws_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -622,16 +660,19 @@ pub extern "C" fn pptx5_webgpu_draws_len(handle: u32) -> usize {
     })
 }
 
+/// Returns a pointer to the static UTF-8 WGSL vertex/fragment shader source.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_wgsl_ptr() -> *const u8 {
     WGSL_SLIDE_SHADER.as_ptr()
 }
 
+/// Returns the byte length of the static WGSL shader source.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_wgsl_len() -> usize {
     WGSL_SLIDE_SHADER.len()
 }
 
+/// Serializes session `handle` as a lossless `.pptx` archive into `export_buf`, returning byte length.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_pptx(handle: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -651,6 +692,7 @@ pub extern "C" fn pptx5_export_pptx(handle: u32) -> usize {
     })
 }
 
+/// Renders `slide_index` as standalone SVG UTF-8 into `export_buf`, returning byte length.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_svg(handle: u32, slide_index: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -671,6 +713,7 @@ pub extern "C" fn pptx5_export_svg(handle: u32, slide_index: u32) -> usize {
     })
 }
 
+/// Returns a zero-copy pointer to session `handle`'s most recent export buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_ptr(handle: u32) -> *const u8 {
     REGISTRY.with(|rc| {
@@ -682,6 +725,7 @@ pub extern "C" fn pptx5_export_ptr(handle: u32) -> *const u8 {
     })
 }
 
+/// Creates a new blank presentation with `(width_emu, height_emu)` dimensions, returning its handle.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_session_new_blank(width_emu: i64, height_emu: i64) -> u32 {
     let session = match PresentationSession::new_blank(Emu(width_emu), Emu(height_emu)) {
@@ -708,6 +752,7 @@ pub extern "C" fn pptx5_session_new_blank(width_emu: i64, height_emu: i64) -> u3
     })
 }
 
+/// Appends a new slide using `layout_index` and returns its zero-based slide index (`u32::MAX` on error).
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_add(handle: u32, layout_index: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -723,6 +768,7 @@ pub extern "C" fn pptx5_slide_add(handle: u32, layout_index: u32) -> u32 {
     })
 }
 
+/// Deletes `slide_index` from session `handle`, returning `1` on success or `0` on failure.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_delete(handle: u32, slide_index: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -739,6 +785,7 @@ pub extern "C" fn pptx5_slide_delete(handle: u32, slide_index: u32) -> u32 {
     })
 }
 
+/// Returns the number of click-triggered SMIL animation steps on `slide_index`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_anim_step_count(handle: u32, slide_index: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -751,7 +798,7 @@ pub extern "C" fn pptx5_anim_step_count(handle: u32, slide_index: u32) -> u32 {
     })
 }
 
-fn store_surface_rgba(slot: &mut WasmSessionSlot, surf: &pptx5_engine::RasterSurface) -> usize {
+fn store_surface_rgba(slot: &mut WasmSessionSlot, surf: &pptx5::engine::RasterSurface) -> usize {
     slot.preview_w = surf.width;
     slot.preview_h = surf.height;
     slot.preview_rgba.clear();
@@ -762,6 +809,7 @@ fn store_surface_rgba(slot: &mut WasmSessionSlot, surf: &pptx5_engine::RasterSur
     slot.preview_rgba.len()
 }
 
+/// Renders an animation preview frame at `(click_step, elapsed_ms)` into the preview RGBA buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_anim_seek_rgba(
     handle: u32,
@@ -788,6 +836,7 @@ pub extern "C" fn pptx5_anim_seek_rgba(
     })
 }
 
+/// Renders a slide transition preview frame at normalized `progress` (`0.0..=1.0`) into the preview RGBA buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_transition_preview_rgba(
     handle: u32,
@@ -814,6 +863,7 @@ pub extern "C" fn pptx5_transition_preview_rgba(
     })
 }
 
+/// Returns a pointer to the preview RGBA8 framebuffer bytes.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_preview_rgba_ptr(handle: u32) -> *const u8 {
     REGISTRY.with(|rc| {
@@ -825,6 +875,7 @@ pub extern "C" fn pptx5_preview_rgba_ptr(handle: u32) -> *const u8 {
     })
 }
 
+/// Returns the byte length of the preview RGBA8 framebuffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_preview_rgba_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -836,6 +887,7 @@ pub extern "C" fn pptx5_preview_rgba_len(handle: u32) -> usize {
     })
 }
 
+/// Returns the width in pixels of the preview RGBA8 framebuffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_preview_width(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -847,6 +899,7 @@ pub extern "C" fn pptx5_preview_width(handle: u32) -> u32 {
     })
 }
 
+/// Returns the height in pixels of the preview RGBA8 framebuffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_preview_height(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -858,6 +911,7 @@ pub extern "C" fn pptx5_preview_height(handle: u32) -> u32 {
     })
 }
 
+/// Exports session `handle` as a self-contained HTML5 slide player into `export_buf`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_html_player(handle: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -878,6 +932,7 @@ pub extern "C" fn pptx5_export_html_player(handle: u32) -> usize {
     })
 }
 
+/// Exports session `handle` as an OpenDocument Presentation (`.odp`) archive into `export_buf`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_odp(handle: u32) -> usize {
     REGISTRY.with(|rc| {

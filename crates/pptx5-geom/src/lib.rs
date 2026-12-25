@@ -2,21 +2,32 @@
 //! Clean-room ECMA-376 DrawingML Geometry Engine:
 //! 17-operator Guide Evaluator, 187 Preset Geometries, <a:custGeom> Compiler, and PathArena.
 
+/// Contiguous path command arena and adaptive curve flattener.
 pub mod arena;
+/// Custom DrawingML `<a:custGeom>` guide and path compiler.
 pub mod custom_geom;
+/// 3D perspective camera projector and side-wall extrusion mesh builder.
 pub mod extrusion3d;
+/// 3D polygon triangulation, ear clipping, and Blinn-Phong triangle shading pipeline.
 pub mod mesh3d_pipeline;
+/// 2D Bezier evaluation, arc-length, stroke expansion, clipping, and simplification.
 pub mod path_ops;
 
 pub use mesh3d_pipeline::{
     build_regular_polygon, extrude_and_shade_polygon_3d, triangulate_polygon_ear_clipping, Mat4,
     Material3D, ProjectedShadedTriangle, Vec3,
 };
+/// Compact `PresetId` index covering all 187 OOXML preset shape geometries.
 pub mod preset_id;
+/// 3D bevel, arc, wedge, bracket, and callout preset geometry compilers.
 pub mod presets_3d_arcs_callouts;
+/// Block arrow, chevron, and connector preset geometry compilers.
 pub mod presets_arrows;
+/// All 29 ECMA-376 flowchart preset geometry compilers.
 pub mod presets_flowchart;
+/// Rectangle, frame, tab, regular polygon, star, seal, and math preset compilers.
 pub mod presets_rects_polys;
+/// All 41 DrawingML WordArt (`a:prstTxWarp`) non-linear text warp evaluators.
 pub mod text_warps;
 
 pub use arena::{
@@ -46,7 +57,9 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::fmt;
 
+/// OOXML fixed-point angle units per degree (`60_000` units = 1°).
 pub const UNITS_PER_DEGREE: f64 = 60_000.0;
+/// Full 360-degree circle expressed in OOXML 60,000ths of a degree (`21_600_000`).
 pub const FULL_CIRCLE_60K: i64 = 21_600_000;
 
 /// Errors returned during OOXML geometry formula parsing or evaluation.
@@ -68,11 +81,13 @@ impl fmt::Display for GeomError {
 
 impl std::error::Error for GeomError {}
 
+/// Symbol environment for evaluating ECMA-376 DrawingML 17-operator geometry guide formulas.
 pub struct GuideTable {
     vars: BTreeMap<String, i64>,
 }
 
 impl GuideTable {
+    /// Initializes built-in OOXML geometry constants (`w`, `h`, `ss`, `ls`, `cd2`, etc.) for `(width, height)`.
     pub fn from_bbox(width: i64, height: i64) -> Self {
         let mut vars = BTreeMap::new();
         let ss = width.min(height);
@@ -119,10 +134,12 @@ impl GuideTable {
         Self { vars }
     }
 
+    /// Binds guide variable `name` to `value`.
     pub fn set(&mut self, name: &str, value: i64) {
         self.vars.insert(name.to_string(), value);
     }
 
+    /// Resolves either a signed integer literal or a named guide variable.
     pub fn resolve(&self, token: &str) -> Result<i64, GeomError> {
         if let Ok(num) = token.parse::<i64>() {
             return Ok(num);
@@ -133,12 +150,14 @@ impl GuideTable {
             .ok_or_else(|| GeomError::UnknownSymbol(token.to_string()))
     }
 
+    /// Evaluates guide formula `fmla` and stores the resulting integer under `name`.
     pub fn eval_and_bind(&mut self, name: &str, fmla: &str) -> Result<i64, GeomError> {
         let val = self.eval(fmla)?;
         self.set(name, val);
         Ok(val)
     }
 
+    /// Evaluates a single ECMA-376 DrawingML guide formula string (e.g. `"*/ w 1 2"`).
     pub fn eval(&self, fmla: &str) -> Result<i64, GeomError> {
         let parts: Vec<&str> = fmla.split_whitespace().collect();
         if parts.is_empty() {

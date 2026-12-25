@@ -258,8 +258,8 @@ pub fn simplify_polyline_dp(pts: &[Vec2], epsilon: f64) -> Vec<Vec2> {
         let b = pts[hi];
         let mut best_d = -1.0f64;
         let mut best_i = lo;
-        for i in (lo + 1)..hi {
-            let d = point_to_segment_distance(pts[i], a, b);
+        for (i, &pt) in pts.iter().enumerate().take(hi).skip(lo + 1) {
+            let d = point_to_segment_distance(pt, a, b);
             if d > best_d {
                 best_d = d;
                 best_i = i;

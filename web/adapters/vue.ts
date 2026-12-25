@@ -5,6 +5,7 @@ import {
   type ZOrderCommand,
 } from "../pptx5-editor";
 import type { RenderBackendTarget } from "../pptx5-bridge";
+import { HtmlCanvas2dSink, type HtmlCanvasLike } from "../renderers";
 import type { Pptx5SdkExtendedWasm, SdkResult } from "../pptx5-sdk";
 
 export interface VueReactiveRefLike<TValue> {
@@ -13,6 +14,8 @@ export interface VueReactiveRefLike<TValue> {
 
 export interface Pptx5VueComposable<TSnapshotRef extends VueReactiveRefLike<EditorViewSnapshot>> {
   readonly state: TSnapshotRef;
+  readonly attachCanvas: (canvas: HtmlCanvasLike | null) => void;
+  readonly attachRenderTarget: (target: RenderBackendTarget | undefined) => void;
   readonly nextSlide: () => SdkResult<EditorViewSnapshot>;
   readonly previousSlide: () => SdkResult<EditorViewSnapshot>;
   readonly goToSlide: (slideIndex: number) => SdkResult<EditorViewSnapshot>;
@@ -31,6 +34,14 @@ export interface Pptx5VueComposable<TSnapshotRef extends VueReactiveRefLike<Edit
   readonly unmount: () => void;
 }
 
+function isCanvasLike(value: unknown): value is HtmlCanvasLike {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { getContext?: unknown }).getContext === "function"
+  );
+}
+
 export function createPptx5VueController<
   TSnapshotRef extends VueReactiveRefLike<EditorViewSnapshot>,
 >(options: {
@@ -40,18 +51,23 @@ export function createPptx5VueController<
   readonly initialSlide?: number;
   readonly dpi?: number;
   readonly renderTarget?: RenderBackendTarget;
+  readonly canvas?: HtmlCanvasLike;
 }): SdkResult<Pptx5VueComposable<TSnapshotRef>> {
+  const initialTarget =
+    options.renderTarget ??
+    (options.canvas ? new HtmlCanvas2dSink(options.canvas).asRenderTarget() : undefined);
   const mounted = Pptx5InteractiveEditor.mountFromBytes({
     wasm: options.wasm,
     pptxBytes: options.pptxBytes,
     initialSlide: options.initialSlide,
     dpi: options.dpi,
-    renderTarget: options.renderTarget,
+    renderTarget: initialTarget,
   });
   if (!mounted.ok) {
     return mounted;
   }
   const editor = mounted.value;
+  let boundCanvas: HtmlCanvasLike | null = options.canvas ?? null;
   const stateRef = options.createRef(editor.snapshot());
   const stopWatch = editor.subscribe((next) => {
     stateRef.value = next;
@@ -59,6 +75,22 @@ export function createPptx5VueController<
 
   const controller: Pptx5VueComposable<TSnapshotRef> = {
     state: stateRef,
+    attachCanvas: (canvas) => {
+      if (canvas === null) {
+        boundCanvas = null;
+        editor.attachRenderTarget(undefined);
+        return;
+      }
+      if (boundCanvas === canvas) {
+        return;
+      }
+      boundCanvas = canvas;
+      editor.attachRenderTarget(new HtmlCanvas2dSink(canvas).asRenderTarget());
+    },
+    attachRenderTarget: (target) => {
+      boundCanvas = null;
+      editor.attachRenderTarget(target);
+    },
     nextSlide: () => editor.selectSlide(stateRef.value.activeSlideIndex + 1),
     previousSlide: () => editor.selectSlide(stateRef.value.activeSlideIndex - 1),
     goToSlide: (idx) => editor.selectSlide(idx),
@@ -78,6 +110,7 @@ export function createPptx5VueController<
     redo: () => editor.redo(),
     toPptxBytes: () => editor.exportPptxBytes(),
     unmount: () => {
+      boundCanvas = null;
       stopWatch();
       editor.dispose();
     },
@@ -94,6 +127,7 @@ export interface VueRuntimeLike {
 
 /**
  * Factory returning a mountable Vue 3 component descriptor without bundling Vue as a dependency.
+ * Automatically binds `HtmlCanvas2dSink` via the template `ref` callback and renders live slide pixels.
  */
 export function definePptx5VueCanvasComponent(vue: VueRuntimeLike) {
   return {
@@ -103,12 +137,16 @@ export function definePptx5VueCanvasComponent(vue: VueRuntimeLike) {
       pptxBytes: { required: true },
       initialSlide: { default: 0 },
       dpi: { default: 96 },
+      canvas: { default: undefined },
+      renderTarget: { default: undefined },
     },
     setup(props: {
       readonly wasm: Pptx5SdkExtendedWasm;
       readonly pptxBytes: Uint8Array;
       readonly initialSlide?: number;
       readonly dpi?: number;
+      readonly canvas?: HtmlCanvasLike;
+      readonly renderTarget?: RenderBackendTarget;
     }) {
       const created = createPptx5VueController({
         wasm: props.wasm,
@@ -116,20 +154,35 @@ export function definePptx5VueCanvasComponent(vue: VueRuntimeLike) {
         createRef: (initial) => vue.ref(initial),
         initialSlide: props.initialSlide,
         dpi: props.dpi,
+        canvas: props.canvas,
+        renderTarget: props.renderTarget,
       });
       if (!created.ok) {
-        throw new Error(created.reason);
+        throw new Error(created.error);
       }
       const ctrl = created.value;
+      const canvasRef = vue.ref<HtmlCanvasLike | null>(props.canvas ?? null);
+      const bindCanvasRef = (el: unknown): void => {
+        if (isCanvasLike(el)) {
+          canvasRef.value = el;
+          ctrl.attachCanvas(el);
+        } else if (el === null) {
+          canvasRef.value = null;
+        }
+      };
       vue.onBeforeUnmount(() => ctrl.unmount());
       return () =>
         vue.h("canvas", {
+          ref: bindCanvasRef,
+          width: ctrl.state.value.canvasWidthPx || 1280,
+          height: ctrl.state.value.canvasHeightPx || 720,
           class: "pptx5-slide-canvas",
           "data-active-slide": ctrl.state.value.activeSlideIndex,
           "data-total-slides": ctrl.state.value.totalSlides,
           onPointerdown: (ev: PointerEventInput) => ctrl.pointerDown(ev),
           onPointermove: (ev: PointerEventInput) => ctrl.pointerMove(ev),
           onPointerup: () => ctrl.pointerUp(),
+          onDblclick: (ev: PointerEventInput) => ctrl.doubleClick(ev),
         });
     },
   };

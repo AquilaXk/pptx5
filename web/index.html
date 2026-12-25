@@ -17,6 +17,8 @@
     <input id="file-input" type="file" accept=".pptx" hidden />
     <button id="btn-new" class="btn" type="button">New Blank</button>
     <button id="btn-add-slide" class="btn" type="button">+ Slide</button>
+    <button id="btn-add-textbox" class="btn" type="button">+ Textbox</button>
+    <button id="btn-edit-text" class="btn" type="button">Edit Text</button>
     <button id="btn-undo" class="btn" type="button">Undo</button>
     <button id="btn-redo" class="btn" type="button">Redo</button>
     <button id="btn-export-pptx" class="btn" type="button">Export PPTX</button>
@@ -28,7 +30,14 @@
   <main class="workspace">
     <aside id="filmstrip" class="filmstrip" aria-label="Slide filmstrip"></aside>
     <section class="stage-wrap">
-      <canvas id="slide-canvas" width="1280" height="720"></canvas>
+      <div id="stage-frame" class="stage-frame">
+        <canvas id="slide-canvas" width="1280" height="720"></canvas>
+        <div id="inline-edit-bar" class="inline-edit-bar" hidden>
+          <textarea id="inline-text-input" class="inline-text-input" rows="2" placeholder="Edit selected shape text..."></textarea>
+          <button id="btn-commit-text" class="btn" type="button">Apply</button>
+          <button id="btn-cancel-text" class="btn btn-secondary" type="button">Cancel</button>
+        </div>
+      </div>
     </section>
   </main>
   <script type="module" src="./studio.js"></script>

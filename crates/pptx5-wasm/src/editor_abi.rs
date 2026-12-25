@@ -1,5 +1,5 @@
 use crate::{refresh_dirty_flat, REGISTRY, STAGING_BUFFER};
-use pptx5_engine::{
+use pptx5::engine::{
     CategoryChartData, CategorySeriesAuthor, ChartAuthorLayoutOpts, Emu, HtmlTableImportOpts,
     IncrementalSlideEditor, PresetId, RgbColor, TextSearchOptions, XlChartType, ZOrderMoveKind,
 };
@@ -36,6 +36,7 @@ fn json_escape_wasm(raw: &str) -> String {
     out
 }
 
+/// Adds a preset shape from staged `preset\0text` payload at `(x_emu, y_emu, cx_emu, cy_emu)`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_add_preset_shape_staged(
     handle: u32,
@@ -90,6 +91,7 @@ pub extern "C" fn pptx5_add_preset_shape_staged(
     })
 }
 
+/// Embeds a picture from staged `ext\0<image-bytes>` onto `slide_index`, returning its shape ID.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_add_picture_staged(
     handle: u32,
@@ -134,6 +136,7 @@ pub extern "C" fn pptx5_add_picture_staged(
     })
 }
 
+/// Deletes `shape_id` from `slide_index`, returning `1` on success or `0` on failure.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_delete_shape(handle: u32, slide_index: u32, shape_id: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -155,6 +158,7 @@ pub extern "C" fn pptx5_delete_shape(handle: u32, slide_index: u32, shape_id: u3
     })
 }
 
+/// Reorders `shape_id` in z-order (`0=forward, 1=backward, 2=front, 3=back`).
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_reorder_shape_z(
     handle: u32,
@@ -187,6 +191,7 @@ pub extern "C" fn pptx5_reorder_shape_z(
     })
 }
 
+/// Writes little-endian `[x, y, cx, cy]` EMU `i64` bounds of `shape_id` into `export_buf`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_shape_bounds_emu(handle: u32, slide_index: u32, shape_id: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -217,6 +222,7 @@ pub extern "C" fn pptx5_shape_bounds_emu(handle: u32, slide_index: u32, shape_id
     })
 }
 
+/// Duplicates `source_index` slide and returns the newly inserted slide index (`u32::MAX` on error).
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_duplicate(handle: u32, source_index: u32) -> u32 {
     REGISTRY.with(|rc| {
@@ -232,6 +238,7 @@ pub extern "C" fn pptx5_slide_duplicate(handle: u32, source_index: u32) -> u32 {
     })
 }
 
+/// Replaces speaker notes text on `slide_index` using UTF-8 text from the staging buffer.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_set_notes_staged(handle: u32, slide_index: u32) -> u32 {
     let notes = STAGING_BUFFER.with(|cell| String::from_utf8_lossy(&cell.borrow()).into_owned());
@@ -253,6 +260,7 @@ pub extern "C" fn pptx5_set_notes_staged(handle: u32, slide_index: u32) -> u32 {
     })
 }
 
+/// Exports speaker notes UTF-8 text for `slide_index` into `export_buf`, returning byte length.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_get_notes(handle: u32, slide_index: u32) -> usize {
     REGISTRY.with(|rc| {
@@ -270,6 +278,7 @@ pub extern "C" fn pptx5_get_notes(handle: u32, slide_index: u32) -> usize {
     })
 }
 
+/// Imports a staged HTML `<table>` snippet across one or more slides, returning created slide count.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_import_html_table_staged(
     handle: u32,
@@ -286,12 +295,14 @@ pub extern "C" fn pptx5_import_html_table_staged(
             Some(s) => s,
             None => return 0,
         };
-        let mut opts = HtmlTableImportOpts::default();
-        opts.layout_number = (layout_number as usize).max(1);
-        opts.x = Emu(x_emu);
-        opts.y = Emu(y_emu);
-        opts.width = Emu(width_emu.max(365_760));
-        opts.max_height_per_slide = Emu(max_height_emu.max(914_400));
+        let opts = HtmlTableImportOpts {
+            layout_number: (layout_number as usize).max(1),
+            x: Emu(x_emu),
+            y: Emu(y_emu),
+            width: Emu(width_emu.max(365_760)),
+            max_height_per_slide: Emu(max_height_emu.max(914_400)),
+            ..Default::default()
+        };
         match slot.session.import_html_table_to_slides(&html, &opts) {
             Ok(created) => {
                 remount_if_active(slot);
@@ -302,6 +313,7 @@ pub extern "C" fn pptx5_import_html_table_staged(
     })
 }
 
+/// Authors a ChartML chart of `xl_chart_code` from staged TSV data onto `slide_index`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_add_chart_73_staged(
     handle: u32,
@@ -363,6 +375,7 @@ pub extern "C" fn pptx5_add_chart_73_staged(
     })
 }
 
+/// Searches all slides (and optionally notes) for the staged query string, emitting JSON hits into `export_buf`.
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_search_text_staged(
     handle: u32,

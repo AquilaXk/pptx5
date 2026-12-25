@@ -13,24 +13,34 @@ use pptx5_geom::PresetId;
 use pptx5_xml::XmlElement;
 use std::collections::{BTreeMap, HashMap};
 
+/// Compact bitflags storing OOXML `a:tblPr` banding, header/total, and RTL toggles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct TableFlags(pub u16);
 
 impl TableFlags {
+    /// Highlight the first row with the table style header band.
     pub const FIRST_ROW: u16 = 1 << 0;
+    /// Highlight the last row with the table style total band.
     pub const LAST_ROW: u16 = 1 << 1;
+    /// Highlight the first column with the first-column style.
     pub const FIRST_COL: u16 = 1 << 2;
+    /// Highlight the last column with the last-column style.
     pub const LAST_COL: u16 = 1 << 3;
+    /// Alternate horizontal row banding fills.
     pub const BAND_ROW: u16 = 1 << 4;
+    /// Alternate vertical column banding fills.
     pub const BAND_COL: u16 = 1 << 5;
+    /// Lay out table columns right-to-left.
     pub const RTL: u16 = 1 << 6;
 
+    /// Returns `true` if the specified flag bit is set.
     #[inline(always)]
     pub const fn has(self, bit: u16) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Sets or clears the specified flag bit.
     #[inline(always)]
     pub fn set(&mut self, bit: u16, on: bool) {
         if on {
@@ -41,23 +51,32 @@ impl TableFlags {
     }
 }
 
+/// Compact bitflags storing table cell merge continuation and explicit override state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct CellFlags(pub u8);
 
 impl CellFlags {
+    /// Cell is a horizontal merge continuation (`hMerge="1"`).
     pub const H_MERGE: u8 = 1 << 0;
+    /// Cell is a vertical merge continuation (`vMerge="1"`).
     pub const V_MERGE: u8 = 1 << 1;
+    /// Cell specifies an explicit fill overriding table style fills.
     pub const EXPLICIT_FILL: u8 = 1 << 2;
+    /// Cell specifies an explicit vertical text anchor.
     pub const EXPLICIT_ANCHOR: u8 = 1 << 3;
+    /// Cell specifies an explicit vertical text orientation.
     pub const EXPLICIT_VERT: u8 = 1 << 4;
+    /// Cell centers text vertically (`anchorCtr="1"`).
     pub const ANCHOR_CTR: u8 = 1 << 5;
 
+    /// Returns `true` if the specified cell flag bit is set.
     #[inline(always)]
     pub const fn has(self, bit: u8) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Sets or clears the specified cell flag bit.
     #[inline(always)]
     pub fn set(&mut self, bit: u8, on: bool) {
         if on {
@@ -67,37 +86,50 @@ impl CellFlags {
         }
     }
 
+    /// Returns `true` if this cell is covered by an earlier horizontal or vertical span.
     #[inline(always)]
     pub const fn is_merged_continuation(self) -> bool {
         (self.0 & (Self::H_MERGE | Self::V_MERGE)) != 0
     }
 }
 
+/// Bitmask indicating which of the 8 cell border slots are populated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(transparent)]
 pub struct BorderMask(pub u8);
 
 impl BorderMask {
+    /// Left cell border slot (`a:lnL`).
     pub const LEFT: u8 = 1 << 0;
+    /// Right cell border slot (`a:lnR`).
     pub const RIGHT: u8 = 1 << 1;
+    /// Top cell border slot (`a:lnT`).
     pub const TOP: u8 = 1 << 2;
+    /// Bottom cell border slot (`a:lnB`).
     pub const BOTTOM: u8 = 1 << 3;
+    /// Inside horizontal border slot (`a:insideH`).
     pub const INSIDE_H: u8 = 1 << 4;
+    /// Inside vertical border slot (`a:insideV`).
     pub const INSIDE_V: u8 = 1 << 5;
+    /// Top-left to bottom-right diagonal border (`a:lnTlToBr`).
     pub const TL_TO_BR: u8 = 1 << 6;
+    /// Bottom-left to top-right diagonal border (`a:lnBlToTr`).
     pub const BL_TO_TR: u8 = 1 << 7;
 
+    /// Returns `true` if the specified cell flag bit is set.
     #[inline(always)]
     pub const fn has(self, bit: u8) -> bool {
         (self.0 & bit) != 0
     }
 
+    /// Marks the given border slot bit as present.
     #[inline(always)]
     pub fn set(&mut self, bit: u8) {
         self.0 |= bit;
     }
 }
 
+/// Eight-slot border stroke container for a table cell or table style part.
 #[derive(Debug, Clone, Default)]
 pub struct BorderSet {
     pub present: BorderMask,
@@ -113,6 +145,7 @@ pub struct BorderSet {
 }
 
 impl BorderSet {
+    /// Assigns an explicit stroke (or `noFill` `None`) to the border slot identified by `bit`.
     pub fn set_slot(&mut self, bit: u8, stroke: Option<StrokeStyle>) {
         self.present.set(bit);
         if let Some(st) = stroke {
@@ -131,6 +164,7 @@ impl BorderSet {
         }
     }
 
+    /// Returns the stroke assigned to `bit`, or `None` if that slot is unset.
     #[inline]
     pub fn get_slot(&self, bit: u8) -> Option<Option<StrokeStyle>> {
         if !self.present.has(bit) {
@@ -154,6 +188,7 @@ impl BorderSet {
     }
 }
 
+/// Fill, border, and text styling rules for a single OOXML table style region.
 #[derive(Debug, Clone, Default)]
 pub struct TablePartStyle {
     pub fill: Option<FillStyle>,
@@ -164,6 +199,7 @@ pub struct TablePartStyle {
     pub italic: Option<bool>,
 }
 
+/// One of the 13 ECMA-376 table style regions (`wholeTbl`, bands, headers, corners).
 #[repr(usize)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TableRegion {
@@ -182,6 +218,7 @@ pub enum TableRegion {
     NwCell = 12,
 }
 
+/// Complete parsed `a:tblStyle` definition keyed by GUID.
 #[derive(Debug, Clone, Default)]
 pub struct TableStyleDef {
     pub style_id: String,
@@ -189,6 +226,7 @@ pub struct TableStyleDef {
     pub parts: [Option<TablePartStyle>; 13],
 }
 
+/// Parsed `ppt/tableStyles.xml` registry mapping style GUIDs to `TableStyleDef` entries.
 #[derive(Debug, Clone, Default)]
 pub struct RawTableStylesXml {
     pub default_style_id: Option<String>,
@@ -196,6 +234,7 @@ pub struct RawTableStylesXml {
 }
 
 impl RawTableStylesXml {
+    /// Parses a `ppt/tableStyles.xml` root element into a style registry.
     pub fn from_xml(root: &XmlElement) -> Self {
         let default_style_id = root.attr("def").map(|s| s.trim().to_ascii_uppercase());
         let mut styles = HashMap::new();
@@ -212,6 +251,7 @@ impl RawTableStylesXml {
         }
     }
 
+    /// Resolves a table style GUID from package `tableStyles.xml` or built-in Office presets.
     pub fn resolve_style(
         &self,
         requested_id: Option<&str>,
@@ -323,6 +363,7 @@ fn parse_table_part_style(
     out
 }
 
+/// Parses a single `a:tblStyle` element into a `TableStyleDef`.
 pub fn parse_tbl_style_element(
     norm_id: &str,
     el: &XmlElement,
@@ -370,6 +411,7 @@ pub fn parse_tbl_style_element(
     def
 }
 
+/// Synthesizes one of the 74 built-in Office theme table styles for a known GUID.
 pub fn synthesize_builtin_office_table_style(
     guid: &str,
     theme: &ThemePalette,
@@ -378,6 +420,7 @@ pub fn synthesize_builtin_office_table_style(
     crate::predefined_table_styles::synthesize_predefined_table_style(guid, theme, color_map)
 }
 
+/// Parsed OOXML table cell (`a:tc`) with text, spans, margins, fills, and borders.
 #[derive(Debug, Clone)]
 pub struct RawTableCell {
     pub grid_span: u16,
@@ -392,10 +435,11 @@ pub struct RawTableCell {
     pub fill: Option<FillStyle>,
     pub borders: BorderSet,
     pub body_props: Option<TextBodyProps>,
-    pub lst_style: Option<NineLevelStyleSheet>,
+    pub lst_style: Option<Box<NineLevelStyleSheet>>,
     pub paragraphs: Vec<ParagraphModel>,
 }
 
+/// Parsed OOXML table (`a:tbl`) with column widths, row heights, cells, and style GUID.
 #[derive(Debug, Clone)]
 pub struct RawTableNode {
     pub id: u32,
@@ -411,6 +455,7 @@ pub struct RawTableNode {
     pub cells: Vec<RawTableCell>,
 }
 
+/// Reference to SmartArt diagram data, layout, and cached drawing relationship IDs.
 #[derive(Debug, Clone)]
 pub struct RawSmartArtRef {
     pub id: u32,
@@ -423,6 +468,7 @@ pub struct RawSmartArtRef {
     pub drawing_rel_id: Option<String>,
 }
 
+/// Parses a `p:graphicFrame` element into a table, chart reference, SmartArt reference, or OLE fallback.
 pub fn parse_graphic_frame(
     gf: &XmlElement,
     theme: &ThemePalette,
@@ -514,7 +560,7 @@ pub fn parse_graphic_frame(
                             leaf.xfrm = Some(xfrm);
                             leaf.prop_mask.set(crate::PropMask::XFRM);
                         }
-                        return Some(RawSceneNode::Leaf(leaf));
+                        return Some(RawSceneNode::leaf(leaf));
                     }
                 }
             }
@@ -803,11 +849,11 @@ fn parse_table_cell(
         body_props = Some(bp);
         if let Some(ls) = tb.find_child("lstStyle") {
             if ls.child_elements().next().is_some() {
-                lst_style = Some(NineLevelStyleSheet::from_style_container(
+                lst_style = Some(Box::new(NineLevelStyleSheet::from_style_container(
                     Some(ls),
                     theme,
                     color_map,
-                ));
+                )));
             }
         }
         paragraphs = parse_paragraphs(tb, theme, color_map);
@@ -831,6 +877,7 @@ fn parse_table_cell(
     }
 }
 
+/// Parses a cached `ppt/diagrams/drawing*.xml` (`dsp:drawing`) into raw scene nodes.
 pub fn parse_smartart_dsp_drawing(
     drawing_root: &XmlElement,
     gf_id: u32,
@@ -935,7 +982,7 @@ fn parse_dsp_children(
                         let sfc = leaf.style_font_color;
                         let sff = leaf.style_font_family.clone();
                         leaf.prop_mask.0 &= !PropMask::TEXT;
-                        out.push(RawSceneNode::Leaf(leaf));
+                        out.push(RawSceneNode::leaf(leaf));
 
                         let tid = *next_id;
                         *next_id = next_id.saturating_add(1);
@@ -949,7 +996,7 @@ fn parse_dsp_children(
                         );
                         let mut tflags = ShapeFlags::default();
                         tflags.set(ShapeFlags::NO_FILL | ShapeFlags::NO_STROKE, true);
-                        out.push(RawSceneNode::Leaf(RawShapeStyle {
+                        out.push(RawSceneNode::leaf(RawShapeStyle {
                             id: tid,
                             name: "SmartArtText".to_string(),
                             prop_mask: tmask,
@@ -971,7 +1018,7 @@ fn parse_dsp_children(
                             paragraphs: paras,
                         }));
                     } else {
-                        out.push(RawSceneNode::Leaf(leaf));
+                        out.push(RawSceneNode::leaf(leaf));
                     }
                 }
             }
@@ -1032,6 +1079,7 @@ fn parse_dsp_children(
     out
 }
 
+/// Synthesizes fallback SmartArt diagram shapes directly from `dgm:dataModel` XML when cached drawing XML is absent.
 pub fn synthesize_smartart_from_data_model(
     data_root: &XmlElement,
     gf_id: u32,
@@ -1100,15 +1148,17 @@ pub fn synthesize_smartart_from_data_model(
             p.p_style.p_mask.set(crate::ParaPropMask::ALIGN);
         }
 
-        let mut bp = TextBodyProps::default();
-        bp.anchor = TextAnchor::Middle;
+        let bp = TextBodyProps {
+            anchor: TextAnchor::Middle,
+            ..Default::default()
+        };
 
         let mut pmask = PropMask::default();
         pmask.set(
             PropMask::XFRM | PropMask::GEOM | PropMask::FILL | PropMask::STROKE | PropMask::TEXT,
         );
 
-        children.push(RawSceneNode::Leaf(RawShapeStyle {
+        children.push(RawSceneNode::leaf(RawShapeStyle {
             id: synth_id,
             name: format!("SmartArtNode {}", idx + 1),
             prop_mask: pmask,
@@ -1146,7 +1196,7 @@ pub fn synthesize_smartart_from_data_model(
             let arrow_y = card_y + (card_h - arrow_h) / 2;
             let mut amask = PropMask::default();
             amask.set(PropMask::XFRM | PropMask::GEOM | PropMask::FILL | PropMask::STROKE);
-            children.push(RawSceneNode::Leaf(RawShapeStyle {
+            children.push(RawSceneNode::leaf(RawShapeStyle {
                 id: synth_id,
                 name: format!("SmartArtArrow {}", idx + 1),
                 prop_mask: amask,

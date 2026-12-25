@@ -870,8 +870,8 @@ mod tests {
         let mut fake_sfnt = vec![0u8; 64];
         fake_sfnt[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
         fake_sfnt[4..6].copy_from_slice(&9u16.to_be_bytes());
-        for i in 12..64 {
-            fake_sfnt[i] = (i as u8).wrapping_mul(7);
+        for (i, byte) in fake_sfnt.iter_mut().enumerate().skip(12) {
+            *byte = (i as u8).wrapping_mul(7);
         }
         let path = "ppt/fonts/{01234567-89AB-CDEF-FEDC-BA9876543210}.odttf";
         let guid = extract_guid_16_from_path(path).unwrap();

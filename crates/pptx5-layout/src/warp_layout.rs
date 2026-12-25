@@ -489,9 +489,9 @@ fn warp_multiline_envelope_or_ring_glyphs(
                 let inside = spec.preset == TextWarpPreset::TextRingInside;
                 let cx = frame_w * 0.5;
                 let cy = frame_h * 0.5;
-                let rx = frame_w * 0.46;
-                let ry = frame_h * 0.30;
-                let band_h = frame_h * 0.46;
+                let rx = frame_w * 0.42;
+                let ry = frame_h * 0.31;
+                let band_h = frame_h * 0.38;
                 compile_custom_mapped_path_into_arena(
                     arena,
                     orig_ref,
@@ -508,7 +508,7 @@ fn warp_multiline_envelope_or_ring_glyphs(
                         let x_pt = cx + rx * theta.cos();
                         // Depth factor: +1 in front, -1 in back
                         let depth = theta.sin();
-                        let scale_h = 0.72 + 0.28 * depth;
+                        let scale_h = 0.78 + 0.22 * depth;
                         let y_center = cy + ry * depth;
                         let y_pt = y_center + (v_raw - 0.5) * band_h * scale_h;
                         (x_pt.clamp(0.0, frame_w), y_pt.clamp(0.0, frame_h))

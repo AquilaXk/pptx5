@@ -1,0 +1,632 @@
+//! Comprehensive behavioral integration tests for `pptx5-layout`:
+//! - Binary-search `normAutofit` font-size solver (`autofit_bst`)
+//! - Korean word-break & Kinsoku line-breaking rules (`breaker`, `font_metrics_engine`)
+//! - Arabic contextual shaping & CJK vertical presentation forms (`gsub_shaper`)
+//! - 9-level `TextStyleCascade` inheritance & hyperlink URL sanitization (`cascade`)
+//! - Header/footer visibility matrix, `SlideFieldContext`, and OOXML field formatting (`warp_layout`)
+//! - All 41 WordArt warp presets bounding/geometry invariants (`warp_layout` + `pptx5-geom`)
+//! - SmartArt diagram graph compilation (`smartart_engine` + `smartart_algorithms`)
+//! - OpenType variation axes `f2dot14`, `AvarTable`, tuple scalars, LCD filtering (`opentype_var`)
+//! - Embedded font decoding & Fail-Closed handling (`eot_mtx`).
+
+use pptx5_geom::{PathArena, TextWarpPreset, TextWarpSpec, ALL_41_TEXT_WARP_PRESETS};
+use pptx5_layout::{
+    can_break_between_with_korean, classify_char_break, compile_shape_text_layout,
+    compile_smartart_diagram, compute_powerpoint_metric_line_height,
+    compute_variation_tuple_scalar, decode_embedded_font_bytes, deobfuscate_odttf_bytes,
+    equalize_smartart_font_sizes, f2dot14_to_f64, filter_lcd_subpixel_row,
+    fit_paragraphs_font_size_hundredths_pt, fit_text_font_size_hundredths_pt,
+    format_ooxml_field_value, has_arabic_joining_chars, is_hanging_punctuation, is_kinsoku_no_end,
+    is_kinsoku_no_start, map_cjk_vertical_presentation_char, measure_multiline_block_at_size,
+    resolve_diagram_cycle_color, resolve_vertical_insets_for_overflow, sanitize_hyperlink_url,
+    shape_arabic_contextual_chars, solve_smartart_layout, warp_positioned_glyphs_in_arena,
+    ArabicJoinForm, AutoNumberTracker, AvarSegmentMap, AvarTable, BreakClassBits,
+    DiagramColorCycleMode, DiagramDataGraph, FitParagraphSpec, FitTextSpec, FontRegistry,
+    GsubEngine, HeaderFooterVisibility, KoreanWordBreak, LayoutCseStats, PositionedGlyph,
+    SlideFieldContext, SmartArtFamily, SmartArtInputNode, TextStyleCascade, VariationAxis,
+    POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO,
+};
+use pptx5_model::{
+    default_ooxml_color_map, Affine2D, AutofitMode, BulletMode, Emu, FillStyle,
+    NineLevelStyleSheet, ParaPropMask, ParagraphModel, PlaceholderRef, PropMask, RawShapeStyle,
+    RgbColor, RunPropMask, RunStylePatch, ShapeFlags, TextAlign, TextAnchor, TextBodyProps,
+    TextLevelStyle, TextRunModel, TextVerticalMode, ThemePalette, Transform2D,
+};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+fn make_text_shape(paragraphs: Vec<ParagraphModel>, bp: TextBodyProps) -> RawShapeStyle {
+    RawShapeStyle {
+        id: 42,
+        name: "TestShape".to_string(),
+        prop_mask: PropMask(PropMask::TEXT),
+        flags: ShapeFlags::default(),
+        placeholder: None,
+        xfrm: None,
+        geom: None,
+        fill: None,
+        stroke: None,
+        shadow: None,
+        extra_effects: Default::default(),
+        style_font_color: Some(RgbColor::BLACK),
+        style_font_family: Some("Calibri".to_string()),
+        body_props: Some(bp),
+        lst_style: None,
+        paragraphs,
+    }
+}
+
+fn plain_para(text: &str, pt_hundredths: u32) -> ParagraphModel {
+    let mut style = RunStylePatch {
+        font_size_hundredths_pt: pt_hundredths,
+        ..Default::default()
+    };
+    style.mask.set(RunPropMask::FONT_SIZE);
+    ParagraphModel {
+        level: 0,
+        p_style: Default::default(),
+        end_rpr: None,
+        runs: vec![TextRunModel {
+            text: text.to_string(),
+            is_line_break: false,
+            field_type: None,
+            style,
+            math_ast: None,
+        }],
+    }
+}
+
+#[test]
+fn autofit_bst_shrinks_long_text_monotonically_and_respects_bounds() {
+    let mut fonts = FontRegistry::new();
+    let short_text = "Short title";
+    let long_text = "This is a much longer multi-sentence paragraph designed to overflow a compact presentation callout box so the binary search autofit solver must shrink the font size cleanly.";
+
+    let spec = FitTextSpec::new("Calibri", Emu::from_inches(3.0), Emu::from_inches(1.0))
+        .font_bounds_pt(6.0, 36.0)
+        .insets_emu(45_720, 45_720, 45_720, 45_720)
+        .word_wrap(true);
+
+    let fit_short = fit_text_font_size_hundredths_pt(short_text, &spec, &mut fonts);
+    let fit_long = fit_text_font_size_hundredths_pt(long_text, &spec, &mut fonts);
+
+    assert!(!fit_short.overflowed_at_min, "short text must fit");
+    assert!(!fit_long.overflowed_at_min, "long text must fit at >=6pt");
+    assert!(
+        fit_short.chosen_size_hundredths_pt > fit_long.chosen_size_hundredths_pt,
+        "shorter text ({}) should get larger fitted size than longer text ({})",
+        fit_short.chosen_size_hundredths_pt,
+        fit_long.chosen_size_hundredths_pt
+    );
+    assert!(fit_long.chosen_size_hundredths_pt >= 600);
+    assert!(fit_short.chosen_size_hundredths_pt <= 3_600);
+
+    let fine_spec = FitTextSpec::new("Calibri", Emu::from_inches(4.0), Emu::from_inches(1.2))
+        .font_bounds_pt(8.0, 28.0)
+        .fine_tenth_pt_steps()
+        .bold(true)
+        .italic(false);
+    let paras = vec![
+        FitParagraphSpec::plain("Executive Summary"),
+        FitParagraphSpec::bulleted("Revenue grew 24% year-over-year across core segments.", 0),
+        FitParagraphSpec::bulleted("Operating margin expanded by 310 basis points.", 1),
+    ];
+    let multi = fit_paragraphs_font_size_hundredths_pt(&paras, &fine_spec, &mut fonts);
+    assert!(!multi.overflowed_at_min);
+    let measured = measure_multiline_block_at_size(
+        &paras,
+        &fine_spec,
+        multi.chosen_size_hundredths_pt,
+        &mut fonts,
+    );
+    assert!(measured.fits());
+    assert!(measured.total_lines >= 3);
+}
+
+#[test]
+fn breaker_korean_word_break_kinsoku_and_autonumber_tracker() {
+    let hangul_a = classify_char_break('한');
+    let hangul_b = classify_char_break('글');
+    let space_cls = classify_char_break(' ');
+    let cjk_cls = classify_char_break('漢');
+
+    assert!(space_cls.has(BreakClassBits::SPACE));
+    assert!(cjk_cls.has(BreakClassBits::CJK_SYLLABLE));
+    assert!(hangul_a.has(BreakClassBits::HANGUL_SYLLABLE));
+
+    assert!(
+        !can_break_between_with_korean(hangul_a, hangul_b, KoreanWordBreak::KeepAll),
+        "Korean KeepAll must not split adjacent Hangul syllables"
+    );
+    assert!(
+        can_break_between_with_korean(hangul_a, hangul_b, KoreanWordBreak::BreakAll),
+        "Korean BreakAll permits syllable-level breaks"
+    );
+    assert!(can_break_between_with_korean(
+        space_cls,
+        hangul_a,
+        KoreanWordBreak::KeepAll
+    ));
+
+    assert!(is_kinsoku_no_start('。'));
+    assert!(is_kinsoku_no_start('）'));
+    assert!(is_kinsoku_no_end('（'));
+    assert!(is_kinsoku_no_end('「'));
+    assert!(is_hanging_punctuation('。'));
+    assert!(!is_hanging_punctuation('A'));
+
+    let mut tracker = AutoNumberTracker::new();
+    let scheme = BulletMode::AutoNum {
+        scheme: "arabicPeriod".to_string(),
+        start_at: 1,
+    };
+    assert_eq!(
+        tracker.next_prefix(0, &scheme, true),
+        Some("1.".to_string())
+    );
+    assert_eq!(
+        tracker.next_prefix(0, &scheme, true),
+        Some("2.".to_string())
+    );
+    assert_eq!(
+        tracker.next_prefix(1, &scheme, true),
+        Some("1.".to_string())
+    );
+    assert_eq!(
+        tracker.next_prefix(1, &scheme, true),
+        Some("2.".to_string())
+    );
+    assert_eq!(
+        tracker.next_prefix(0, &scheme, true),
+        Some("3.".to_string())
+    );
+    assert_eq!(
+        tracker.next_prefix(1, &scheme, true),
+        Some("1.".to_string())
+    );
+    assert_eq!(
+        tracker.next_prefix(0, &BulletMode::Char('•'), true),
+        Some("•".to_string())
+    );
+}
+
+#[test]
+fn gsub_shaper_arabic_contextual_forms_cjk_vertical_and_fail_closed_tables() {
+    assert!(has_arabic_joining_chars("مرحبا"));
+    assert!(!has_arabic_joining_chars("Hello 123"));
+
+    let shaped = shape_arabic_contextual_chars("كتب");
+    assert_eq!(shaped.len(), 3);
+    assert_eq!(shaped[0].1, Some(ArabicJoinForm::Initial));
+    assert_eq!(shaped[1].1, Some(ArabicJoinForm::Medial));
+    assert_eq!(shaped[2].1, Some(ArabicJoinForm::Final));
+
+    let single = shape_arabic_contextual_chars("ب");
+    assert_eq!(single.len(), 1);
+    assert_eq!(single[0].1, Some(ArabicJoinForm::Isolated));
+
+    assert_eq!(map_cjk_vertical_presentation_char('（'), Some('︵'));
+    assert_eq!(map_cjk_vertical_presentation_char('）'), Some('︶'));
+    assert_eq!(map_cjk_vertical_presentation_char('「'), Some('﹁'));
+    assert_eq!(map_cjk_vertical_presentation_char('」'), Some('﹂'));
+    assert_eq!(map_cjk_vertical_presentation_char('A'), None);
+
+    let empty_gsub = GsubEngine::parse(Arc::from(&[][..]), None);
+    assert!(empty_gsub.is_empty());
+    assert_eq!(empty_gsub.substitute_vertical(10), None);
+    assert_eq!(
+        empty_gsub.substitute_arabic(10, ArabicJoinForm::Initial),
+        None
+    );
+    assert_eq!(empty_gsub.substitute_ligature(&[1, 2]), None);
+
+    let corrupt_gsub = GsubEngine::parse(Arc::from(&[0u8; 8][..]), Some((0, 8)));
+    assert!(corrupt_gsub.is_empty());
+}
+
+#[test]
+fn cascade_hyperlink_sanitization_and_nine_level_inheritance() {
+    assert_eq!(
+        sanitize_hyperlink_url("https://example.com/deck#slide2"),
+        Some("https://example.com/deck#slide2".to_string())
+    );
+    assert_eq!(
+        sanitize_hyperlink_url("mailto:qa@example.org"),
+        Some("mailto:qa@example.org".to_string())
+    );
+    assert_eq!(
+        sanitize_hyperlink_url("#slide3"),
+        Some("#slide3".to_string())
+    );
+    for bad in [
+        "javascript:alert(1)",
+        "JAVASCRIPT:void(0)",
+        "vbscript:msgbox(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "file:///etc/passwd",
+        "   ",
+    ] {
+        assert_eq!(
+            sanitize_hyperlink_url(bad),
+            None,
+            "unsafe URL '{}' must be rejected",
+            bad
+        );
+    }
+
+    let mut sheet = NineLevelStyleSheet::default();
+    let mut lvl1 = TextLevelStyle::default();
+    lvl1.p_mask.set(ParaPropMask::ALIGN);
+    lvl1.align = TextAlign::Center;
+    lvl1.p_mask.set(ParaPropMask::BULLET_MODE);
+    lvl1.bullet_mode = Some(BulletMode::Char('•'));
+    lvl1.def_rpr.font_size_hundredths_pt = 2_400;
+    lvl1.def_rpr.mask.set(RunPropMask::FONT_SIZE);
+    lvl1.def_rpr.color = Some(RgbColor {
+        r: 20,
+        g: 80,
+        b: 160,
+    });
+    lvl1.def_rpr.mask.set(RunPropMask::COLOR);
+    sheet.levels[1] = lvl1;
+
+    let mut shape = make_text_shape(vec![], TextBodyProps::default());
+    shape.lst_style = Some(Box::new(sheet));
+
+    let para = ParagraphModel {
+        level: 1,
+        p_style: Default::default(),
+        end_rpr: None,
+        runs: vec![TextRunModel {
+            text: "Inherited run".to_string(),
+            is_line_break: false,
+            field_type: None,
+            style: RunStylePatch::default(),
+            math_ast: None,
+        }],
+    };
+    let cascade = TextStyleCascade {
+        default_text_style: None,
+        master_tx_styles: None,
+        master_placeholder: None,
+        layout_placeholder: None,
+        slide_shape: &shape,
+        slide_rels: None,
+        theme_minor_font: "Calibri",
+        theme_major_font: "Cambria",
+    };
+
+    let rp = cascade.resolve_paragraph(&para, 0);
+    assert_eq!(rp.align, TextAlign::Center);
+    assert_eq!(rp.bullet_mode, BulletMode::Char('•'));
+    let rr = cascade.resolve_run(&para.runs[0].style, &rp);
+    assert_eq!(rr.font_size_hundredths_pt, 2_400);
+    assert_eq!(
+        rr.color,
+        RgbColor {
+            r: 20,
+            g: 80,
+            b: 160
+        }
+    );
+}
+
+#[test]
+fn header_footer_visibility_field_formatting_and_vertical_overflow_insets() {
+    // Order is (sld_num, dt, hdr, ftr)
+    let mut vis = HeaderFooterVisibility::from_optional_flags(
+        Some(true),
+        Some(true),
+        Some(true),
+        Some(false),
+    );
+    assert!(vis.allows_placeholder_type(Some("hdr")));
+    assert!(!vis.allows_placeholder_type(Some("ftr")));
+    assert!(vis.allows_placeholder_type(Some("dt")));
+    assert!(vis.allows_placeholder_type(Some("sldNum")));
+    assert!(vis.allows_placeholder_type(Some("title")));
+
+    let ftr_ph = PlaceholderRef {
+        ph_type: Some("ftr".to_string()),
+        idx: None,
+    };
+    assert!(!vis.allows_placeholder_ref(Some(&ftr_ph)));
+    assert!(!vis.to_ooxml_hf_attributes().is_empty());
+    vis = vis.apply_override(None, None, None, Some(true));
+    assert!(vis.allows_placeholder_ref(Some(&ftr_ph)));
+    assert!(vis.to_ooxml_hf_attributes().is_empty());
+
+    assert!(!HeaderFooterVisibility::ALL_HIDDEN.allows_placeholder_type(Some("sldNum")));
+    assert!(HeaderFooterVisibility::ALL_VISIBLE.allows_placeholder_type(Some("sldNum")));
+
+    let ctx = SlideFieldContext::for_slide(7).with_visibility(HeaderFooterVisibility::ALL_VISIBLE);
+    let field_para = ParagraphModel {
+        level: 0,
+        p_style: Default::default(),
+        end_rpr: None,
+        runs: vec![TextRunModel {
+            text: "<#>".to_string(),
+            is_line_break: false,
+            field_type: Some("slidenum".to_string()),
+            style: RunStylePatch::default(),
+            math_ast: None,
+        }],
+    };
+    let resolved = ctx.resolve_paragraphs(&[field_para]);
+    assert_eq!(resolved[0].runs[0].text, "7");
+    assert_eq!(
+        format_ooxml_field_value("slidenum", "<#>", 12, None, None, None),
+        "12"
+    );
+
+    let fs_emu = 20.0 * 12_700.0;
+    let lh = compute_powerpoint_metric_line_height(fs_emu * 0.75, fs_emu * 0.2, 0.0, fs_emu);
+    assert!((lh - fs_emu * POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO).abs() < 1_000.0);
+
+    let (t_in, b_in) = resolve_vertical_insets_for_overflow(
+        100_000.0,
+        100_000.0,
+        400_000.0,
+        500_000.0,
+        TextAnchor::Top,
+    );
+    assert!(t_in <= 100_000.0 && b_in <= 100_000.0);
+}
+
+#[test]
+fn all_41_wordart_warps_transform_glyphs_without_nans() {
+    assert_eq!(ALL_41_TEXT_WARP_PRESETS.len(), 41);
+    let mut fonts = FontRegistry::new();
+    let para = plain_para("WORDART", 2400);
+    let shape = make_text_shape(vec![para.clone()], TextBodyProps::default());
+    let cascade = TextStyleCascade {
+        default_text_style: None,
+        master_tx_styles: None,
+        master_placeholder: None,
+        layout_placeholder: None,
+        slide_shape: &shape,
+        slide_rels: None,
+        theme_minor_font: "Calibri",
+        theme_major_font: "Calibri",
+    };
+
+    for &preset in &ALL_41_TEXT_WARP_PRESETS {
+        let mut arena = PathArena::with_capacity(64, 512);
+        let mut cse = HashMap::new();
+        let mut stats = LayoutCseStats::default();
+        let mut layout = compile_shape_text_layout(
+            42,
+            (Emu::from_inches(4.0), Emu::from_inches(1.5)),
+            shape.body_props.expect("bp"),
+            std::slice::from_ref(&para),
+            &cascade,
+            &mut fonts,
+            &mut arena,
+            &mut cse,
+            &mut stats,
+        );
+        assert!(!layout.glyphs.is_empty());
+        let spec = TextWarpSpec::from_preset(preset);
+        if spec.is_active() {
+            warp_positioned_glyphs_in_arena(
+                &mut layout.glyphs,
+                &mut arena,
+                spec,
+                AutofitMode::NoAutofit,
+                &Affine2D::IDENTITY,
+                Emu::from_inches(4.0).0 as f64,
+                Emu::from_inches(1.5).0 as f64,
+            );
+        }
+        for g in &layout.glyphs {
+            assert!(
+                g.local_affine_emu.m00.is_finite()
+                    && g.local_affine_emu.m11.is_finite()
+                    && g.local_affine_emu.tx.is_finite()
+                    && g.local_affine_emu.ty.is_finite(),
+                "warp preset {:?} produced non-finite glyph affine",
+                preset
+            );
+        }
+    }
+    let _ = TextWarpPreset::TextRingInside;
+    let _ = PositionedGlyph {
+        path_ref: pptx5_geom::ArenaPathRef::default(),
+        local_affine_emu: Affine2D::IDENTITY,
+        color: RgbColor::BLACK,
+        fill: FillStyle::None,
+        stroke: None,
+        faux_bold_stroke_emu: 0.0,
+    };
+}
+
+#[test]
+fn smartart_all_families_and_xml_diagram_graph_compilation() {
+    let nodes: Vec<SmartArtInputNode> = vec![SmartArtInputNode::leaf("root", "Stage 1")
+        .with_children(vec![
+            SmartArtInputNode::leaf("n2", "Stage 2"),
+            SmartArtInputNode::leaf("n3", "Stage 3"),
+            SmartArtInputNode::leaf("n4", "Stage 4"),
+        ])];
+    let palette = vec![
+        RgbColor {
+            r: 68,
+            g: 114,
+            b: 196,
+        },
+        RgbColor {
+            r: 237,
+            g: 125,
+            b: 49,
+        },
+        RgbColor {
+            r: 112,
+            g: 173,
+            b: 71,
+        },
+    ];
+
+    for family in [
+        SmartArtFamily::HierarchyOrgChart,
+        SmartArtFamily::CycleOrbit,
+        SmartArtFamily::RadialHub,
+        SmartArtFamily::ChevronProcess,
+        SmartArtFamily::BendingSnakeProcess,
+        SmartArtFamily::MatrixQuadrant,
+        SmartArtFamily::PyramidStack,
+        SmartArtFamily::FunnelStack,
+        SmartArtFamily::VennOverlap,
+        SmartArtFamily::TimelineSpine,
+        SmartArtFamily::VerticalList,
+    ] {
+        let mut placed = solve_smartart_layout(
+            family,
+            &nodes,
+            Emu::from_inches(8.0).0,
+            Emu::from_inches(4.5).0,
+            &palette,
+            DiagramColorCycleMode::Cycle,
+        );
+        assert!(
+            !placed.is_empty(),
+            "SmartArt family {:?} must emit placed shapes",
+            family
+        );
+        for p in &placed {
+            assert!(p.xfrm.cx.0 > 0 && p.xfrm.cy.0 > 0);
+        }
+        let eq_100pt = equalize_smartart_font_sizes(&mut placed, 800, 1800);
+        assert!((800..=1800).contains(&eq_100pt));
+    }
+
+    let c0 = resolve_diagram_cycle_color(&palette, 0, 5, DiagramColorCycleMode::Cycle);
+    let c1 = resolve_diagram_cycle_color(&palette, 1, 5, DiagramColorCycleMode::Cycle);
+    assert_ne!(c0, c1);
+
+    let xml = r#"
+    <dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram"
+                   xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+      <dgm:ptLst>
+        <dgm:pt modelId="doc" type="doc"/>
+        <dgm:pt modelId="1"><dgm:t><a:bodyPr/><a:p><a:r><a:t>Plan</a:t></a:r></a:p></dgm:t></dgm:pt>
+        <dgm:pt modelId="2"><dgm:t><a:bodyPr/><a:p><a:r><a:t>Build</a:t></a:r></a:p></dgm:t></dgm:pt>
+        <dgm:pt modelId="3"><dgm:t><a:bodyPr/><a:p><a:r><a:t>Verify</a:t></a:r></a:p></dgm:t></dgm:pt>
+      </dgm:ptLst>
+      <dgm:cxnLst>
+        <dgm:cxn modelId="c1" srcId="doc" destId="1" srcOrd="0"/>
+        <dgm:cxn modelId="c2" srcId="doc" destId="2" srcOrd="1"/>
+        <dgm:cxn modelId="c3" srcId="doc" destId="3" srcOrd="2"/>
+      </dgm:cxnLst>
+    </dgm:dataModel>
+    "#;
+    let doc = pptx5_xml::parse_xml(xml).expect("parse dataModel");
+    let theme = ThemePalette::default();
+    let cmap = default_ooxml_color_map();
+    let graph = DiagramDataGraph::from_data_model_xml(&doc.root, &theme, &cmap).expect("graph");
+    assert!(graph.points.len() >= 4);
+
+    let group = compile_smartart_diagram(
+        &doc.root,
+        None,
+        None,
+        100,
+        "SmartArt1",
+        ShapeFlags::default(),
+        Transform2D {
+            x: Emu(457_200),
+            y: Emu(457_200),
+            cx: Emu::from_inches(8.0),
+            cy: Emu::from_inches(3.0),
+            rot: Default::default(),
+            flip_h: false,
+            flip_v: false,
+        },
+        &theme,
+        &cmap,
+    )
+    .expect("compiled SmartArt group");
+    assert!(group.children.len() >= 3);
+}
+
+#[test]
+fn opentype_var_f2dot14_avar_tuple_scalars_lcd_filter_and_font_fail_closed() {
+    assert!((f2dot14_to_f64(0x4000) - 1.0).abs() < 1e-6);
+    assert!((f2dot14_to_f64(-0x4000) + 1.0).abs() < 1e-6);
+    assert!((f2dot14_to_f64(0x2000) - 0.5).abs() < 1e-6);
+
+    let wght = VariationAxis {
+        tag: *b"wght",
+        min_value: 100.0,
+        default_value: 400.0,
+        max_value: 900.0,
+        flags: 0,
+        name_id: 256,
+    };
+    assert!((wght.normalize_value(400.0) - 0.0).abs() < 1e-6);
+    assert!((wght.normalize_value(900.0) - 1.0).abs() < 1e-6);
+    assert!((wght.normalize_value(100.0) + 1.0).abs() < 1e-6);
+
+    let avar = AvarTable {
+        axis_maps: vec![AvarSegmentMap {
+            pairs: vec![(-1.0, -1.0), (0.0, 0.0), (0.5, 0.25), (1.0, 1.0)],
+        }],
+    };
+    assert!((avar.axis_maps[0].map_coord(0.5) - 0.25).abs() < 1e-6);
+    assert!((avar.axis_maps[0].map_coord(0.25) - 0.125).abs() < 1e-6);
+
+    let scalar = compute_variation_tuple_scalar(&[0.5], &[0.0], &[1.0], &[1.0]);
+    assert!((scalar - 0.5).abs() < 1e-6);
+
+    let solid = vec![255u8; 24];
+    let filtered = filter_lcd_subpixel_row(&solid);
+    assert_eq!(filtered.len(), solid.len() / 3);
+    assert_eq!(filtered[4], [255, 255, 255]);
+
+    let orig = vec![0xAAu8; 64];
+    let guid = "12345678-9ABC-DEF0-1234-56789ABCDEF0";
+    let obf = deobfuscate_odttf_bytes(&orig, guid).expect("obfuscate");
+    assert_ne!(&obf[..32], &orig[..32]);
+    let restored = deobfuscate_odttf_bytes(&obf, guid).expect("restore");
+    assert_eq!(restored, orig);
+    assert!(deobfuscate_odttf_bytes(&orig, "not-a-guid").is_none());
+
+    assert!(decode_embedded_font_bytes(b"garbage", "ppt/fonts/font1.fntdata").is_none());
+    assert!(decode_embedded_font_bytes(&[], "ppt/fonts/font1.fntdata").is_none());
+
+    let mut fonts = FontRegistry::new();
+    let mut arena = PathArena::with_capacity(64, 512);
+    let mut cse = HashMap::new();
+    let mut stats = LayoutCseStats::default();
+    let bp = TextBodyProps {
+        vert: TextVerticalMode::Horz,
+        autofit: AutofitMode::Normal {
+            font_scale_100k: 80_000,
+            ln_spc_reduction_100k: 10_000,
+        },
+        ..Default::default()
+    };
+    let para = plain_para("Autofit Scaled Heading", 3200);
+    let shape = make_text_shape(vec![para.clone()], bp);
+    let cascade = TextStyleCascade {
+        default_text_style: None,
+        master_tx_styles: None,
+        master_placeholder: None,
+        layout_placeholder: None,
+        slide_shape: &shape,
+        slide_rels: None,
+        theme_minor_font: "Calibri",
+        theme_major_font: "Calibri",
+    };
+    let out = compile_shape_text_layout(
+        42,
+        (Emu::from_inches(5.0), Emu::from_inches(1.0)),
+        bp,
+        &[para],
+        &cascade,
+        &mut fonts,
+        &mut arena,
+        &mut cse,
+        &mut stats,
+    );
+    assert!(!out.glyphs.is_empty());
+}

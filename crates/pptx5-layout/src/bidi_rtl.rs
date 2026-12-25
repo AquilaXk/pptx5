@@ -80,7 +80,7 @@ pub fn compute_visual_bidi_order(chars: &[char], base_rtl: bool) -> Vec<(usize, 
         return Vec::new();
     }
     let mut classes: Vec<BidiClass> = chars.iter().copied().map(classify_bidi_char).collect();
-    let has_any_rtl = base_rtl || classes.iter().any(|&c| c == BidiClass::R);
+    let has_any_rtl = base_rtl || classes.contains(&BidiClass::R);
     if !has_any_rtl {
         return (0..n).map(|i| (i, false)).collect();
     }

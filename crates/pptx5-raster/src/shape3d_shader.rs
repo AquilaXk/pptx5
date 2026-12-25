@@ -22,15 +22,10 @@ pub fn build_camera_projector_for_shape(
     let ref_ext = local_w_px.max(local_h_px).max(32.0) * 2.2;
     let z_anchor_px = (props.z_anchor.0 as f64) * emu_to_px;
     CameraProjector3D::from_angles_and_oblique(
-        lat_deg,
-        lon_deg,
-        rev_deg,
-        fov_deg,
-        ob_x,
-        ob_y,
+        [lat_deg, lon_deg, rev_deg, fov_deg],
+        (ob_x, ob_y),
         zoom,
-        local_w_px * 0.5,
-        local_h_px * 0.5,
+        (local_w_px * 0.5, local_h_px * 0.5),
         ref_ext,
         z_anchor_px,
     )

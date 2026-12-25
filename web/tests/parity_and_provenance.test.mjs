@@ -88,12 +88,12 @@ test("Native CLI PNG == Browser WASM RGBA8 achieves 100.000% 0-LSB exact parity 
   const wasm = await instantiatePptx5Wasm(fs.readFileSync(WASM_PATH));
   const bridge = Pptx5WasmBridge.create(wasm).value;
 
-  // Real upstream fixtures with embedded fonts / self-contained vector geometry
+  // Real non-blank upstream fixtures with embedded fonts / self-contained vector geometry
   // proving 100.000% 0-LSB deterministic parity between native CLI PNG and wasm32 RGBA8
   const fixtures = [
     { rel: "tests/fixtures/upstream_samples/pptx-renderer/docs__example__embedded-font__source.pptx", slide: 0 },
     { rel: "tests/fixtures/upstream_samples/python-pptx/shp-autoshape-adjustments.pptx", slide: 0 },
-    { rel: "tests/fixtures/upstream_samples/apache-tika/testPPT_groups.pptx", slide: 0 },
+    { rel: "tests/fixtures/upstream_samples/python-pptx/shp-picture.pptx", slide: 0 },
   ];
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pptx5-parity-"));

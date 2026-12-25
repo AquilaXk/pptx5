@@ -1,27 +1,26 @@
 use super::*;
 
+type CartesianSink<'a, 'b, 'c> = (
+    &'a mut Option<&'b mut TextQueryContext<'c>>,
+    &'a mut PathArena,
+    &'a mut HashMap<GlyphCacheKey, ArenaPathRef>,
+    &'a mut Vec<ChartPrimitive>,
+    &'a mut usize,
+    &'a mut usize,
+    &'a mut ExplainPlan,
+);
+
 pub(super) fn render_cartesian_plots(
     model: &ChartSpaceModel,
-    label_font_100pt: u32,
-    px0: f64,
-    py0: f64,
-    pw: f64,
-    ph: f64,
-    y_axis_title: Option<&str>,
-    palette: &[RgbColor; 6],
-    dk1: RgbColor,
-    world_affine: &Affine2D,
-    query: &SceneQuery,
-    need_fill_stroke: bool,
-    need_text: bool,
-    text_ctx: &mut Option<&mut TextQueryContext<'_>>,
-    arena: &mut PathArena,
-    glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
-    prims: &mut Vec<ChartPrimitive>,
-    points_compiled: &mut usize,
-    points_pruned: &mut usize,
-    explain: &mut ExplainPlan,
+    plot_rect: [f64; 4],
+    style: (u32, Option<&str>, &[RgbColor; 6], RgbColor),
+    query_ctx: (&Affine2D, &SceneQuery, bool, bool),
+    sink: CartesianSink<'_, '_, '_>,
 ) {
+    let [px0, py0, pw, ph] = plot_rect;
+    let (label_font_100pt, y_axis_title, palette, dk1) = style;
+    let (world_affine, query, need_fill_stroke, need_text) = query_ctx;
+    let (text_ctx, arena, glyph_cse, prims, points_compiled, points_pruned, explain) = sink;
     let first_kind = model.plots[0].kind;
     let is_xy = matches!(
         first_kind,
@@ -93,7 +92,7 @@ pub(super) fn render_cartesian_plots(
     let mut max_bubble_val = 1.0f64;
 
     for pg in &model.plots {
-        let on_sec = sec_y_val_ax.map_or(false, |sa| pg.axis_ids.contains(&sa.id));
+        let on_sec = sec_y_val_ax.is_some_and(|sa| pg.axis_ids.contains(&sa.id));
         let (target_min, target_max) = if on_sec {
             (&mut sec_min, &mut sec_max)
         } else {
@@ -268,7 +267,7 @@ pub(super) fn render_cartesian_plots(
     };
 
     let is_pct_fmt =
-        is_pct_stacked || y_val_ax.map_or(false, |a| a.flags.has(AxisFlags::PERCENT_FORMAT));
+        is_pct_stacked || y_val_ax.is_some_and(|a| a.flags.has(AxisFlags::PERCENT_FORMAT));
 
     if is_horiz_bar {
         let ticks = val_scale.ticks();
@@ -291,20 +290,15 @@ pub(super) fn render_cartesian_plots(
                 emit_chart_label(
                     prims,
                     &s,
-                    (tx as i64) - 220_000,
-                    (py0 + ph + 42_000.0) as i64,
-                    440_000,
-                    lh,
-                    label_font_100pt,
-                    false,
-                    dk1,
-                    TextAlign::Center,
-                    TextAnchor::Top,
-                    TextVerticalMode::Horz,
-                    text_ctx,
-                    arena,
-                    glyph_cse,
-                    explain,
+                    [
+                        (tx as i64) - 220_000,
+                        (py0 + ph + 42_000.0) as i64,
+                        440_000,
+                        lh,
+                    ],
+                    (label_font_100pt, false, dk1),
+                    (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
+                    (text_ctx, arena, glyph_cse, explain),
                 );
             }
         }
@@ -337,20 +331,10 @@ pub(super) fn render_cartesian_plots(
                     emit_chart_label(
                         prims,
                         &lbl,
-                        0,
-                        slot_top as i64,
-                        lw,
-                        slot_h as i64,
-                        label_font_100pt,
-                        false,
-                        dk1,
-                        TextAlign::Right,
-                        TextAnchor::Middle,
-                        TextVerticalMode::Horz,
-                        text_ctx,
-                        arena,
-                        glyph_cse,
-                        explain,
+                        [0, slot_top as i64, lw, slot_h as i64],
+                        (label_font_100pt, false, dk1),
+                        (TextAlign::Right, TextAnchor::Middle, TextVerticalMode::Horz),
+                        (text_ctx, arena, glyph_cse, explain),
                     );
                 }
             }
@@ -387,20 +371,15 @@ pub(super) fn render_cartesian_plots(
                 emit_chart_label(
                     prims,
                     &s,
-                    title_pad as i64,
-                    (ty as i64) - ((label_font_100pt as i64) * 90).max(75_000),
-                    lw,
-                    ((label_font_100pt as i64) * 180).max(150_000),
-                    label_font_100pt,
-                    false,
-                    dk1,
-                    TextAlign::Right,
-                    TextAnchor::Middle,
-                    TextVerticalMode::Horz,
-                    text_ctx,
-                    arena,
-                    glyph_cse,
-                    explain,
+                    [
+                        title_pad as i64,
+                        (ty as i64) - ((label_font_100pt as i64) * 90).max(75_000),
+                        lw,
+                        ((label_font_100pt as i64) * 180).max(150_000),
+                    ],
+                    (label_font_100pt, false, dk1),
+                    (TextAlign::Right, TextAnchor::Middle, TextVerticalMode::Horz),
+                    (text_ctx, arena, glyph_cse, explain),
                 );
             }
         }
@@ -410,20 +389,14 @@ pub(super) fn render_cartesian_plots(
                 emit_chart_label(
                     prims,
                     yt,
-                    9_525,
-                    py0 as i64,
-                    135_000,
-                    ph as i64,
-                    900,
-                    true,
-                    dk1,
-                    TextAlign::Center,
-                    TextAnchor::Middle,
-                    TextVerticalMode::Vert270,
-                    text_ctx,
-                    arena,
-                    glyph_cse,
-                    explain,
+                    [9_525, py0 as i64, 135_000, ph as i64],
+                    (900, true, dk1),
+                    (
+                        TextAlign::Center,
+                        TextAnchor::Middle,
+                        TextVerticalMode::Vert270,
+                    ),
+                    (text_ctx, arena, glyph_cse, explain),
                 );
             }
         }
@@ -471,20 +444,15 @@ pub(super) fn render_cartesian_plots(
                         emit_chart_label(
                             prims,
                             &ss,
-                            (px0 + pw + 42_000.0) as i64,
-                            (sty as i64) - ((label_font_100pt as i64) * 90).max(75_000),
-                            240_000,
-                            ((label_font_100pt as i64) * 180).max(150_000),
-                            label_font_100pt,
-                            false,
-                            dk1,
-                            TextAlign::Left,
-                            TextAnchor::Middle,
-                            TextVerticalMode::Horz,
-                            text_ctx,
-                            arena,
-                            glyph_cse,
-                            explain,
+                            [
+                                (px0 + pw + 42_000.0) as i64,
+                                (sty as i64) - ((label_font_100pt as i64) * 90).max(75_000),
+                                240_000,
+                                ((label_font_100pt as i64) * 180).max(150_000),
+                            ],
+                            (label_font_100pt, false, dk1),
+                            (TextAlign::Left, TextAnchor::Middle, TextVerticalMode::Horz),
+                            (text_ctx, arena, glyph_cse, explain),
                         );
                     }
                 }
@@ -511,26 +479,21 @@ pub(super) fn render_cartesian_plots(
                     emit_chart_label(
                         prims,
                         &s,
-                        (tx as i64) - 180_000,
-                        (py0 + ph + 40_000.0) as i64,
-                        360_000,
-                        ((label_font_100pt as i64) * 180).max(150_000),
-                        label_font_100pt,
-                        false,
-                        dk1,
-                        TextAlign::Center,
-                        TextAnchor::Top,
-                        TextVerticalMode::Horz,
-                        text_ctx,
-                        arena,
-                        glyph_cse,
-                        explain,
+                        [
+                            (tx as i64) - 180_000,
+                            (py0 + ph + 40_000.0) as i64,
+                            360_000,
+                            ((label_font_100pt as i64) * 180).max(150_000),
+                        ],
+                        (label_font_100pt, false, dk1),
+                        (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
+                        (text_ctx, arena, glyph_cse, explain),
                     );
                 }
             }
         } else if max_cats > 0 {
             let is_area_std = matches!(first_kind, PlotKind::Area { .. } | PlotKind::Area3D { .. })
-                && !y_val_ax.map_or(false, |ax| ax.flags.has(AxisFlags::CROSS_BETWEEN_BETWEEN));
+                && !y_val_ax.is_some_and(|ax| ax.flags.has(AxisFlags::CROSS_BETWEEN_BETWEEN));
             let slot_w = pw / (max_cats as f64);
             let area_step_w = if max_cats > 1 {
                 pw / ((max_cats - 1) as f64)
@@ -570,20 +533,15 @@ pub(super) fn render_cartesian_plots(
                     emit_chart_label(
                         prims,
                         &lbl,
-                        (cx as i64) - lw / 2,
-                        (py0 + ph + 40_000.0) as i64,
-                        lw,
-                        ((label_font_100pt as i64) * 180).max(155_000),
-                        label_font_100pt,
-                        false,
-                        dk1,
-                        TextAlign::Center,
-                        TextAnchor::Top,
-                        TextVerticalMode::Horz,
-                        text_ctx,
-                        arena,
-                        glyph_cse,
-                        explain,
+                        [
+                            (cx as i64) - lw / 2,
+                            (py0 + ph + 40_000.0) as i64,
+                            lw,
+                            ((label_font_100pt as i64) * 180).max(155_000),
+                        ],
+                        (label_font_100pt, false, dk1),
+                        (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
+                        (text_ctx, arena, glyph_cse, explain),
                     );
                 }
             }
@@ -748,10 +706,7 @@ pub(super) fn render_cartesian_plots(
                                     emit_rect_primitive(
                                         prims,
                                         arena,
-                                        x0.min(x1),
-                                        bar_y,
-                                        (x1 - x0).abs().max(9_525.0),
-                                        bar_h,
+                                        [x0.min(x1), bar_y, (x1 - x0).abs().max(9_525.0), bar_h],
                                         fill,
                                         ser.stroke,
                                     );
@@ -777,10 +732,12 @@ pub(super) fn render_cartesian_plots(
                                 emit_rect_primitive(
                                     prims,
                                     arena,
-                                    bar_x,
-                                    y_top.min(y_bot),
-                                    bar_w,
-                                    (y_bot - y_top).abs().max(4_762.0),
+                                    [
+                                        bar_x,
+                                        y_top.min(y_bot),
+                                        bar_w,
+                                        (y_bot - y_top).abs().max(4_762.0),
+                                    ],
                                     fill,
                                     ser.stroke,
                                 );
@@ -789,15 +746,10 @@ pub(super) fn render_cartesian_plots(
                                     emit_vertical_error_bar(
                                         prims,
                                         arena,
-                                        bar_x + bar_w * 0.5,
-                                        v_hi,
-                                        delta,
-                                        eb.dir,
-                                        eb.end_cap,
+                                        (bar_x + bar_w * 0.5, v_hi, delta),
+                                        (eb.dir, eb.end_cap),
                                         eb.stroke,
-                                        val_scale,
-                                        py0,
-                                        ph,
+                                        (val_scale, py0, ph),
                                     );
                                 }
                             }
@@ -806,20 +758,19 @@ pub(super) fn render_cartesian_plots(
                                 emit_chart_label(
                                     prims,
                                     &s,
-                                    (bar_x + bar_w * 0.5) as i64 - 180_000,
-                                    (y_top as i64) - 155_000,
-                                    360_000,
-                                    145_000,
-                                    900,
-                                    false,
-                                    dk1,
-                                    TextAlign::Center,
-                                    TextAnchor::Bottom,
-                                    TextVerticalMode::Horz,
-                                    text_ctx,
-                                    arena,
-                                    glyph_cse,
-                                    explain,
+                                    [
+                                        (bar_x + bar_w * 0.5) as i64 - 180_000,
+                                        (y_top as i64) - 155_000,
+                                        360_000,
+                                        145_000,
+                                    ],
+                                    (900, false, dk1),
+                                    (
+                                        TextAlign::Center,
+                                        TextAnchor::Bottom,
+                                        TextVerticalMode::Horz,
+                                    ),
+                                    (text_ctx, arena, glyph_cse, explain),
                                 );
                             }
                         }
@@ -843,7 +794,7 @@ pub(super) fn render_cartesian_plots(
                     let mut top_pts = Vec::with_capacity(max_cats);
                     let mut bot_pts = Vec::with_capacity(max_cats);
 
-                    for ci in 0..max_cats {
+                    for (ci, stack_slot) in prev_stack.iter_mut().enumerate().take(max_cats) {
                         let cx = if is_mid_cat {
                             px0 + (ci as f64) * step_w
                         } else {
@@ -853,9 +804,9 @@ pub(super) fn render_cartesian_plots(
                         *points_compiled += 1;
                         let (lo_v, hi_v) = match grouping {
                             BarGrouping::Stacked => {
-                                let lo = prev_stack[ci];
+                                let lo = *stack_slot;
                                 let hi = lo + raw_v;
-                                prev_stack[ci] = hi;
+                                *stack_slot = hi;
                                 (lo, hi)
                             }
                             BarGrouping::PercentStacked => {
@@ -873,9 +824,9 @@ pub(super) fn render_cartesian_plots(
                                     })
                                     .sum::<f64>()
                                     .max(1e-9);
-                                let lo = prev_stack[ci];
+                                let lo = *stack_slot;
                                 let hi = lo + (raw_v.abs() / sum) * 100.0;
-                                prev_stack[ci] = hi;
+                                *stack_slot = hi;
                                 (lo, hi)
                             }
                             _ => (0.0, raw_v),
@@ -934,13 +885,15 @@ pub(super) fn render_cartesian_plots(
                     let mut pts = Vec::with_capacity(cat_hi.saturating_sub(cat_lo));
                     let mut raw_for_err = Vec::with_capacity(pts.capacity());
 
-                    for ci in cat_lo..cat_hi {
+                    for (ci, stack_slot) in
+                        prev_stack.iter_mut().enumerate().take(cat_hi).skip(cat_lo)
+                    {
                         let cx = px0 + (ci as f64 + 0.5) * slot_w;
                         let raw_v = yv.get(ci).copied().unwrap_or(0.0);
                         *points_compiled += 1;
                         let eff_v = if grouping == BarGrouping::Stacked {
-                            prev_stack[ci] += raw_v;
-                            prev_stack[ci]
+                            *stack_slot += raw_v;
+                            *stack_slot
                         } else {
                             raw_v
                         };
@@ -974,8 +927,12 @@ pub(super) fn render_cartesian_plots(
                             for &(cx, eff_v, raw_v) in &raw_for_err {
                                 let d = eval_error_delta(eb.amount, raw_v, yv);
                                 emit_vertical_error_bar(
-                                    prims, arena, cx, eff_v, d, eb.dir, eb.end_cap, eb.stroke,
-                                    val_scale, py0, ph,
+                                    prims,
+                                    arena,
+                                    (cx, eff_v, d),
+                                    (eb.dir, eb.end_cap),
+                                    eb.stroke,
+                                    (val_scale, py0, ph),
                                 );
                             }
                         }
@@ -985,11 +942,9 @@ pub(super) fn render_cartesian_plots(
                                 emit_marker_primitive(
                                     prims,
                                     arena,
-                                    mx,
-                                    my,
+                                    (mx, my),
                                     mr,
-                                    ser.marker.symbol,
-                                    g_idx,
+                                    (ser.marker.symbol, g_idx),
                                     ser.marker
                                         .fill
                                         .clone()
@@ -1081,11 +1036,9 @@ pub(super) fn render_cartesian_plots(
                                 emit_marker_primitive(
                                     prims,
                                     arena,
-                                    mx,
-                                    my,
+                                    (mx, my),
                                     mr,
-                                    m_sym,
-                                    g_idx,
+                                    (m_sym, g_idx),
                                     ser.marker
                                         .fill
                                         .clone()
@@ -1152,11 +1105,9 @@ pub(super) fn render_cartesian_plots(
                         emit_marker_primitive(
                             prims,
                             arena,
-                            bx,
-                            by,
+                            (bx, by),
                             r,
-                            MarkerSymbol::Circle,
-                            0,
+                            (MarkerSymbol::Circle, 0),
                             ser.fill
                                 .clone()
                                 .unwrap_or_else(|| FillStyle::solid_opaque(clr)),
@@ -1244,8 +1195,7 @@ pub(super) fn render_cartesian_plots(
                             head_end: ArrowEndKind::None,
                             tail_end: ArrowEndKind::None,
                         };
-                        for ci in 0..n {
-                            let v = yv[ci];
+                        for (ci, &v) in yv.iter().enumerate().take(n) {
                             let is_sub = ser.subtotal_indices.contains(&(ci as u32));
                             let (v0, v1, clr) = if is_sub {
                                 running = v;
@@ -1269,10 +1219,7 @@ pub(super) fn render_cartesian_plots(
                                 emit_rect_primitive(
                                     prims,
                                     arena,
-                                    bx,
-                                    y0.min(y1),
-                                    bar_w,
-                                    (y1 - y0).abs().max(9_525.0),
+                                    [bx, y0.min(y1), bar_w, (y1 - y0).abs().max(9_525.0)],
                                     FillStyle::solid_opaque(clr),
                                     ser.stroke,
                                 );
@@ -1283,20 +1230,19 @@ pub(super) fn render_cartesian_plots(
                                 emit_chart_label(
                                     prims,
                                     &s,
-                                    (bx + bar_w * 0.5) as i64 - 180_000,
-                                    (y0.min(y1) as i64) - 150_000,
-                                    360_000,
-                                    140_000,
-                                    850,
-                                    false,
-                                    dk1,
-                                    TextAlign::Center,
-                                    TextAnchor::Bottom,
-                                    TextVerticalMode::Horz,
-                                    text_ctx,
-                                    arena,
-                                    glyph_cse,
-                                    explain,
+                                    [
+                                        (bx + bar_w * 0.5) as i64 - 180_000,
+                                        (y0.min(y1) as i64) - 150_000,
+                                        360_000,
+                                        140_000,
+                                    ],
+                                    (850, false, dk1),
+                                    (
+                                        TextAlign::Center,
+                                        TextAnchor::Bottom,
+                                        TextVerticalMode::Horz,
+                                    ),
+                                    (text_ctx, arena, glyph_cse, explain),
                                 );
                             }
                         }
@@ -1367,20 +1313,15 @@ pub(super) fn render_cartesian_plots(
                         emit_chart_label(
                             prims,
                             &txt,
-                            (px0 + pw * 0.52) as i64,
-                            (py0 + 38_100.0 + (si as f64) * 180_000.0) as i64,
-                            (pw * 0.46) as i64,
-                            180_000,
-                            800,
-                            false,
-                            dk1,
-                            TextAlign::Right,
-                            TextAnchor::Top,
-                            TextVerticalMode::Horz,
-                            text_ctx,
-                            arena,
-                            glyph_cse,
-                            explain,
+                            [
+                                (px0 + pw * 0.52) as i64,
+                                (py0 + 38_100.0 + (si as f64) * 180_000.0) as i64,
+                                (pw * 0.46) as i64,
+                                180_000,
+                            ],
+                            (800, false, dk1),
+                            (TextAlign::Right, TextAnchor::Top, TextVerticalMode::Horz),
+                            (text_ctx, arena, glyph_cse, explain),
                         );
                     }
                 }

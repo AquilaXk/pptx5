@@ -88,13 +88,13 @@ pub(crate) fn ensure_chart_content_type(
         el.local_name() == "Override"
             && el
                 .attr("PartName")
-                .map_or(false, |v| v.eq_ignore_ascii_case(&part_name))
+                .is_some_and(|v| v.eq_ignore_ascii_case(&part_name))
     });
     let has_xlsx_default = doc.root.child_elements().any(|el| {
         el.local_name() == "Default"
             && el
                 .attr("Extension")
-                .map_or(false, |v| v.eq_ignore_ascii_case("xlsx"))
+                .is_some_and(|v| v.eq_ignore_ascii_case("xlsx"))
     });
     let mut dirty_ct = false;
     if !has_xlsx_default {
@@ -1343,10 +1343,10 @@ pub(crate) fn apply_rich_text_spec_to_container(
     }
 }
 
-pub(crate) fn find_shape_recursive_ref<'a>(
-    container: &'a XmlElement,
+pub(crate) fn find_shape_recursive_ref(
+    container: &XmlElement,
     shape_id: u32,
-) -> Option<&'a XmlElement> {
+) -> Option<&XmlElement> {
     for node in &container.children {
         if let XmlNode::Element(el) = node {
             match el.local_name() {
@@ -1401,10 +1401,10 @@ pub(crate) fn replace_raw_node_by_id(
     false
 }
 
-pub(crate) fn find_shape_recursive_mut<'a>(
-    container: &'a mut XmlElement,
+pub(crate) fn find_shape_recursive_mut(
+    container: &mut XmlElement,
     shape_id: u32,
-) -> Option<&'a mut XmlElement> {
+) -> Option<&mut XmlElement> {
     for node in &mut container.children {
         if let XmlNode::Element(el) = node {
             match el.local_name() {

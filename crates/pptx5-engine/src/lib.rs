@@ -7,7 +7,9 @@
 //! 2D TeX-box Office MathML (`m:oMath` / `a14:m`), Rule+Cost-Based Query Optimizer,
 //! Dual SVG + 4x4 Subpixel PNG Rasterizer, and Multi-Part Transactional DX Builders.
 
+/// WCAG 2.1 accessibility auditing and Okapi BM25 full-text slide search.
 pub mod accessibility_search;
+/// SMIL animation evaluation and slide transition raster blending.
 pub mod animation_transition;
 
 pub use accessibility_search::{
@@ -15,20 +17,35 @@ pub use accessibility_search::{
     A11ySeverity, AccessibilityAuditReport, Bm25SearchHit, SlideBm25Index,
 };
 pub use pptx5_layout::{HeaderFooterVisibility, SharedFontDb, SlideFieldContext};
+/// Fluent slide, shape, master, and media authoring helpers.
 pub mod authoring;
+/// Native ChartML XML serializer and 73-type Excel chart builder.
 pub mod chart_authoring;
+/// Group, ungroup, crop, mask, and embedded OLE object DOM operations.
 pub mod dom_groups;
+/// Slide master and standard 11-layout generator and resolver.
 pub mod dom_masters;
+/// Placeholder inheritance, headers/footers, and field resolution DOM helpers.
 pub mod dom_placeholders;
+/// Self-contained offline HTML5 slide player exporter.
 pub mod html_player;
+/// Modern PresentationML parts (comments, sections, custom shows, tags).
 pub mod modern_parts;
+/// OASIS OpenDocument Presentation (`.odp`) exporter.
 pub mod odp_exporter;
+/// Multi-page pure-Rust vector PDF 1.4 exporter.
 pub mod pdf_exporter;
+/// Low-level PDF path, gradient, and image stream emitters.
 pub mod pdf_vector_writer;
+/// Core presentation part transactions, notes, and workbook embedding helpers.
 pub mod presentation_parts;
+/// ECMA-376 SMIL timing tree parser and keyframe animation evaluator.
 pub mod smil_runtime;
+/// Speaker storyboard, reading time estimation, and Markdown outline exporter.
 pub mod speaker_script;
+/// DrawingML table authoring, cell patching, and HTML table import.
 pub mod table_authoring;
+/// All 52 PowerPoint slide transition presets and pixel shaders.
 pub mod transitions_52;
 pub use html_player::HtmlPlayerExportOptions;
 pub use modern_parts::{
@@ -46,14 +63,21 @@ pub use animation_transition::{
     AnimFilterKind, AnimPresetClass, SlideAnimEffect, SlideTimingTimeline, SlideTransitionSpec,
     TransitionDir, TransitionKind,
 };
+/// Developer-experience query DSL, patch builders, and hit-testing APIs.
 pub mod dx;
+/// Fluent widescreen/standard `PresentationBuilder` and `SlideBuilder`.
 pub mod dx_builder;
+/// Sub-2ms dirty-tile bitboard incremental slide editor.
 pub mod incremental;
+/// PowerPoint Morph transition shape matcher and interpolator.
 pub mod morph_engine;
 mod session_edit;
 mod session_resolve;
+/// Standalone SVG 1.1 slide serializer with gradients, clips, and filters.
 pub mod svg_writer;
+/// Template placeholder substitution and multi-deck slide merge engine.
 pub mod template_merge;
+/// Embedded Excel `.xlsx` chart workbook synchronization helpers.
 pub mod xlsx_sync;
 mod xml_builders;
 pub(crate) use xml_builders::{
@@ -170,7 +194,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+/// Default maximum number of parsed slide contexts retained in the session LRU cache.
 pub const DEFAULT_MAX_CACHED_SLIDES: usize = 32;
+/// Default maximum number of multi-part undo/redo transactions retained in memory.
 pub const DEFAULT_MAX_UNDO_STEPS: usize = 128;
 
 pub(crate) struct SyncCell<T>(RwLock<T>);
@@ -230,6 +256,7 @@ impl From<XmlError> for EngineError {
 }
 
 /// Fully resolved slide geometry, style, text, table, chart, and query-explain snapshot.
+/// Fully resolved slide ready for SVG, PDF, or raster rendering.
 #[derive(Debug, Clone)]
 pub struct ResolvedSlide {
     pub index: usize,
@@ -246,6 +273,7 @@ pub struct ResolvedSlide {
 
 /// Atomic, undoable presentation editing commands applied via [`PresentationSession::apply`].
 #[non_exhaustive]
+/// Atomic lossless edit command executed against a [`PresentationSession`].
 #[derive(Debug, Clone)]
 pub enum EditCommand {
     MoveShape {
@@ -433,6 +461,7 @@ pub(crate) enum UndoEntry {
     },
 }
 
+/// Stateful ECMA-376 `.pptx` session supporting lazy queries, lossless editing, undo/redo, and multi-format export.
 pub struct PresentationSession {
     pub(crate) package: OpcPackage,
     pub(crate) slide_width: Emu,

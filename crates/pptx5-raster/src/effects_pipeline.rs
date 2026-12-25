@@ -70,10 +70,10 @@ pub fn build_gaussian_kernel_q16(radius: usize, sigma: f64) -> Vec<u32> {
     let inv2s2 = 1.0 / (2.0 * sigma * sigma);
     let mut raw = vec![0.0f64; len];
     let mut sum = 0.0f64;
-    for i in 0..len {
+    for (i, slot) in raw.iter_mut().enumerate() {
         let d = (i as isize - radius as isize) as f64;
         let w = (-d * d * inv2s2).exp();
-        raw[i] = w;
+        *slot = w;
         sum += w;
     }
     let norm = if sum > 1e-12 {
@@ -279,14 +279,12 @@ pub fn apply_soft_edge_in_place(layer: &mut [PackedRgba], w: usize, h: usize, ra
 pub fn apply_glow_onto_surface(
     dst: &mut RasterSurface,
     layer: &[PackedRgba],
-    layer_x: i32,
-    layer_y: i32,
-    w: usize,
-    h: usize,
+    layer_rect: (i32, i32, usize, usize),
     glow: &GlowSpec,
     emu_to_px: f64,
     scissor: PixelScissor,
 ) {
+    let (layer_x, layer_y, w, h) = layer_rect;
     if w == 0 || h == 0 || layer.len() < w * h {
         return;
     }
@@ -464,14 +462,12 @@ pub fn apply_bevel_3d_shading_in_place(
 pub fn apply_reflection_onto_surface(
     dst: &mut RasterSurface,
     layer: &[PackedRgba],
-    layer_x: i32,
-    layer_y: i32,
-    w: usize,
-    h: usize,
+    layer_rect: (i32, i32, usize, usize),
     refl: &ReflectionSpec,
     emu_to_px: f64,
     scissor: PixelScissor,
 ) {
+    let (layer_x, layer_y, w, h) = layer_rect;
     if w == 0 || h == 0 || layer.len() < w * h {
         return;
     }
@@ -729,7 +725,7 @@ pub fn composite_effect_layer_onto_surface(
 
     // 3. Glow halo behind shape
     if let Some(ref gl) = cfg.glow {
-        apply_glow_onto_surface(dst, layer, layer_x, layer_y, w, h, gl, emu_to_px, scissor);
+        apply_glow_onto_surface(dst, layer, (layer_x, layer_y, w, h), gl, emu_to_px, scissor);
     }
 
     // 4. Inner shadow & 3D bevel shaded onto the shape interior
@@ -772,7 +768,14 @@ pub fn composite_effect_layer_onto_surface(
 
     // 6. Reflection below shape
     if let Some(ref refl) = cfg.reflection {
-        apply_reflection_onto_surface(dst, layer, layer_x, layer_y, w, h, refl, emu_to_px, scissor);
+        apply_reflection_onto_surface(
+            dst,
+            layer,
+            (layer_x, layer_y, w, h),
+            refl,
+            emu_to_px,
+            scissor,
+        );
     }
 }
 

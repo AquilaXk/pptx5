@@ -1,5 +1,6 @@
 import {
 import type { RenderBackendTarget } from "../pptx5-bridge.js";
+import { HtmlCanvas2dSink, type HtmlCanvasLike } from "../renderers.js";
 import type { Pptx5SdkExtendedWasm, SdkResult } from "../pptx5-sdk.js";
 export interface ReactExternalStore<TState> {
   readonly subscribe: (onStoreChange: () => void) => () => void;
@@ -7,6 +8,8 @@ export interface ReactExternalStore<TState> {
   readonly getServerSnapshot: () => TState;
 }
 export interface Pptx5ReactActions {
+  readonly attachCanvas: (canvas: HtmlCanvasLike | null) => void;
+  readonly attachRenderTarget: (target: RenderBackendTarget | undefined) => void;
   readonly selectSlide: (slideIndex: number) => SdkResult<EditorViewSnapshot>;
   readonly setZoomDpi: (dpi: number) => SdkResult<EditorViewSnapshot>;
   readonly onPointerDown: (ev: PointerEventInput) => EditorViewSnapshot;

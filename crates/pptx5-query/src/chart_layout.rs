@@ -338,9 +338,9 @@ fn solve_linear_system_gaussian(aug: &mut [Vec<f64>]) -> Option<Vec<f64>> {
     for col in 0..n {
         let mut pivot_row = col;
         let mut max_abs = aug[col][col].abs();
-        for r in (col + 1)..n {
-            if aug[r][col].abs() > max_abs {
-                max_abs = aug[r][col].abs();
+        for (r, row) in aug.iter().enumerate().skip(col + 1) {
+            if row[col].abs() > max_abs {
+                max_abs = row[col].abs();
                 pivot_row = r;
             }
         }
@@ -351,17 +351,18 @@ fn solve_linear_system_gaussian(aug: &mut [Vec<f64>]) -> Option<Vec<f64>> {
             aug.swap(col, pivot_row);
         }
         let pivot = aug[col][col];
-        for c in col..=n {
-            aug[col][c] /= pivot;
+        for cell in &mut aug[col][col..=n] {
+            *cell /= pivot;
         }
-        for r in 0..n {
+        let pivot_tail: Vec<f64> = aug[col][col..=n].to_vec();
+        for (r, row) in aug.iter_mut().enumerate() {
             if r == col {
                 continue;
             }
-            let f = aug[r][col];
+            let f = row[col];
             if f.abs() > 1e-15 {
-                for c in col..=n {
-                    aug[r][c] -= f * aug[col][c];
+                for (cell, &pv) in row[col..=n].iter_mut().zip(&pivot_tail) {
+                    *cell -= f * pv;
                 }
             }
         }

@@ -1,8 +1,10 @@
 use crate::{ArenaPathRef, CmdOpcode, PathArena, SubpathFlags};
 use std::f64::consts::PI;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// All 41 ECMA-376 `ST_TextShapeType` WordArt text warp presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextWarpPreset {
+    #[default]
     TextNoShape,
     TextPlain,
     TextStop,
@@ -46,12 +48,7 @@ pub enum TextWarpPreset {
     TextCascadeDown,
 }
 
-impl Default for TextWarpPreset {
-    fn default() -> Self {
-        Self::TextNoShape
-    }
-}
-
+/// Exhaustive array of all 41 ECMA-376 WordArt text warp presets.
 pub const ALL_41_TEXT_WARP_PRESETS: [TextWarpPreset; 41] = [
     TextWarpPreset::TextNoShape,
     TextWarpPreset::TextPlain,
@@ -96,6 +93,7 @@ pub const ALL_41_TEXT_WARP_PRESETS: [TextWarpPreset; 41] = [
     TextWarpPreset::TextCascadeDown,
 ];
 
+/// Geometric mapping topology class for a WordArt warp preset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextWarpTopology {
     Identity,
@@ -105,6 +103,7 @@ pub enum TextWarpTopology {
     DualButtonBand,
 }
 
+/// Named adjustment guide constraint `(name, default_val, min_val, max_val)` for a warp preset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WarpGuideConstraint {
     pub name: &'static str,
@@ -114,6 +113,7 @@ pub struct WarpGuideConstraint {
 }
 
 impl TextWarpPreset {
+    /// Parses an OOXML `a:prstTxWarp/@prst` attribute value.
     pub fn from_xml(prst: &str) -> Self {
         match prst.trim() {
             "" | "textNoShape" => Self::TextNoShape,
@@ -161,6 +161,7 @@ impl TextWarpPreset {
         }
     }
 
+    /// Returns the canonical OOXML `ST_TextShapeType` string for this preset.
     pub fn xml_name(self) -> &'static str {
         match self {
             Self::TextNoShape => "textNoShape",
@@ -207,11 +208,13 @@ impl TextWarpPreset {
         }
     }
 
+    /// Returns `true` when this preset applies a non-identity deformation.
     #[inline]
     pub fn is_active(self) -> bool {
         self != Self::TextNoShape
     }
 
+    /// Returns the geometric mapping topology class for this warp preset.
     #[inline]
     pub fn topology(self) -> TextWarpTopology {
         match self {
@@ -228,6 +231,7 @@ impl TextWarpPreset {
         }
     }
 
+    /// Returns `true` when the preset maps text along a circular or elliptical polar path.
     #[inline]
     pub fn is_polar_path(self) -> bool {
         matches!(
@@ -238,6 +242,7 @@ impl TextWarpPreset {
         )
     }
 
+    /// Returns `true` when the preset uses a single polar arc guide rather than a dual-band ring.
     #[inline]
     pub fn is_polar_single_guide(self) -> bool {
         matches!(
@@ -246,6 +251,7 @@ impl TextWarpPreset {
         )
     }
 
+    /// Returns the ECMA-376 adjustment guide constraints for this preset.
     pub fn guide_constraints(self) -> &'static [WarpGuideConstraint] {
         match self {
             Self::TextNoShape | Self::TextPlain => &[],
@@ -430,6 +436,7 @@ impl TextWarpPreset {
         }
     }
 
+    /// Returns the default `(adj1, adj2)` guide values in 1/100,000th units.
     pub fn default_adjustments(self) -> (i32, i32) {
         let g = self.guide_constraints();
         let a1 = g.first().map(|c| c.default_val).unwrap_or(0);
@@ -438,6 +445,7 @@ impl TextWarpPreset {
     }
 }
 
+/// WordArt warp preset paired with up to two optional user adjustment overrides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TextWarpSpec {
     pub preset: TextWarpPreset,
@@ -446,12 +454,14 @@ pub struct TextWarpSpec {
 }
 
 impl TextWarpSpec {
+    /// Identity warp specification (`textNoShape`, no adjustments).
     pub const NONE: Self = Self {
         preset: TextWarpPreset::TextNoShape,
         adj1: None,
         adj2: None,
     };
 
+    /// Creates a warp specification using default adjustments for `preset`.
     pub fn from_preset(preset: TextWarpPreset) -> Self {
         Self {
             preset,
@@ -460,15 +470,18 @@ impl TextWarpSpec {
         }
     }
 
+    /// Creates a warp specification with explicit optional `adj1` and `adj2` overrides.
     pub fn with_adjustments(preset: TextWarpPreset, adj1: Option<i32>, adj2: Option<i32>) -> Self {
         Self { preset, adj1, adj2 }
     }
 
+    /// Returns `true` when this warp specification deforms glyph geometry.
     #[inline]
     pub fn is_active(&self) -> bool {
         self.preset.is_active()
     }
 
+    /// Returns clamped `(adj1, adj2)` values falling back to preset defaults.
     pub fn resolved_adjustments(&self) -> (i32, i32) {
         let g = self.preset.guide_constraints();
         let a1 = match g.first() {
@@ -488,6 +501,7 @@ impl TextWarpSpec {
         (a1, a2)
     }
 
+    /// Parses `a:prstTxWarp/@prst` and child `a:gd` name/formula pairs into a `TextWarpSpec`.
     pub fn parse_guides(prst_attr: &str, guides: &[(&str, &str)]) -> Self {
         let preset = TextWarpPreset::from_xml(prst_attr);
         let mut adj1 = None;
@@ -512,6 +526,7 @@ impl TextWarpSpec {
         Self { preset, adj1, adj2 }
     }
 
+    /// Returns the active guide `(name, value)` pairs for OOXML round-trip serialization.
     pub fn serialized_guides(&self) -> Vec<(&'static str, i32)> {
         let constraints = self.preset.guide_constraints();
         let mut out = Vec::new();
@@ -528,6 +543,7 @@ impl TextWarpSpec {
         out
     }
 
+    /// Serializes this warp specification to an `<a:prstTxWarp>` XML fragment.
     pub fn to_ooxml_fragment(&self) -> String {
         if !self.is_active() {
             return "<a:prstTxWarp prst=\"textNoShape\"/>".to_string();
@@ -551,6 +567,7 @@ impl TextWarpSpec {
     }
 }
 
+/// Local 2D tangent/normal frame `(pos, tangent, normal, scale)` sampled along a warp curve.
 #[derive(Debug, Clone, Copy)]
 pub struct WarpFrame2D {
     pub origin_x: f64,
@@ -562,6 +579,7 @@ pub struct WarpFrame2D {
     pub band_height: f64,
 }
 
+/// Arc-length parameterized 129-sample lookup table for constant-speed glyph placement along a warp.
 #[derive(Debug, Clone)]
 pub struct WarpGuideLut {
     pub spec: TextWarpSpec,
@@ -574,6 +592,7 @@ pub struct WarpGuideLut {
 }
 
 impl WarpGuideLut {
+    /// Builds a 129-sample arc-length lookup table for `spec` inside a `(frame_w, frame_h)` box.
     pub fn build(spec: TextWarpSpec, frame_w: f64, frame_h: f64) -> Self {
         let mut samples_u = [0.0f64; 65];
         let mut cum_top_len = [0.0f64; 65];
@@ -614,21 +633,25 @@ impl WarpGuideLut {
         }
     }
 
+    /// Returns the total Euclidean arc length of the warp midline.
     #[inline]
     pub fn total_midline_arc_length(&self) -> f64 {
         self.cum_mid_len[64]
     }
 
+    /// Returns the total Euclidean arc length of the warp top envelope.
     #[inline]
     pub fn total_top_arc_length(&self) -> f64 {
         self.cum_top_len[64]
     }
 
+    /// Returns the total Euclidean arc length of the warp bottom envelope.
     #[inline]
     pub fn total_bottom_arc_length(&self) -> f64 {
         self.cum_bot_len[64]
     }
 
+    /// Inverts arc-length fraction `frac` in `0.0..=1.0` to curve parameter `u` via binary search.
     pub fn parameter_u_for_arc_fraction(&self, frac: f64) -> f64 {
         let f = frac.clamp(0.0, 1.0);
         let total = self.cum_mid_len[64];
@@ -651,6 +674,7 @@ impl WarpGuideLut {
         self.samples_u[lo] + (self.samples_u[hi] - self.samples_u[lo]) * alpha
     }
 
+    /// Samples position, tangent, normal, and local height scale at arc fraction `frac_s` and vertical coordinate `v`.
     pub fn sample_frame_at(&self, frac_s: f64, v: f64) -> WarpFrame2D {
         let u = self.parameter_u_for_arc_fraction(frac_s);
         let eps = 0.005;
@@ -696,6 +720,7 @@ fn eval_quad_1d(p0: f64, p1: f64, p2: f64, t: f64) -> f64 {
     mt * mt * p0 + 2.0 * mt * t * p1 + t * t * p2
 }
 
+/// Evaluates normalized `(top_xy, bottom_xy)` dual-envelope points at parameter `u_in`.
 pub fn evaluate_dual_envelope(spec: TextWarpSpec, u_in: f64) -> ((f64, f64), (f64, f64)) {
     let u = u_in.clamp(0.0, 1.0);
     let (a1, a2) = spec.resolved_adjustments();
@@ -925,6 +950,7 @@ pub fn evaluate_dual_envelope(spec: TextWarpSpec, u_in: f64) -> ((f64, f64), (f6
     }
 }
 
+/// Evaluates a polar-path warp point `(x, y)` in pixel space for normalized `(u, v)`.
 pub fn evaluate_polar_warp_point(
     spec: TextWarpSpec,
     u_in: f64,
@@ -1018,6 +1044,7 @@ pub fn evaluate_polar_warp_point(
     }
 }
 
+/// Evaluates a WordArt warp mapping from normalized `(u, v)` in `0.0..=1.0` into `(frame_w, frame_h)` coordinates.
 #[inline]
 pub fn evaluate_warp_point(
     spec: TextWarpSpec,
@@ -1039,6 +1066,7 @@ pub fn evaluate_warp_point(
     (nx * frame_w, ny * frame_h)
 }
 
+/// Evaluates a multi-line band warp point for line `line_idx` of `line_count` (handling button-band topology).
 pub fn evaluate_multiline_band_point(
     spec: TextWarpSpec,
     line_idx: usize,
@@ -1083,6 +1111,7 @@ pub fn evaluate_multiline_band_point(
     evaluate_warp_point(spec, u, global_v, frame_w, frame_h)
 }
 
+/// Axis-aligned bounding box and midline length summary computed over a warped frame.
 #[derive(Debug, Clone, Copy)]
 pub struct WarpBoundingSummary {
     pub min_x: f64,
@@ -1093,6 +1122,7 @@ pub struct WarpBoundingSummary {
 }
 
 impl WarpBoundingSummary {
+    /// Samples the warp envelope to compute its tight axis-aligned bounding summary.
     pub fn compute(spec: TextWarpSpec, frame_w: f64, frame_h: f64) -> Self {
         let lut = WarpGuideLut::build(spec, frame_w, frame_h);
         let mut min_x = f64::INFINITY;
@@ -1120,6 +1150,7 @@ impl WarpBoundingSummary {
     }
 }
 
+/// Deforms a glyph or vector path through `TextWarpSpec` and appends the warped commands into `PathArena`.
 #[allow(clippy::too_many_arguments)]
 pub fn compile_warped_path_into_arena(
     arena: &mut PathArena,
@@ -1140,6 +1171,7 @@ pub fn compile_warped_path_into_arena(
     })
 }
 
+/// Deforms a path using a caller-supplied 2D point-mapping closure and appends the result into `PathArena`.
 pub fn compile_custom_mapped_path_into_arena(
     arena: &mut PathArena,
     src_ref: ArenaPathRef,
@@ -1148,8 +1180,8 @@ pub fn compile_custom_mapped_path_into_arena(
     ink_to_warped_fn: impl Fn(f64, f64) -> (f64, f64),
 ) -> ArenaPathRef {
     let spans = arena.subpaths_of(src_ref).to_vec();
-    let mut sub_snapshots: Vec<(SubpathFlags, Vec<(CmdOpcode, [f64; 8])>)> =
-        Vec::with_capacity(spans.len());
+    type SubpathSnapshot = (SubpathFlags, Vec<(CmdOpcode, [f64; 8])>);
+    let mut sub_snapshots: Vec<SubpathSnapshot> = Vec::with_capacity(spans.len());
     for sp in spans {
         let cmds = arena.cmds_of(sp);
         let mut snap = Vec::with_capacity(cmds.len());

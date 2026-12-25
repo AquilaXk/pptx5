@@ -3,7 +3,8 @@ use pptx5_xml::XmlElement;
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// All 62 ECMA-376 `ST_PresetCameraType` 3D scene camera presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum PresetCameraType {
     LegacyObliqueTopLeft,
     LegacyObliqueTop,
@@ -23,6 +24,7 @@ pub enum PresetCameraType {
     LegacyPerspectiveBottomLeft,
     LegacyPerspectiveBottom,
     LegacyPerspectiveBottomRight,
+    #[default]
     OrthographicFront,
     IsometricTopUp,
     IsometricTopDown,
@@ -69,12 +71,7 @@ pub enum PresetCameraType {
     PerspectiveRelaxedModerately,
 }
 
-impl Default for PresetCameraType {
-    fn default() -> Self {
-        Self::OrthographicFront
-    }
-}
-
+/// Exhaustive list of all 62 DrawingML preset 3D camera types.
 pub const ALL_62_PRESET_CAMERAS: [PresetCameraType; 62] = [
     PresetCameraType::LegacyObliqueTopLeft,
     PresetCameraType::LegacyObliqueTop,
@@ -141,6 +138,7 @@ pub const ALL_62_PRESET_CAMERAS: [PresetCameraType; 62] = [
 ];
 
 impl PresetCameraType {
+    /// Parses an OOXML `ST_PresetCameraType` attribute string.
     pub fn from_xml(s: &str) -> Self {
         match s.trim() {
             "legacyObliqueTopLeft" => Self::LegacyObliqueTopLeft,
@@ -209,6 +207,7 @@ impl PresetCameraType {
         }
     }
 
+    /// Returns the canonical OOXML attribute name for this camera preset.
     pub fn xml_name(self) -> &'static str {
         match self {
             Self::LegacyObliqueTopLeft => "legacyObliqueTopLeft",
@@ -276,6 +275,7 @@ impl PresetCameraType {
         }
     }
 
+    /// Returns `(lat_deg, lon_deg, rev_deg, fov_deg, (oblique_dx, oblique_dy))` for this camera preset.
     pub fn default_angles_deg_and_fov(self) -> (f64, f64, f64, f64, (f64, f64)) {
         match self {
             Self::OrthographicFront | Self::LegacyObliqueFront => (0.0, 0.0, 0.0, 0.0, (0.0, 0.0)),
@@ -348,6 +348,7 @@ impl PresetCameraType {
     }
 }
 
+/// Euler rotation triple `(lat, lon, rev)` stored in 1/60,000th-degree OOXML units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rotation3D {
     pub lat_60k: i32,
@@ -355,6 +356,7 @@ pub struct Rotation3D {
     pub rev_60k: i32,
 }
 
+/// Resolved `a:camera` preset, field of view, zoom, and optional explicit rotation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Camera3DSpec {
     pub preset: PresetCameraType,
@@ -364,6 +366,7 @@ pub struct Camera3DSpec {
 }
 
 impl Camera3DSpec {
+    /// Returns `true` when the camera is an unrotated orthographic front view.
     pub fn is_identity_front(&self) -> bool {
         self.preset == PresetCameraType::OrthographicFront
             && self.fov_60k.unwrap_or(0) == 0
@@ -374,6 +377,7 @@ impl Camera3DSpec {
                 .unwrap_or(true)
     }
 
+    /// Resolves effective Euler angles, perspective FOV, and oblique shear combining preset and overrides.
     pub fn resolved_angles_and_fov(&self) -> (f64, f64, f64, f64, (f64, f64)) {
         let (d_lat, d_lon, d_rev, d_fov, oblique) = self.preset.default_angles_deg_and_fov();
         let (lat_deg, lon_deg, rev_deg) = match self.rot_override {
@@ -392,12 +396,14 @@ impl Camera3DSpec {
     }
 }
 
+/// Row-major 4x4 double-precision homogeneous transform matrix for 3D shape projection.
 #[derive(Debug, Clone, Copy)]
 pub struct Mat4x4 {
     pub m: [[f64; 4]; 4],
 }
 
 impl Mat4x4 {
+    /// 4x4 multiplicative identity matrix.
     pub const IDENTITY: Self = Self {
         m: [
             [1.0, 0.0, 0.0, 0.0],
@@ -407,11 +413,12 @@ impl Mat4x4 {
         ],
     };
 
+    /// Multiplies two 4x4 matrices (`self * rhs`).
     pub fn mul(&self, rhs: &Self) -> Self {
         let mut out = [[0.0f64; 4]; 4];
-        for r in 0..4 {
-            for c in 0..4 {
-                out[r][c] = self.m[r][0] * rhs.m[0][c]
+        for (r, out_row) in out.iter_mut().enumerate() {
+            for (c, cell) in out_row.iter_mut().enumerate() {
+                *cell = self.m[r][0] * rhs.m[0][c]
                     + self.m[r][1] * rhs.m[1][c]
                     + self.m[r][2] * rhs.m[2][c]
                     + self.m[r][3] * rhs.m[3][c];
@@ -420,6 +427,7 @@ impl Mat4x4 {
         Self { m: out }
     }
 
+    /// Builds a rotation matrix around the X axis by `rad` radians.
     pub fn rotation_x(rad: f64) -> Self {
         let (s, c) = rad.sin_cos();
         Self {
@@ -432,6 +440,7 @@ impl Mat4x4 {
         }
     }
 
+    /// Builds a rotation matrix around the Y axis by `rad` radians.
     pub fn rotation_y(rad: f64) -> Self {
         let (s, c) = rad.sin_cos();
         Self {
@@ -444,6 +453,7 @@ impl Mat4x4 {
         }
     }
 
+    /// Builds a rotation matrix around the Z axis by `rad` radians.
     pub fn rotation_z(rad: f64) -> Self {
         let (s, c) = rad.sin_cos();
         Self {
@@ -456,6 +466,7 @@ impl Mat4x4 {
         }
     }
 
+    /// Constructs a 3D view rotation matrix from a resolved `Camera3DSpec`.
     pub fn from_camera(cam: &Camera3DSpec) -> Self {
         let (lat_deg, lon_deg, rev_deg, _, (ob_x, ob_y)) = cam.resolved_angles_and_fov();
         let rx = Self::rotation_x(lat_deg * (PI / 180.0));
@@ -483,6 +494,7 @@ impl Mat4x4 {
         rot
     }
 
+    /// Transforms a 3D point or vector by the upper-left 3x3 and translation column of this matrix.
     #[inline]
     pub fn transform_vec3(&self, x: f64, y: f64, z: f64) -> (f64, f64, f64) {
         (
@@ -492,6 +504,7 @@ impl Mat4x4 {
         )
     }
 
+    /// Projects a centered 3D point into 2D screen coordinates with perspective or oblique foreshortening.
     #[inline]
     pub fn project_point_centered(
         &self,
@@ -514,7 +527,8 @@ impl Mat4x4 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// All 27 ECMA-376 `ST_LightRigType` 3D lighting rig presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum LightRigType {
     LegacyFlat1,
     LegacyFlat2,
@@ -528,6 +542,7 @@ pub enum LightRigType {
     LegacyHarsh2,
     LegacyHarsh3,
     LegacyHarsh4,
+    #[default]
     ThreePt,
     Balanced,
     Soft,
@@ -545,12 +560,7 @@ pub enum LightRigType {
     BrightRoom,
 }
 
-impl Default for LightRigType {
-    fn default() -> Self {
-        Self::ThreePt
-    }
-}
-
+/// Exhaustive list of all 27 DrawingML 3D light rig presets.
 pub const ALL_27_LIGHT_RIGS: [LightRigType; 27] = [
     LightRigType::LegacyFlat1,
     LightRigType::LegacyFlat2,
@@ -582,6 +592,7 @@ pub const ALL_27_LIGHT_RIGS: [LightRigType; 27] = [
 ];
 
 impl LightRigType {
+    /// Parses an OOXML `ST_PresetCameraType` attribute string.
     pub fn from_xml(s: &str) -> Self {
         match s.trim() {
             "legacyFlat1" => Self::LegacyFlat1,
@@ -616,9 +627,11 @@ impl LightRigType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Cardinal and diagonal azimuth directions for `a:lightRig/@dir`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LightRigDirection {
     TopLeft,
+    #[default]
     Top,
     TopRight,
     Left,
@@ -626,12 +639,6 @@ pub enum LightRigDirection {
     BottomLeft,
     Bottom,
     BottomRight,
-}
-
-impl Default for LightRigDirection {
-    fn default() -> Self {
-        Self::Top
-    }
 }
 
 impl LightRigDirection {
@@ -649,6 +656,7 @@ impl LightRigDirection {
         }
     }
 
+    /// Returns the lighting rig azimuth angle in radians.
     pub fn azimuth_angle_rad(self) -> f64 {
         match self {
             Self::Top => 0.0,
@@ -663,6 +671,7 @@ impl LightRigDirection {
     }
 }
 
+/// Parsed `a:lightRig` preset, direction, and optional rotation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct LightRigSpec {
     pub rig: LightRigType,
@@ -670,6 +679,7 @@ pub struct LightRigSpec {
     pub rot_override: Option<Rotation3D>,
 }
 
+/// Single normalized directional light source with RGB intensity.
 #[derive(Debug, Clone, Copy)]
 pub struct DirectionalLight3D {
     pub dir: [f64; 3],
@@ -677,6 +687,7 @@ pub struct DirectionalLight3D {
     pub intensity: f64,
 }
 
+/// Evaluated ambient term plus directional key/fill/rim lights for Blinn-Phong shading.
 #[derive(Debug, Clone, Copy)]
 pub struct EvaluatedLightRig {
     pub ambient: [f64; 3],
@@ -695,6 +706,7 @@ fn rot_z_dir(d: [f64; 3], ang: f64) -> [f64; 3] {
 }
 
 impl LightRigSpec {
+    /// Evaluates this light rig into concrete directional light vectors and ambient intensity.
     pub fn evaluate(&self) -> EvaluatedLightRig {
         let az = self.dir.azimuth_angle_rad()
             + self
@@ -772,9 +784,11 @@ impl LightRigSpec {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// All 12 ECMA-376 `ST_BevelPresetType` 3D bevel contour profiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BevelPresetType {
     RelaxedInset,
+    #[default]
     Circle,
     Slope,
     Cross,
@@ -788,12 +802,7 @@ pub enum BevelPresetType {
     ArtDeco,
 }
 
-impl Default for BevelPresetType {
-    fn default() -> Self {
-        Self::Circle
-    }
-}
-
+/// Exhaustive list of all 12 DrawingML 3D bevel contour presets.
 pub const ALL_12_BEVEL_PRESETS: [BevelPresetType; 12] = [
     BevelPresetType::RelaxedInset,
     BevelPresetType::Circle,
@@ -828,6 +837,7 @@ impl BevelPresetType {
         }
     }
 
+    /// Evaluates normalized bevel height and surface slope at normalized inward distance `d_in` in `0.0..=1.0`.
     pub fn eval_height_and_slope(self, d_in: f64) -> (f64, f64) {
         let t = d_in.clamp(0.0, 1.0);
         if t >= 1.0 - 1e-6 {
@@ -905,6 +915,7 @@ impl BevelPresetType {
     }
 }
 
+/// Parsed `a:bevelT` or `a:bevelB` width, height, and contour preset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BevelContourSpec {
     pub preset: BevelPresetType,
@@ -912,13 +923,15 @@ pub struct BevelContourSpec {
     pub height: Emu,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// All 15 ECMA-376 `ST_PresetMaterialType` 3D surface material presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum PresetMaterialType {
     LegacyMatte,
     LegacyPlastic,
     LegacyMetal,
     LegacyWireframe,
     Matte,
+    #[default]
     WarmMatte,
     Plastic,
     Metal,
@@ -931,12 +944,7 @@ pub enum PresetMaterialType {
     TranslucentPowder,
 }
 
-impl Default for PresetMaterialType {
-    fn default() -> Self {
-        Self::WarmMatte
-    }
-}
-
+/// Exhaustive list of all 15 DrawingML 3D surface materials.
 pub const ALL_15_MATERIALS: [PresetMaterialType; 15] = [
     PresetMaterialType::LegacyMatte,
     PresetMaterialType::LegacyPlastic,
@@ -955,6 +963,7 @@ pub const ALL_15_MATERIALS: [PresetMaterialType; 15] = [
     PresetMaterialType::TranslucentPowder,
 ];
 
+/// Ambient, diffuse, specular, shininess, and metallic shading coefficients for Blinn-Phong lighting.
 #[derive(Debug, Clone, Copy)]
 pub struct MaterialBlinnPhong {
     pub ambient: f64,
@@ -989,6 +998,7 @@ impl PresetMaterialType {
         }
     }
 
+    /// Returns the physical Blinn-Phong shading coefficients for this preset material.
     pub fn coefficients(self) -> MaterialBlinnPhong {
         match self {
             Self::Flat => MaterialBlinnPhong {
@@ -1105,6 +1115,7 @@ impl PresetMaterialType {
     }
 }
 
+/// Combined `a:scene3d` camera/light-rig and `a:sp3d` extrusion/bevel/material state for a shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ThreeDProperties {
     pub camera: Camera3DSpec,
@@ -1121,6 +1132,7 @@ pub struct ThreeDProperties {
 }
 
 impl ThreeDProperties {
+    /// Returns `true` when non-identity 3D rotation, extrusion, contour, or bevel is present.
     pub fn is_active(&self) -> bool {
         (self.has_scene3d && !self.camera.is_identity_front())
             || self.top_bevel.is_some()
@@ -1139,6 +1151,7 @@ fn parse_rot_3d(parent: &XmlElement) -> Option<Rotation3D> {
     })
 }
 
+/// Parses `a:scene3d` and `a:sp3d` children from a shape properties element.
 pub fn parse_three_d_properties(
     sp_pr: &XmlElement,
     theme: &ThemePalette,
@@ -1205,6 +1218,7 @@ pub fn parse_three_d_properties(
     }
 }
 
+/// DrawingML color overlay blend mode (`ST_BlendMode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverlayBlendMode {
     Over,
@@ -1226,6 +1240,7 @@ impl OverlayBlendMode {
     }
 }
 
+/// Ordered DrawingML image blip effect (`grayscl`, `biLevel`, `duotone`, `lum`, `clrChange`, `alphaModFix`, `tint`, `blur`, `fillOverlay`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlipFilter {
     AlphaModFix {
@@ -1280,6 +1295,7 @@ pub enum BlipFilter {
     },
 }
 
+/// Parses the ordered list of image color/alpha filters attached to an `a:blip` element.
 pub fn parse_blip_filter_chain(
     blip: &XmlElement,
     theme: &ThemePalette,
