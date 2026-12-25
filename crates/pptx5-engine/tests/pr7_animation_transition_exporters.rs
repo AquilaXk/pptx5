@@ -28,7 +28,7 @@ fn pr7_swar_dual_pixel_span_blend_is_bit_identical_to_scalar() {
 }
 
 #[test]
-fn pr7_smil_timing_seek_and_transitions_on_pptx2html_animation_deck() {
+fn pr7_smil_timing_seek_and_transitions_on_upstream_animation_deck() {
     let bytes = std::fs::read("../../tests/fixtures/upstream_samples/PPTX2HTML/animation.pptx")
         .expect("read animation.pptx");
     let sess = PresentationSession::open(&bytes, ArchiveLimits::default()).expect("open");

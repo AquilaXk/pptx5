@@ -219,7 +219,7 @@ fn p1_p2_odp_stored_mimetype_vector_pdf_modern_comments_guides_and_gsub_korean()
         .add_modern_slide_comment(
             s0,
             "{11111111-2222-4333-8444-555555555555}",
-            "EasyOffice Reviewer",
+            "Host Shell Reviewer",
             "{AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE}",
             "2026-12-23T12:00:00Z",
             Emu(914_400),

@@ -1,7 +1,7 @@
 import {
-  HtmlCanvas2dSink,
   Pptx5WasmBridge,
-  attachConsorsOfficeWindowHost,
+  attachHostShellWindowHost,
+  createSlideRenderer,
   instantiatePptx5Wasm,
 } from "./dist/index.js";
 
@@ -36,6 +36,42 @@ function canvasCoordsFromPointer(ev, canvas) {
   };
 }
 
+function computeTextareaCaretRect(inputEl, fallbackAnchor) {
+  if (!inputEl || (inlineEditBar && inlineEditBar.hidden)) {
+    return { x: 0, y: 0, width: 0, height: 0, visible: false };
+  }
+  const rect = inputEl.getBoundingClientRect();
+  const style =
+    typeof globalThis.getComputedStyle === "function" ? globalThis.getComputedStyle(inputEl) : null;
+  const fontSize = style ? Number.parseFloat(style.fontSize) || 14 : 14;
+  const lineHeight = style
+    ? Number.parseFloat(style.lineHeight) || Math.round(fontSize * 1.4)
+    : Math.round(fontSize * 1.4);
+  const padLeft = style ? Number.parseFloat(style.paddingLeft) || 8 : 8;
+  const padTop = style ? Number.parseFloat(style.paddingTop) || 6 : 6;
+  const charWidth = Math.max(6, fontSize * 0.6);
+
+  const selectionPos =
+    typeof inputEl.selectionStart === "number" ? inputEl.selectionStart : inputEl.value.length;
+  const prefix = inputEl.value.slice(0, selectionPos);
+  const lines = prefix.split("\n");
+  const lineIdx = Math.max(0, lines.length - 1);
+  const colIdx = lines[lineIdx]?.length ?? 0;
+
+  const baseX = rect.width > 0 ? rect.left + padLeft : fallbackAnchor.x;
+  const baseY = rect.height > 0 ? rect.top + padTop : fallbackAnchor.y;
+  const maxX = rect.width > 0 ? rect.right - 4 : baseX + 480;
+  const maxY = rect.height > 0 ? Math.max(baseY, rect.bottom - lineHeight) : baseY + 120;
+
+  return {
+    x: Math.round(Math.min(maxX, baseX + colIdx * charWidth - (inputEl.scrollLeft || 0))),
+    y: Math.round(Math.min(maxY, baseY + lineIdx * lineHeight - (inputEl.scrollTop || 0))),
+    width: 2,
+    height: Math.max(14, Math.round(lineHeight)),
+    visible: true,
+  };
+}
+
 async function boot() {
   const wasmExports = await instantiatePptx5Wasm("./dist/pptx5_wasm.wasm");
   const bridgeRes = Pptx5WasmBridge.create(wasmExports);
@@ -44,21 +80,40 @@ async function boot() {
     return;
   }
   const bridge = bridgeRes.value;
-  const sink = new HtmlCanvas2dSink(canvasEl);
-  const target = sink.asRenderTarget();
+  const renderer = await createSlideRenderer({ canvas: canvasEl });
+  const target = renderer.target;
 
   let activeRuntime = null;
   let handle = null;
   let activeSlide = 0;
   let selectedShapeId = null;
+  let caretAnchor = { x: 120, y: 120 };
+  let lastCaretRect = { x: 0, y: 0, width: 0, height: 0, visible: false };
 
-  // Attach ConsorsOffice iframe MessagePort embed contract if embedded
-  attachConsorsOfficeWindowHost({
+  function syncCaretRect() {
+    if (inlineEditBar && !inlineEditBar.hidden && inlineTextInput) {
+      lastCaretRect = computeTextareaCaretRect(inlineTextInput, caretAnchor);
+    }
+    activeRuntime?.setCaretRect(lastCaretRect);
+    return lastCaretRect;
+  }
+
+  function presentActiveFramebuffer(width, height) {
+    if (handle === null) return;
+    const rgbaView = bridge.zeroCopyRgbaView({ handle });
+    const bgraWords =
+      renderer.kind === "webgpu" ? bridge.zeroCopyBgraWordsView({ handle }) : undefined;
+    renderer.presentFullFrame({ rgbaView, bgraWords, width, height });
+  }
+
+  // Attach host office shell iframe MessagePort embed contract if embedded
+  attachHostShellWindowHost({
     wasm: wasmExports,
     renderTarget: target,
+    caretRectProvider: () => syncCaretRect(),
     onConnected: (runtime) => {
       activeRuntime = runtime;
-      setStatus("Connected to ConsorsOffice shell");
+      setStatus(`Connected to host office shell (${renderer.kind})`);
       runtime.onChromeChange((chrome) => {
         const tb = document.getElementById("toolbar");
         if (tb) tb.hidden = !chrome.toolbar;
@@ -84,12 +139,14 @@ async function boot() {
 
   function closeInlineEditor() {
     if (inlineEditBar) inlineEditBar.hidden = true;
-    activeRuntime?.setCaretRect({ x: 0, y: 0, width: 0, height: 0, visible: false });
+    lastCaretRect = { x: 0, y: 0, width: 0, height: 0, visible: false };
+    activeRuntime?.setCaretRect(lastCaretRect);
   }
 
   function openInlineEditorForShape(shapeId, anchorX = 120, anchorY = 120) {
     if (handle === null || !inlineEditBar || !inlineTextInput) return;
     selectedShapeId = shapeId;
+    caretAnchor = { x: Math.round(anchorX), y: Math.round(anchorY) };
     const paras = bridge.readParagraphRange({ handle, start: 0, count: 200 });
     const shapeText = paras
       .filter((p) => p.slideIndex === activeSlide && p.shapeId === shapeId)
@@ -98,14 +155,9 @@ async function boot() {
     inlineTextInput.value = shapeText;
     inlineEditBar.hidden = false;
     inlineTextInput.focus();
-    activeRuntime?.setCaretRect({
-      x: Math.round(anchorX),
-      y: Math.round(anchorY),
-      width: 2,
-      height: 22,
-      visible: true,
-    });
-    setStatus(`Editing shape #${shapeId} on Slide ${activeSlide + 1}`);
+    inlineTextInput.setSelectionRange(shapeText.length, shapeText.length);
+    syncCaretRect();
+    setStatus(`Editing shape #${shapeId} on Slide ${activeSlide + 1} (${renderer.kind})`);
   }
 
   function commitInlineEdit() {
@@ -119,7 +171,7 @@ async function boot() {
     if (res.ok) {
       const w = wasmExports.pptx5_fb_width(handle);
       const h = wasmExports.pptx5_fb_height(handle);
-      sink.presentFullFrame(bridge.zeroCopyRgbaView({ handle }), w, h);
+      presentActiveFramebuffer(w, h);
       setStatus(`Updated text on shape #${selectedShapeId}`);
     }
     closeInlineEditor();
@@ -132,9 +184,10 @@ async function boot() {
     closeInlineEditor();
     const res = bridge.mountSlide({ handle, slideIndex: idx, dpi: 96, target });
     if (res.ok) {
-      const fb = bridge.zeroCopyRgbaView({ handle });
-      sink.presentFullFrame(fb, res.value.width, res.value.height);
-      setStatus(`Slide ${idx + 1}/${bridge.slideCount(handle)} (${res.value.width}x${res.value.height})`);
+      presentActiveFramebuffer(res.value.width, res.value.height);
+      setStatus(
+        `Slide ${idx + 1}/${bridge.slideCount(handle)} (${res.value.width}x${res.value.height}, ${renderer.kind})`,
+      );
     }
     renderFilmstrip();
   }
@@ -156,7 +209,8 @@ async function boot() {
     selectedShapeId = hit;
     if (hit !== null) {
       setStatus(`Selected shape #${hit} on Slide ${activeSlide + 1} (double-click to edit text)`);
-      activeRuntime?.setCaretRect({ x: Math.round(x), y: Math.round(y), width: 2, height: 22, visible: true });
+      lastCaretRect = { x: Math.round(x), y: Math.round(y), width: 2, height: 22, visible: true };
+      activeRuntime?.setCaretRect(lastCaretRect);
     } else {
       closeInlineEditor();
     }
@@ -210,6 +264,11 @@ async function boot() {
 
   document.getElementById("btn-commit-text")?.addEventListener("click", commitInlineEdit);
   document.getElementById("btn-cancel-text")?.addEventListener("click", closeInlineEditor);
+  for (const evName of ["input", "keyup", "click", "select", "focus"]) {
+    inlineTextInput?.addEventListener(evName, () => {
+      syncCaretRect();
+    });
+  }
   inlineTextInput?.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
       ev.preventDefault();
@@ -220,7 +279,7 @@ async function boot() {
     }
   });
 
-  // Forward ConsorsOffice shell keyboard shortcuts
+  // Forward host office shell keyboard shortcuts
   window.addEventListener("keydown", (ev) => {
     const mod = ev.metaKey || ev.ctrlKey;
     if (!mod) return;

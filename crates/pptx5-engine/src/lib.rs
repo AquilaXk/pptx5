@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Clean-room PowerPoint (.pptx) Engine Core (Phase 5).
+//! Clean-room ECMA-376 PresentationML (`.pptx`) Engine Core (Phase 5).
 //! Unifies OPC lossless storage, 9-level Rich Text & Master/Layout/Slide inheritance,
 //! Pure-Rust Dual SFNT (`glyf` + `CFF `) Vector Glyph Layout, 187 ECMA-376 Preset & Custom Geometries,
 //! DrawingML Tables (`a:tbl` 13-region style cascade, cell merges, collapsed borders),
@@ -45,7 +45,7 @@ pub mod smil_runtime;
 pub mod speaker_script;
 /// DrawingML table authoring, cell patching, and HTML table import.
 pub mod table_authoring;
-/// All 52 PowerPoint slide transition presets and pixel shaders.
+/// All 52 ECMA-376 PresentationML slide transition presets and pixel shaders.
 pub mod transitions_52;
 pub use html_player::HtmlPlayerExportOptions;
 pub use modern_parts::{
@@ -69,7 +69,7 @@ pub mod dx;
 pub mod dx_builder;
 /// Sub-2ms dirty-tile bitboard incremental slide editor.
 pub mod incremental;
-/// PowerPoint Morph transition shape matcher and interpolator.
+/// PresentationML Morph transition shape matcher and interpolator.
 pub mod morph_engine;
 mod session_edit;
 mod session_resolve;

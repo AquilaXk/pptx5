@@ -10,9 +10,11 @@ import {
   PPTX5_EMBED_CAPABILITIES,
   Pptx5CustomElementController,
   Pptx5EmbedRuntime,
+  Pptx5InteractiveEditor,
   createPptx5ReactBinding,
   createPptx5ReactCanvasComponent,
   createPptx5VueController,
+  createSlideRenderer,
   definePptx5VueCanvasComponent,
   instantiatePptx5Wasm,
   isUsableParentOrigin,
@@ -24,13 +26,25 @@ const WEB_DIR = path.resolve(__dirname, "..");
 const ROOT_DIR = path.resolve(WEB_DIR, "..");
 const WASM_PATH = path.join(WEB_DIR, "dist", "pptx5_wasm.wasm");
 
-function createMockCanvas() {
+function createMockCanvas({ withWebGpu = false } = {}) {
   const blits = [];
+  const gpuWrites = [];
+  let gpuConfigured = null;
   let nonWhitePixels = 0;
   const canvas = {
     width: 0,
     height: 0,
     getContext(kind) {
+      if (kind === "webgpu" && withWebGpu) {
+        return {
+          configure(cfg) {
+            gpuConfigured = cfg;
+          },
+          getCurrentTexture() {
+            return { id: "gpu-swapchain-tex" };
+          },
+        };
+      }
       if (kind !== "2d") return null;
       return {
         putImageData(img, dx, dy, dirtyX, dirtyY, dirtyW, dirtyH) {
@@ -60,6 +74,10 @@ function createMockCanvas() {
   return {
     canvas,
     blits,
+    gpuWrites,
+    get gpuConfigured() {
+      return gpuConfigured;
+    },
     get nonWhitePixels() {
       return nonWhitePixels;
     },
@@ -119,8 +137,8 @@ function findSystemFontBytes() {
   return null;
 }
 
-test("Origin and handshake validators enforce ConsorsOffice Fail-Closed security rules", () => {
-  assert.equal(isUsableParentOrigin("https://app.consorsoffice.local"), true);
+test("Origin and handshake validators enforce host office shell Fail-Closed security rules", () => {
+  assert.equal(isUsableParentOrigin("https://app.host-shell.local"), true);
   assert.equal(isUsableParentOrigin("http://127.0.0.1:4173"), true);
   assert.equal(isUsableParentOrigin("tauri://localhost"), true);
   assert.equal(isUsableParentOrigin("null"), false);
@@ -154,7 +172,64 @@ test("Origin and handshake validators enforce ConsorsOffice Fail-Closed security
   );
 });
 
-test("ConsorsOffice MessagePort embed protocol supports all 19/19 RPCs, Copilot edits, and host-fonts-v1", async () => {
+test("createSlideRenderer uses WebGPU when available and automatically falls back to Canvas2D", async () => {
+  // 1. WebGPU path
+  const gpuWrites = [];
+  const gpuMock = createMockCanvas({ withWebGpu: true });
+  const gpuRenderer = await createSlideRenderer({
+    canvas: gpuMock.canvas,
+    navigatorGpu: {
+      getPreferredCanvasFormat: () => "bgra8unorm",
+      async requestAdapter() {
+        return {
+          async requestDevice() {
+            return {
+              queue: {
+                writeTexture(dest, data, layout, size) {
+                  gpuWrites.push({ dest, bytes: data.byteLength, layout, size });
+                },
+              },
+            };
+          },
+        };
+      },
+    },
+  });
+  assert.equal(gpuRenderer.kind, "webgpu");
+  assert.equal(gpuRenderer.fallbackReason, null);
+  assert.equal(gpuRenderer.target.kind, "webgpuBgraTexture");
+  assert.equal(gpuMock.gpuConfigured?.format, "bgra8unorm");
+  gpuRenderer.presentFullFrame({
+    rgbaView: new Uint8ClampedArray(64 * 32 * 4),
+    bgraWords: new Uint32Array(64 * 32),
+    width: 64,
+    height: 32,
+  });
+  assert.equal(gpuWrites.length, 1);
+  assert.deepEqual(gpuWrites[0].size, { width: 64, height: 32, depthOrArrayLayers: 1 });
+
+  // 2. Auto-fallback when WebGPU adapter fails
+  const fallbackMock = createMockCanvas({ withWebGpu: false });
+  const fallbackRenderer = await createSlideRenderer({
+    canvas: fallbackMock.canvas,
+    navigatorGpu: {
+      async requestAdapter() {
+        throw new Error("GPU adapter lost");
+      },
+    },
+  });
+  assert.equal(fallbackRenderer.kind, "canvas2d");
+  assert.equal(fallbackRenderer.target.kind, "canvas2d");
+  assert.match(fallbackRenderer.fallbackReason ?? "", /GPU adapter lost/);
+  fallbackRenderer.presentFullFrame({
+    rgbaView: new Uint8ClampedArray(32 * 16 * 4),
+    width: 32,
+    height: 16,
+  });
+  assert.equal(fallbackMock.blits.length, 1);
+});
+
+test("Host office shell MessagePort embed protocol supports all 19/19 RPCs, real getCaretRect, Copilot edits, and host-fonts-v1", async () => {
   const wasm = await instantiatePptx5Wasm(fs.readFileSync(WASM_PATH));
   const channel = new MessageChannel();
   let runtime = null;
@@ -166,14 +241,14 @@ test("ConsorsOffice MessagePort embed protocol supports all 19/19 RPCs, Copilot 
     runtime = new Pptx5EmbedRuntime({
       wasm,
       port: channel.port2,
-      sessionId: "consor-session-42",
+      sessionId: "host-session-42",
       renderTarget: canvasSink.asRenderTarget(),
     });
 
     // 1. ready RPC + capabilities
     const readyInfo = await client.call("ready");
     assert.equal(readyInfo.version, 1);
-    assert.equal(readyInfo.sessionId, "consor-session-42");
+    assert.equal(readyInfo.sessionId, "host-session-42");
     for (const cap of PPTX5_EMBED_CAPABILITIES) {
       assert.ok(readyInfo.capabilities.includes(cap), `missing capability ${cap}`);
     }
@@ -208,6 +283,13 @@ test("ConsorsOffice MessagePort embed protocol supports all 19/19 RPCs, Copilot 
     const caret = await client.call("getCaretRect");
     assert.deepEqual(caret, { x: 120, y: 240, width: 2, height: 24, visible: true });
 
+    // Live caretRectProvider override (used during active inline text editing)
+    let liveCaret = { x: 152, y: 264, width: 2, height: 20, visible: true };
+    runtime.setCaretRectProvider(() => liveCaret);
+    const liveCaretRes = await client.call("getCaretRect");
+    assert.deepEqual(liveCaretRes, liveCaret);
+    runtime.setCaretRectProvider(undefined);
+
     // 3. loadFile with transferable ArrayBuffer (real upstream corpus deck) + >64 MiB Fail-Closed check
     const sampleBytes = fs.readFileSync(
       path.join(ROOT_DIR, "tests/fixtures/upstream_samples/PPTX2HTML/text.pptx"),
@@ -226,6 +308,30 @@ test("ConsorsOffice MessagePort embed protocol supports all 19/19 RPCs, Copilot 
       () => client.call("loadFile", { buffer: new ArrayBuffer(64 * 1024 * 1024 + 1) }),
       /64 MiB Fail-Closed/,
     );
+
+    // Verify Pptx5InteractiveEditor.getCaretRect computes live coordinates during inline text editing
+    const edRes = Pptx5InteractiveEditor.mountFromBytes({ wasm, pptxBytes: sampleBytes, dpi: 96 });
+    assert.equal(edRes.ok, true);
+    const editor = edRes.value;
+    assert.equal(editor.getCaretRect().visible, false);
+    // Double-click over text shape on slide 0
+    let enteredEdit = false;
+    for (let y = 80; y <= 500 && !enteredEdit; y += 30) {
+      for (let x = 100; x <= 900 && !enteredEdit; x += 60) {
+        const snap = editor.onDoubleClick({ canvasX: x, canvasY: y });
+        if (snap.interaction.mode === "editingInlineText") {
+          enteredEdit = true;
+        }
+      }
+    }
+    assert.equal(enteredEdit, true, "double-clicking a text shape must enter inline text editing");
+    editor.updateInlineDraftText("Hello\nWorld");
+    const cLine1 = editor.getCaretRect(3);
+    const cLine2 = editor.getCaretRect(11);
+    assert.equal(cLine1.visible, true);
+    assert.equal(cLine2.visible, true);
+    assert.ok(cLine2.y > cLine1.y, "second-line caret must advance vertically");
+    editor.dispose();
 
     // 4. verifyBytes
     const vOk = await client.call("verifyBytes", { bytes: sampleBytes });

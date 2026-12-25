@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
-//! EasyOffice Integration Parity Extensions (`P1-4`):
-//! - Modern Office 365 / PowerPoint 2021 Threaded Comments (`p188:cmLst`, `p188:authorLst`)
+//! Host Office Shell Integration Extensions (`P1-4`):
+//! - Modern ECMA-376 Threaded Comments (`p188:cmLst`, `p188:authorLst`)
 //! - Presentation & Slide Drawing Guides (`p:guideLst` / `p:sldGuideLst` in `viewProps.xml`)
 //! - Shape Rotation (`60,000ths` degree) & Horizontal/Vertical Flip (`flipH`, `flipV`) Editing APIs
 //! - Slide Solid & Linear-Gradient Background Authoring APIs with Undo/Redo support

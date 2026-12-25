@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "package": "@consorsoffice/pptx5-wasm",
+  "package": "@aquilaxk/pptx5-wasm",
   "version": "0.7.0",
-  "commit": "3b07ebfd00fa8eb6bd252e60c62a1dcd67e4e099",
+  "commit": "f90b63855fa2fce3a85575381382bc8f57b94568",
   "rustToolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "nodeVersion": "v26.15.0",
   "rustflags": "--remap-path-prefix=$WORKSPACE=/pptx5 --remap-path-prefix=$HOME=/home",
@@ -42,28 +42,28 @@
     },
     {
       "path": "dist/pptx5-editor.js",
-      "bytes": 26726,
-      "sha256": "2bb8d7036a4c46aedec7055be6d9b6e1574bf3065acb4f33877754065bd266f3"
+      "bytes": 28122,
+      "sha256": "4a2289f2a5301f4ca79a613a9b1a19dabb5bc8b7e142e4fa24df520f12e73152"
     },
     {
       "path": "dist/pptx5-editor.d.ts",
-      "bytes": 3080,
-      "sha256": "285c56b8159bcea764615d894c2be649a580012cea5cb4217d1395903656ef35"
+      "bytes": 3313,
+      "sha256": "ded6c7350bd931e24ec1f87207f57f3ecd73698f1db782254bfa4c97be20a727"
     },
     {
       "path": "dist/renderers.js",
-      "bytes": 6175,
-      "sha256": "60ff2248bb945e7d355c050678a660ce0e037e0bc54d9f88433a543dddf87a93"
+      "bytes": 10661,
+      "sha256": "5ea1efa43f002e396688b7c6d8731258c9bb97c9bef2372d579f52cf46885eec"
     },
     {
       "path": "dist/renderers.d.ts",
-      "bytes": 2127,
-      "sha256": "1fa7f57c4c6f7dbe0f343277dd5b6424617f8ec48dcc95c094afad106e804c9a"
+      "bytes": 3208,
+      "sha256": "f89ed891523f00b821a2fc494057c67d19d98a4672ce3ff10abf4a14c692e76c"
     },
     {
       "path": "dist/embed/host-fonts.js",
-      "bytes": 10616,
-      "sha256": "9dd22dec576fa2268c2843b00c231cfe3a1c48d8acd0e7c649723403ee150dff"
+      "bytes": 10624,
+      "sha256": "740f34e5fe1b39ec8f1f49e3eb9e0492537d9262c02930bf66b95cdd921b2607"
     },
     {
       "path": "dist/embed/host-fonts.d.ts",
@@ -72,13 +72,13 @@
     },
     {
       "path": "dist/embed/protocol.js",
-      "bytes": 27343,
-      "sha256": "6ab630583cc394370faad4af787005e59ff1979cee485efd6683a9bf0049365a"
+      "bytes": 27813,
+      "sha256": "7d94ff853f52f7d2c429512054605ba656e28a84e42d42bf8d1d600260bab358"
     },
     {
       "path": "dist/embed/protocol.d.ts",
-      "bytes": 3250,
-      "sha256": "2b8a9d660a7d145d2dc7a6b4328f717ca3bfee0df591c0c8020f8f1d26c4d91b"
+      "bytes": 3326,
+      "sha256": "08fc7e3470c9a512ac78ac2303d4ea0619d12bf7a8730986f0903e90b0a0410c"
     },
     {
       "path": "dist/adapters/react.js",
@@ -113,12 +113,12 @@
     {
       "path": "dist/pptx5_wasm.wasm",
       "bytes": 2709244,
-      "sha256": "b2ccd8a116c228297a0c9b69ac9adbb0c985e0eacea4bbce16c936635a72d7bf"
+      "sha256": "1254d101570b2f0fd1c4e5797cc83479fa1999a0d22da055d3f596b31b56a4f5"
     },
     {
       "path": "LICENSE",
-      "bytes": 855,
-      "sha256": "38e1ee4a2a782bffa1e9758e330f8b10674803556d2e8ba7f7e6a84cd75e62b5"
+      "bytes": 842,
+      "sha256": "73ef2863b28778571404d393475bb39cb0ea7cb822a14bfd9afc5b67c66acc07"
     },
     {
       "path": "index.html",
@@ -132,13 +132,13 @@
     },
     {
       "path": "studio.js",
-      "bytes": 10491,
-      "sha256": "1d3f36a04305fb3d1653caa7a892a7bcd1d3decf9fef90b032abe605688def97"
+      "bytes": 13125,
+      "sha256": "1d27fb769bef70d637ca6eaaffaf0921bdd6885b0a067ab0a95d11b33e989c1c"
     },
     {
       "path": "dev-server.mjs",
-      "bytes": 2525,
-      "sha256": "d1acc0d77fe72668ad7920b169973e56348b5866249e25bc5eb5d4356c30f059"
+      "bytes": 2529,
+      "sha256": "a47845bc681987a0aae2098d4932317eeed6088e779524fc1d0a778ccfe1925c"
     }
   ]
 }

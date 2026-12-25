@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency CSP-safe HTTP dev server for `pptx5` Studio & ConsorsOffice iframe embed.
+ * Zero-dependency CSP-safe HTTP dev server for `pptx5` Studio & host office shell iframe embed.
  */
 
 import fs from "node:fs";

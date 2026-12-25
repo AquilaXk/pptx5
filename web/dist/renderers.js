@@ -31,6 +31,8 @@
                 
                  
                                                           
+                                                               
+                                         
  
 
 /**
@@ -117,6 +119,39 @@ export class HtmlCanvas2dSink                              {
 
                                        
                                
+                      
+                                   
+                            
+                            
+                                
+           
+ 
+
+                                 
+                                                 
+ 
+
+                                   
+                                                   
+                                      
+ 
+
+                                       
+                                  
+                                  
+                                                  
+ 
+
+                                
+                                       
+                                       
+                                         
+                            
+                                         
+                                     
+                           
+                            
+           
  
 
 /**
@@ -178,6 +213,97 @@ export class BrowserWebGpuSink                                   {
          asRenderTarget()                      {
     return { kind: "webgpuBgraTexture", sink: this };
   }
+}
+
+/**
+ * Creates a slide renderer that prefers WebGPU (`BrowserWebGpuSink`) and automatically
+ * falls back to HTML5 Canvas2D (`HtmlCanvas2dSink`) when WebGPU is unavailable or fails
+ * adapter/device/context initialization.
+ */
+export async function createSlideRenderer(options                      )                         {
+  const { canvas, preferWebGpu = true } = options;
+  let fallbackReason                = null;
+
+  if (preferWebGpu) {
+    const navObj =
+      options.navigatorGpu !== undefined
+        ? options.navigatorGpu
+        : (globalThis                                                                ).navigator
+            ?.gpu ?? null;
+
+    if (navObj && typeof navObj.requestAdapter === "function") {
+      try {
+        const adapter = await navObj.requestAdapter();
+        if (!adapter) {
+          fallbackReason = "WebGPU adapter unavailable";
+        } else {
+          const device = await adapter.requestDevice();
+          if (!device) {
+            fallbackReason = "WebGPU device request returned null";
+          } else {
+            const gpuCtx = canvas.getContext("webgpu")                               ;
+            if (!gpuCtx || typeof gpuCtx.getCurrentTexture !== "function") {
+              fallbackReason = "WebGPU canvas context unavailable";
+            } else {
+              const format =
+                typeof navObj.getPreferredCanvasFormat === "function"
+                  ? navObj.getPreferredCanvasFormat()
+                  : "bgra8unorm";
+              if (typeof gpuCtx.configure === "function") {
+                const copyDst =
+                  (globalThis                                                                                                      )
+                    .GPUTextureUsage;
+                gpuCtx.configure({
+                  device,
+                  format,
+                  usage: (copyDst?.COPY_DST ?? 0x08) | (copyDst?.RENDER_ATTACHMENT ?? 0x10),
+                  alphaMode: "opaque",
+                });
+              }
+              const gpuSink = new BrowserWebGpuSink(device, gpuCtx);
+              return {
+                kind: "webgpu",
+                target: gpuSink.asRenderTarget(),
+                fallbackReason: null,
+                presentFullFrame({ bgraWords, rgbaView, width, height }) {
+                  if (canvas.width !== width) canvas.width = width;
+                  if (canvas.height !== height) canvas.height = height;
+                  const words =
+                    bgraWords ??
+                    new Uint32Array(
+                      rgbaView.buffer,
+                      rgbaView.byteOffset,
+                      Math.floor(rgbaView.byteLength / 4),
+                    );
+                  gpuSink.writeDirtyBgraTile({
+                    bgraWords: words,
+                    strideWidthPx: width,
+                    rect: { x: 0, y: 0, width, height },
+                  });
+                },
+              };
+            }
+          }
+        }
+      } catch (err) {
+        fallbackReason = err instanceof Error ? err.message : String(err);
+      }
+    } else {
+      fallbackReason = "navigator.gpu unavailable";
+    }
+  } else {
+    fallbackReason = "WebGPU disabled by caller";
+  }
+
+  const canvasSink = new HtmlCanvas2dSink(canvas);
+  return {
+    kind: "canvas2d",
+    target: canvasSink.asRenderTarget(),
+    fallbackReason,
+    presentFullFrame({ rgbaView, width, height }) {
+      canvasSink.presentFullFrame(rgbaView, width, height);
+    },
+  };
 }
 
 /**

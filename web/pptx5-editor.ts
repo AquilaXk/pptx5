@@ -32,6 +32,14 @@ export interface ShapeBoundsPx {
   readonly heightPx: number;
 }
 
+export interface EditorCaretRectPx {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly visible: boolean;
+}
+
 export interface HandleHitBoxPx {
   readonly handle: ResizeHandleCorner;
   readonly centerX: number;
@@ -533,6 +541,37 @@ export class Pptx5InteractiveEditor {
       draftText,
     };
     return this.emitState();
+  }
+
+  public getCaretRect(caretCharOffset?: number): EditorCaretRectPx {
+    if (this.interaction.mode !== "editingInlineText") {
+      return { x: 0, y: 0, width: 0, height: 0, visible: false };
+    }
+    const { overlayBoxPx, draftText } = this.interaction;
+    const clampedOffset = Math.max(
+      0,
+      Math.min(draftText.length, caretCharOffset ?? draftText.length),
+    );
+    const prefix = draftText.slice(0, clampedOffset);
+    const lines = prefix.split("\n");
+    const lineIdx = Math.max(0, lines.length - 1);
+    const colIdx = lines[lineIdx]?.length ?? 0;
+    const lineHeight = Math.max(16, Math.round((this.dpi / 96) * 20));
+    const charWidth = Math.max(7, Math.round((this.dpi / 96) * 8.5));
+    const padX = 6;
+    const padY = 4;
+    const maxX = Math.max(overlayBoxPx.xPx + padX, overlayBoxPx.xPx + overlayBoxPx.widthPx - 4);
+    const maxY = Math.max(
+      overlayBoxPx.yPx + padY,
+      overlayBoxPx.yPx + overlayBoxPx.heightPx - lineHeight,
+    );
+    return {
+      x: Math.round(Math.min(maxX, overlayBoxPx.xPx + padX + colIdx * charWidth)),
+      y: Math.round(Math.min(maxY, overlayBoxPx.yPx + padY + lineIdx * lineHeight)),
+      width: 2,
+      height: lineHeight,
+      visible: true,
+    };
   }
 
   public commitInlineTextEdit(): EditorViewSnapshot {

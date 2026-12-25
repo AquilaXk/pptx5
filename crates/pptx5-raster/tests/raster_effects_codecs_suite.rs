@@ -308,7 +308,7 @@ fn sdf_painter_resampler_color_management_quantizer_and_codec_resilience() {
     assert!(decode_tiff_rgba(junk).is_none());
 
     // Pure-Rust zlib roundtrip + OPC path traversal rejection
-    let payload = b"ECMA-376 PowerPoint deterministic zlib payload ".repeat(120);
+    let payload = b"ECMA-376 PresentationML deterministic zlib payload ".repeat(120);
     let z = zlib_compress(&payload).expect("zlib compress");
     let rt = zlib_decompress(&z, 1024 * 1024).expect("zlib decompress");
     assert_eq!(rt, payload);

@@ -1,5 +1,5 @@
 /**
- * ConsorsOffice Sandbox `<iframe>` + `MessagePort` Embed Contract for `pptx5` (19/19 RPCs).
+ * Host Office Shell Sandbox `<iframe>` + `MessagePort` Embed Contract for `pptx5` (19/19 RPCs).
  *
  * Implements the complete bidirectional RPC & event contract:
  *   1. `pptx5-connect` handshake (`version: 1`, `sessionId`, `capabilities`, `isUsableParentOrigin`)
@@ -198,6 +198,7 @@ export class Pptx5EmbedRuntime {
   private savedRevision = 0;
   private dragOver = false;
   private caretRect: CaretRectPx = { x: 0, y: 0, width: 0, height: 0, visible: false };
+  private caretRectProvider?: () => CaretRectPx;
   private chrome: ChromeVisibilityState = {
     toolbar: true,
     filmstrip: true,
@@ -219,6 +220,7 @@ export class Pptx5EmbedRuntime {
     readonly sessionId: string;
     readonly renderTarget?: RenderBackendTarget;
     readonly hooks?: Pptx5EmbedHooks;
+    readonly caretRectProvider?: () => CaretRectPx;
     readonly fontTimeoutMs?: number;
   }) {
     const created = Pptx5WasmBridge.create(options.wasm);
@@ -230,6 +232,7 @@ export class Pptx5EmbedRuntime {
     this.sessionId = options.sessionId;
     this.renderTarget = options.renderTarget;
     this.hooks = options.hooks ?? {};
+    this.caretRectProvider = options.caretRectProvider;
     this.fontBridge = createShellFontBridge(options.fontTimeoutMs);
     this.unsubFontRelay = this.fontBridge.relay.add((request: ShellFontsRequest) => {
       this.emitEvent("shell_fonts", request as unknown as Record<string, unknown>);
@@ -270,6 +273,10 @@ export class Pptx5EmbedRuntime {
 
   public setCaretRect(rect: CaretRectPx): void {
     this.caretRect = { ...rect };
+  }
+
+  public setCaretRectProvider(provider: (() => CaretRectPx) | undefined): void {
+    this.caretRectProvider = provider;
   }
 
   public onChromeChange(listener: (c: ChromeVisibilityState) => void): () => void {
@@ -504,7 +511,9 @@ export class Pptx5EmbedRuntime {
       }
 
       case "getCaretRect":
-        return { result: { ...this.caretRect } };
+        return {
+          result: this.caretRectProvider ? { ...this.caretRectProvider() } : { ...this.caretRect },
+        };
 
       case "readParagraphRange": {
         const h = this.requireHandle();
@@ -626,7 +635,7 @@ export class Pptx5EmbedRuntime {
         return { result: await this.executeAutomation(params) };
 
       default:
-        throw new Error(`Unsupported ConsorsOffice RPC method: ${method}`);
+        throw new Error(`Unsupported host office shell RPC method: ${method}`);
     }
   }
 
@@ -759,15 +768,16 @@ export class Pptx5EmbedRuntime {
 }
 
 /**
- * Listens on `window` for a ConsorsOffice `pptx5-connect` handshake carrying a transferred
+ * Listens on `window` for a host office shell `pptx5-connect` handshake carrying a transferred
  * `MessagePort`, validates `isUsableParentOrigin(ev.origin)` and handshake capabilities,
  * and mounts a `Pptx5EmbedRuntime` automatically.
  */
-export function attachConsorsOfficeWindowHost(options: {
+export function attachHostShellWindowHost(options: {
   readonly wasm: Pptx5WasmExports;
   readonly renderTarget?: RenderBackendTarget;
   readonly allowedOrigins?: readonly string[];
   readonly hooks?: Pptx5EmbedHooks;
+  readonly caretRectProvider?: () => CaretRectPx;
   readonly onConnected?: (runtime: Pptx5EmbedRuntime) => void;
 }): () => void {
   if (typeof globalThis.addEventListener !== "function") {
@@ -799,6 +809,7 @@ export function attachConsorsOfficeWindowHost(options: {
       sessionId: msgEv.data.sessionId,
       renderTarget: options.renderTarget,
       hooks: options.hooks,
+      caretRectProvider: options.caretRectProvider,
     });
     if (options.onConnected) {
       options.onConnected(runtime);

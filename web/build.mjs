@@ -184,6 +184,7 @@ function getRustToolchain() {
 
 function main() {
   const compileWasm = process.argv.includes("--compile-wasm");
+  const noProvenance = process.argv.includes("--no-provenance");
   const canonicalRustflags =
     "--remap-path-prefix=$WORKSPACE=/pptx5 --remap-path-prefix=$HOME=/home";
   const buildCommand =
@@ -331,13 +332,15 @@ function main() {
     wasmExportCount: exports.length,
     artifacts,
   };
-  fs.writeFileSync(
-    path.join(WEB_DIR, "PROVENANCE.json"),
-    JSON.stringify(provenance, null, 2) + "\n",
-    "utf8",
-  );
+  if (!noProvenance) {
+    fs.writeFileSync(
+      path.join(WEB_DIR, "PROVENANCE.json"),
+      JSON.stringify(provenance, null, 2) + "\n",
+      "utf8",
+    );
+  }
   process.stdout.write(
-    `WEB_BUILD=PASS version=${pkg.version} esm_modules=${TS_SOURCES.length} wasm_bytes=${wasmBuf.byteLength} wasm_exports=${exports.length} sha256=${wasmSha.slice(0, 16)}...\n`,
+    `WEB_BUILD=PASS version=${pkg.version} esm_modules=${TS_SOURCES.length} wasm_bytes=${wasmBuf.byteLength} wasm_exports=${exports.length} provenance=${noProvenance ? "preserved" : "written"} sha256=${wasmSha.slice(0, 16)}...\n`,
   );
 }
 

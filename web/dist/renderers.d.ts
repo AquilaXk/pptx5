@@ -14,6 +14,8 @@ export interface HtmlCanvasLike {
   width: number;
   height: number;
   getContext(contextId: "2d"): Canvas2dContextLike | null;
+  getContext(contextId: "webgpu"): GpuCanvasContextLike | null;
+  getContext(contextId: string): unknown;
 }
 export declare class HtmlCanvas2dSink implements Canvas2dImageSink {
   public constructor(canvas: HtmlCanvasLike);
@@ -56,6 +58,35 @@ export interface GpuDeviceLike {
 }
 export interface GpuCanvasContextLike {
   getCurrentTexture(): unknown;
+  configure?(config: {
+    readonly device: GpuDeviceLike;
+    readonly format: string;
+    readonly usage?: number;
+    readonly alphaMode?: string;
+  }): void;
+}
+export interface GpuAdapterLike {
+  requestDevice(): Promise<GpuDeviceLike | null>;
+}
+export interface GpuNavigatorLike {
+  requestAdapter(): Promise<GpuAdapterLike | null>;
+  getPreferredCanvasFormat?(): string;
+}
+export interface SlideRendererOptions {
+  readonly canvas: HtmlCanvasLike;
+  readonly preferWebGpu?: boolean;
+  readonly navigatorGpu?: GpuNavigatorLike | null;
+}
+export interface SlideRenderer {
+  readonly kind: "webgpu" | "canvas2d";
+  readonly target: RenderBackendTarget;
+  readonly fallbackReason: string | null;
+  presentFullFrame(params: {
+    readonly rgbaView: Uint8ClampedArray;
+    readonly bgraWords?: Uint32Array;
+    readonly width: number;
+    readonly height: number;
+  }): void;
 }
 export declare class BrowserWebGpuSink implements WebGpuTextureQueueSink {
   public constructor(device: GpuDeviceLike, context: GpuCanvasContextLike);
@@ -63,6 +94,7 @@ export declare class BrowserWebGpuSink implements WebGpuTextureQueueSink {
   public ensureVectorShaderModule(batch: WebGpuVectorBatchView): unknown;
   public asRenderTarget(): RenderBackendTarget;
 }
+export declare function createSlideRenderer(options: SlideRendererOptions): Promise<SlideRenderer>;
 export declare function instantiatePptx5Wasm(
   source: Uint8Array | ArrayBuffer | URL | string,
 ): Promise<WebAssembly.Exports>;

@@ -87,6 +87,7 @@ export declare class Pptx5EmbedRuntime {
   public getShellContext(): ShellContextState;
   public isDragOver(): boolean;
   public setCaretRect(rect: CaretRectPx): void;
+  public setCaretRectProvider(provider: (() => CaretRectPx) | undefined): void;
   public onChromeChange(listener: (c: ChromeVisibilityState) => void): () => void;
   public onDragOverChange(listener: (active: boolean) => void): () => void;
   public emitShellShortcut(shortcut: string, meta?: Record<string, unknown>): void;
@@ -95,4 +96,4 @@ export declare class Pptx5EmbedRuntime {
   public handleMessage(data: unknown): Promise<void>;
   public dispose(): void;
 }
-export declare function attachConsorsOfficeWindowHost(options:;
+export declare function attachHostShellWindowHost(options:;

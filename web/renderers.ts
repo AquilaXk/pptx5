@@ -31,6 +31,8 @@ export interface HtmlCanvasLike {
   width: number;
   height: number;
   getContext(contextId: "2d"): Canvas2dContextLike | null;
+  getContext(contextId: "webgpu"): GpuCanvasContextLike | null;
+  getContext(contextId: string): unknown;
 }
 
 /**
@@ -117,6 +119,39 @@ export interface GpuDeviceLike {
 
 export interface GpuCanvasContextLike {
   getCurrentTexture(): unknown;
+  configure?(config: {
+    readonly device: GpuDeviceLike;
+    readonly format: string;
+    readonly usage?: number;
+    readonly alphaMode?: string;
+  }): void;
+}
+
+export interface GpuAdapterLike {
+  requestDevice(): Promise<GpuDeviceLike | null>;
+}
+
+export interface GpuNavigatorLike {
+  requestAdapter(): Promise<GpuAdapterLike | null>;
+  getPreferredCanvasFormat?(): string;
+}
+
+export interface SlideRendererOptions {
+  readonly canvas: HtmlCanvasLike;
+  readonly preferWebGpu?: boolean;
+  readonly navigatorGpu?: GpuNavigatorLike | null;
+}
+
+export interface SlideRenderer {
+  readonly kind: "webgpu" | "canvas2d";
+  readonly target: RenderBackendTarget;
+  readonly fallbackReason: string | null;
+  presentFullFrame(params: {
+    readonly rgbaView: Uint8ClampedArray;
+    readonly bgraWords?: Uint32Array;
+    readonly width: number;
+    readonly height: number;
+  }): void;
 }
 
 /**
@@ -178,6 +213,97 @@ export class BrowserWebGpuSink implements WebGpuTextureQueueSink {
   public asRenderTarget(): RenderBackendTarget {
     return { kind: "webgpuBgraTexture", sink: this };
   }
+}
+
+/**
+ * Creates a slide renderer that prefers WebGPU (`BrowserWebGpuSink`) and automatically
+ * falls back to HTML5 Canvas2D (`HtmlCanvas2dSink`) when WebGPU is unavailable or fails
+ * adapter/device/context initialization.
+ */
+export async function createSlideRenderer(options: SlideRendererOptions): Promise<SlideRenderer> {
+  const { canvas, preferWebGpu = true } = options;
+  let fallbackReason: string | null = null;
+
+  if (preferWebGpu) {
+    const navObj =
+      options.navigatorGpu !== undefined
+        ? options.navigatorGpu
+        : (globalThis as { readonly navigator?: { readonly gpu?: GpuNavigatorLike } }).navigator
+            ?.gpu ?? null;
+
+    if (navObj && typeof navObj.requestAdapter === "function") {
+      try {
+        const adapter = await navObj.requestAdapter();
+        if (!adapter) {
+          fallbackReason = "WebGPU adapter unavailable";
+        } else {
+          const device = await adapter.requestDevice();
+          if (!device) {
+            fallbackReason = "WebGPU device request returned null";
+          } else {
+            const gpuCtx = canvas.getContext("webgpu") as GpuCanvasContextLike | null;
+            if (!gpuCtx || typeof gpuCtx.getCurrentTexture !== "function") {
+              fallbackReason = "WebGPU canvas context unavailable";
+            } else {
+              const format =
+                typeof navObj.getPreferredCanvasFormat === "function"
+                  ? navObj.getPreferredCanvasFormat()
+                  : "bgra8unorm";
+              if (typeof gpuCtx.configure === "function") {
+                const copyDst =
+                  (globalThis as { readonly GPUTextureUsage?: { readonly COPY_DST?: number; readonly RENDER_ATTACHMENT?: number } })
+                    .GPUTextureUsage;
+                gpuCtx.configure({
+                  device,
+                  format,
+                  usage: (copyDst?.COPY_DST ?? 0x08) | (copyDst?.RENDER_ATTACHMENT ?? 0x10),
+                  alphaMode: "opaque",
+                });
+              }
+              const gpuSink = new BrowserWebGpuSink(device, gpuCtx);
+              return {
+                kind: "webgpu",
+                target: gpuSink.asRenderTarget(),
+                fallbackReason: null,
+                presentFullFrame({ bgraWords, rgbaView, width, height }) {
+                  if (canvas.width !== width) canvas.width = width;
+                  if (canvas.height !== height) canvas.height = height;
+                  const words =
+                    bgraWords ??
+                    new Uint32Array(
+                      rgbaView.buffer,
+                      rgbaView.byteOffset,
+                      Math.floor(rgbaView.byteLength / 4),
+                    );
+                  gpuSink.writeDirtyBgraTile({
+                    bgraWords: words,
+                    strideWidthPx: width,
+                    rect: { x: 0, y: 0, width, height },
+                  });
+                },
+              };
+            }
+          }
+        }
+      } catch (err) {
+        fallbackReason = err instanceof Error ? err.message : String(err);
+      }
+    } else {
+      fallbackReason = "navigator.gpu unavailable";
+    }
+  } else {
+    fallbackReason = "WebGPU disabled by caller";
+  }
+
+  const canvasSink = new HtmlCanvas2dSink(canvas);
+  return {
+    kind: "canvas2d",
+    target: canvasSink.asRenderTarget(),
+    fallbackReason,
+    presentFullFrame({ rgbaView, width, height }) {
+      canvasSink.presentFullFrame(rgbaView, width, height);
+    },
+  };
 }
 
 /**

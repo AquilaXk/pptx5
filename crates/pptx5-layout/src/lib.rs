@@ -68,9 +68,9 @@ pub use smartart_engine::{
     compile_smartart_diagram, DiagramDataGraph, SmartArtAlgorithmFamily, SmartArtLayoutSpec,
 };
 pub use warp_layout::{
-    compute_powerpoint_metric_line_height, format_ooxml_field_value,
+    compute_ooxml_metric_line_height, format_ooxml_field_value,
     resolve_vertical_insets_for_overflow, warp_positioned_glyphs_in_arena, HeaderFooterVisibility,
-    SlideFieldContext, POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO,
+    SlideFieldContext, PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO,
 };
 
 use breaker::{can_break_between, resolve_next_tab_x};

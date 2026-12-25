@@ -1,5 +1,5 @@
 //! Comprehensive integration tests for advanced `pptx5-engine` subsystems:
-//! - PowerPoint Morph transition matching (`!!` naming contract & spatial fallback),
+//! - PresentationML Morph transition matching (`!!` naming contract & spatial fallback),
 //!   interpolation, polygon resampling, timing curves, and motion path sampling (`morph_engine`)
 //! - 52-preset slide transition compositor, persistence, and rendering (`transitions_52`)
 //! - Mustache template token discovery, substitution, slide subset extraction, and deck merging (`template_merge`)

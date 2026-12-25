@@ -6,7 +6,7 @@ use pptx5_geom::{
 use pptx5_model::{Affine2D, AutofitMode, ParagraphModel, PlaceholderRef, TextAnchor};
 use std::f64::consts::PI;
 
-pub const POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.19;
+pub const PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.19;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeaderFooterVisibility {
@@ -164,14 +164,14 @@ impl SlideFieldContext {
 }
 
 #[inline]
-pub fn compute_powerpoint_metric_line_height(
+pub fn compute_ooxml_metric_line_height(
     ascender_emu: f64,
     descender_emu: f64,
     line_gap_emu: f64,
     font_size_emu: f64,
 ) -> f64 {
     let raw_metric = ascender_emu + descender_emu + line_gap_emu;
-    let floor_metric = font_size_emu * POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO;
+    let floor_metric = font_size_emu * PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO;
     if raw_metric < font_size_emu * 1.05 {
         floor_metric
     } else {

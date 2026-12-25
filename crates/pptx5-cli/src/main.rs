@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! `pptx5_cli` — Production CLI for ECMA-376 PowerPoint (`.pptx`) Rendering, Inspection,
+//! `pptx5_cli` — Production CLI for ECMA-376 PresentationML (`.pptx`) Rendering, Inspection,
 //! Semantic Diff, Validation, Cost-Based Query Optimization, Exporters, and Benchmarks.
 
 use pptx5::engine::{
@@ -52,7 +52,7 @@ fn parse_profile(s: &str) -> OptimizationProfile {
 
 fn print_help() {
     println!(
-        "pptx5_cli — Pure-Rust ECMA-376 PowerPoint Engine CLI\n\n\
+        "pptx5_cli — Pure-Rust ECMA-376 PresentationML Engine CLI\n\n\
          COMMANDS:\n  \
            render <in.pptx> <slide_idx> <out.png> <out.svg> [dpi]\n  \
            inspect <in.pptx>\n  \

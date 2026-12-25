@@ -1,7 +1,7 @@
 /**
- * ConsorsOffice `host-fonts-v1` (PD-128) Host Font Bridge for `pptx5`.
+ * Host Office Shell `host-fonts-v1` (PD-128) Host Font Bridge for `pptx5`.
  *
- * Implements the exact ConsorsOffice wire format:
+ * Implements the exact host office shell wire format:
  *   - Outbound `shell_fonts` requests:
  *       `{ schemaVersion: 1, reason: "shell_fonts", requestId: <safe int>, op: "list" }`
  *       `{ schemaVersion: 1, reason: "shell_fonts", requestId: <safe int>, op: "read", face, revision }`

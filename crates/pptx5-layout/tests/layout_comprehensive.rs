@@ -12,19 +12,19 @@
 use pptx5_geom::{PathArena, TextWarpPreset, TextWarpSpec, ALL_41_TEXT_WARP_PRESETS};
 use pptx5_layout::{
     can_break_between_with_korean, classify_char_break, compile_shape_text_layout,
-    compile_smartart_diagram, compute_powerpoint_metric_line_height,
-    compute_variation_tuple_scalar, decode_embedded_font_bytes, deobfuscate_odttf_bytes,
-    equalize_smartart_font_sizes, f2dot14_to_f64, filter_lcd_subpixel_row,
-    fit_paragraphs_font_size_hundredths_pt, fit_text_font_size_hundredths_pt,
-    format_ooxml_field_value, has_arabic_joining_chars, is_hanging_punctuation, is_kinsoku_no_end,
-    is_kinsoku_no_start, map_cjk_vertical_presentation_char, measure_multiline_block_at_size,
+    compile_smartart_diagram, compute_ooxml_metric_line_height, compute_variation_tuple_scalar,
+    decode_embedded_font_bytes, deobfuscate_odttf_bytes, equalize_smartart_font_sizes,
+    f2dot14_to_f64, filter_lcd_subpixel_row, fit_paragraphs_font_size_hundredths_pt,
+    fit_text_font_size_hundredths_pt, format_ooxml_field_value, has_arabic_joining_chars,
+    is_hanging_punctuation, is_kinsoku_no_end, is_kinsoku_no_start,
+    map_cjk_vertical_presentation_char, measure_multiline_block_at_size,
     resolve_diagram_cycle_color, resolve_vertical_insets_for_overflow, sanitize_hyperlink_url,
     shape_arabic_contextual_chars, solve_smartart_layout, warp_positioned_glyphs_in_arena,
     ArabicJoinForm, AutoNumberTracker, AvarSegmentMap, AvarTable, BreakClassBits,
     DiagramColorCycleMode, DiagramDataGraph, FitParagraphSpec, FitTextSpec, FontRegistry,
     GsubEngine, HeaderFooterVisibility, KoreanWordBreak, LayoutCseStats, PositionedGlyph,
     SlideFieldContext, SmartArtFamily, SmartArtInputNode, TextStyleCascade, VariationAxis,
-    POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO,
+    PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO,
 };
 use pptx5_model::{
     default_ooxml_color_map, Affine2D, AutofitMode, BulletMode, Emu, FillStyle,
@@ -360,8 +360,8 @@ fn header_footer_visibility_field_formatting_and_vertical_overflow_insets() {
     );
 
     let fs_emu = 20.0 * 12_700.0;
-    let lh = compute_powerpoint_metric_line_height(fs_emu * 0.75, fs_emu * 0.2, 0.0, fs_emu);
-    assert!((lh - fs_emu * POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO).abs() < 1_000.0);
+    let lh = compute_ooxml_metric_line_height(fs_emu * 0.75, fs_emu * 0.2, 0.0, fs_emu);
+    assert!((lh - fs_emu * PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO).abs() < 1_000.0);
 
     let (t_in, b_in) = resolve_vertical_insets_for_overflow(
         100_000.0,

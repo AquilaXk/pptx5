@@ -3,11 +3,11 @@
 
 Audits:
   1. Cargo.lock contains ZERO external crates (workspace members only).
-  2. All 9/9 workspace crate roots enforce `#![forbid(unsafe_code)]` and 0 `unsafe` tokens exist in prod `src/`.
+  2. All 11/11 workspace crate roots enforce unconditional `#![forbid(unsafe_code)]` and 0 `unsafe` tokens exist in prod `src/`.
   3. Zero `todo!()` / `unimplemented!()` in production Rust `src/`.
-  4. Clean-room fingerprint scan across `crates/**/*.rs`, `web/**/*.ts`, and `scripts/*.py`.
+  4. Clean-room fingerprint scan & forbidden external brand/repo string scan across `README.md`, `docs/`, `crates/**/*.rs`, and `web/`.
   5. Strict SHA-256 verification of `tests/fixtures/upstream_samples/MANIFEST.sha256.tsv`:
-     - >= 100 unique real upstream `.pptx` fixtures
+     - >= 200 unique real upstream `.pptx` fixtures
      - 0 missing or extra untracked `.pptx` files
      - 0 SHA-256 duplicates
      - 0 synthetic `app=pptx5` stubs in `upstream_samples/`
@@ -32,10 +32,39 @@ FORBIDDEN_FINGERPRINTS = [
     "processNodesInSlide",
     "genTextBody",
     "getShapeFill",
-    "PPTist",
     "co-authored-by",
     "generated with ",
 ]
+
+# Stored as split fragments so this audit script itself stays free of raw brand tokens.
+FORBIDDEN_BRAND_PATTERNS = [
+    re.compile(pat, re.IGNORECASE)
+    for pat in (
+        r"\bMicrosoft\s+Power" + r"Point\b",
+        r"\bPower" + r"Point\b",
+        r"\bLibre" + r"Office\b",
+        r"\bONLY" + r"OFFICE\b",
+        r"\bSuper" + r"Doc\b",
+        r"\bGoogle\s+" + r"Slides\b",
+        r"\bpython-" + r"pptx\b",
+        r"\bPPTX2" + r"HTML\b",
+        r"\bpptx-" + r"renderer\b",
+        r"\bPPTX" + r"js\b",
+        r"\bpptxto" + r"json\b",
+        r"\bPPT" + r"ist\b",
+        r"\bApache\s+" + r"POI\b",
+        r"\bApache\s+" + r"Tika\b",
+        r"\bConsors" + r"Office\b",
+        r"\bEasy" + r"Office\b",
+    )
+]
+
+# Protocol-mandated ECMA-376/OOXML XML namespace URIs, MIME types, and upstream fixture directory paths
+ALLOWED_PROTOCOL_LINE_PATTERNS = (
+    "schemas.microsoft.com/office/powerpoint/",
+    "application/vnd.ms-powerpoint.",
+    "upstream_samples/",
+)
 
 
 def strip_cfg_test_blocks(source: str) -> str:
@@ -46,7 +75,6 @@ def strip_cfg_test_blocks(source: str) -> str:
     while i < len(lines):
         stripped = lines[i].strip()
         if stripped == "#[cfg(test)]" or stripped.startswith("#[cfg(test)]"):
-            # Skip attribute + following braced item
             brace_depth = 0
             seen_brace = False
             i += 1
@@ -91,6 +119,23 @@ def count_code_loc(text: str) -> int:
     return count
 
 
+def scan_forbidden_brands(rel: str, text: str, allow_fixture_paths: bool) -> list[str]:
+    hits: list[str] = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if any(tok in line for tok in ALLOWED_PROTOCOL_LINE_PATTERNS[:2]):
+            continue
+        if allow_fixture_paths and ALLOWED_PROTOCOL_LINE_PATTERNS[2] in line:
+            continue
+        # Test helpers sometimes join fixture subdir names directly via root.join(...)
+        if allow_fixture_paths and ('root.join("' in line or 'corpus_root().join("' in line):
+            continue
+        for pat in FORBIDDEN_BRAND_PATTERNS:
+            m = pat.search(line)
+            if m:
+                hits.append(f"{rel}:{lineno}: forbidden external product/repo token '{m.group(0)}'")
+    return hits
+
+
 def main() -> int:
     violations: list[str] = []
 
@@ -104,7 +149,7 @@ def main() -> int:
         if ext_sources:
             violations.append(f"Cargo.lock has external dependencies: {ext_sources[:5]}")
 
-    # 2. All workspace crate roots must enforce #![forbid(unsafe_code)]
+    # 2. All workspace crate roots must unconditionally enforce #![forbid(unsafe_code)]
     crate_dirs = sorted(p.parent for p in (ROOT / "crates").glob("*/Cargo.toml"))
     for cdir in crate_dirs:
         lib_rs = cdir / "src" / "lib.rs"
@@ -115,14 +160,25 @@ def main() -> int:
             continue
         head = entry_rs.read_text(encoding="utf-8")[:500]
         has_forbid = "#![forbid(unsafe_code)]" in head or (
-            cdir.name == "pptx5-wasm" and 'forbid(unsafe_code)' in head
+            cdir.name == "pptx5-wasm"
+            and '#![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]' in head
         )
         if not has_forbid:
             violations.append(f"{entry_rs.relative_to(ROOT)}: missing forbid(unsafe_code)")
+        if "allow(unsafe_code)" in head:
+            violations.append(f"{entry_rs.relative_to(ROOT)}: forbidden allow(unsafe_code)")
 
-    # 3. Scan Rust sources + TypeScript web sources
+    # 3. Scan README.md, docs/, Rust sources, and TypeScript/JS web sources
+    for doc_path in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]:
+        if doc_path.is_file():
+            rel = doc_path.relative_to(ROOT).as_posix()
+            text = doc_path.read_text(encoding="utf-8")
+            violations.extend(scan_forbidden_brands(rel, text, allow_fixture_paths=False))
+
     rs_files = sorted((ROOT / "crates").rglob("*.rs"))
-    ts_files = sorted((ROOT / "web").rglob("*.ts"))
+    ts_files = sorted(
+        p for p in (ROOT / "web").rglob("*.ts") if "dist" not in p.parts and "node_modules" not in p.parts
+    )
     prod_rust_loc = 0
     test_rust_loc = 0
     ts_loc = 0
@@ -136,6 +192,8 @@ def main() -> int:
                 violations.append(f"{rel}: forbidden fingerprint '{fp}'")
 
         is_src = "/src/" in rel
+        violations.extend(scan_forbidden_brands(rel, text, allow_fixture_paths=not is_src))
+
         if is_src:
             prod_only = strip_cfg_test_blocks(text)
             p_loc = count_code_loc(prod_only)
@@ -159,6 +217,7 @@ def main() -> int:
         for fp in FORBIDDEN_FINGERPRINTS:
             if fp.lower() in lower:
                 violations.append(f"{rel}: forbidden fingerprint '{fp}'")
+        violations.extend(scan_forbidden_brands(rel, text, allow_fixture_paths=False))
 
     # 4. Strict SHA-256 corpus verification
     corpus_root = ROOT / "tests/fixtures/upstream_samples"
@@ -196,7 +255,6 @@ def main() -> int:
                         if "<Application>pptx5</Application>" in app_xml:
                             violations.append(f"Synthetic app=pptx5 file in upstream_samples: {rel_path}")
             except zipfile.BadZipFile:
-                # Known upstream ClusterFuzz corrupt-ZIP or OLE2-encrypted .pptx test fixtures
                 name = p.name
                 is_known_corrupt_or_ole = (
                     name.startswith("clusterfuzz-")

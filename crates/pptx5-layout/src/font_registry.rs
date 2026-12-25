@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! Cross-platform (Windows, macOS, Linux, WASM) SFNT TrueType/OpenType font registry,
-//! external `SharedFontDb` injection trait (EasyOffice integration), dynamic environment-driven
+//! external `SharedFontDb` injection trait (host office shell integration), dynamic environment-driven
 //! font directory resolver (zero hardcoded personal paths), CJK/Symbol fallback chain,
 //! and 32-bit packed Glyph Outline CSE key.
 
@@ -14,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// External host-injected font database trait (e.g., EasyOffice `shared_font_db`),
+/// External host-injected font database trait (e.g., host office shell `shared_font_db`),
 /// allowing zero-I/O shared font resolution across multiple engine workers.
 pub trait SharedFontDb: Send + Sync {
     fn query_font(&self, family: &str, bold: bool, italic: bool) -> Option<(Arc<[u8]>, usize)>;

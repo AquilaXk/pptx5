@@ -1,6 +1,6 @@
 use crate::breaker::{can_break_between, classify_char_break, BreakClassBits};
 use crate::font_registry::FontRegistry;
-use crate::warp_layout::POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO;
+use crate::warp_layout::PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO;
 use pptx5_model::{Emu, EMU_PER_PT};
 
 #[derive(Debug, Clone)]
@@ -285,7 +285,8 @@ fn evaluate_pre_resolved_at_size(
         let cont_avail = (inner_w - para.margin_left_emu.max(0.0)).max(font_emu * 0.5);
 
         if para.chars.is_empty() {
-            let line_h = font_emu * POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO * para.line_spacing_ratio;
+            let line_h =
+                font_emu * PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO * para.line_spacing_ratio;
             total_lines += 1;
             total_h += line_h + para.space_after_emu;
             continue;
@@ -298,7 +299,7 @@ fn evaluate_pre_resolved_at_size(
             0.0
         };
         let mut cur_line_non_space_w = cur_line_w;
-        let mut cur_line_max_metric_norm = POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO;
+        let mut cur_line_max_metric_norm = PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO;
         let mut last_break_idx: Option<(usize, f64)> = None;
         let mut token_accum_w = 0.0f64;
 
@@ -307,7 +308,7 @@ fn evaluate_pre_resolved_at_size(
         while idx < para.chars.len() {
             let ch = para.chars[idx];
             let metric_norm = (ch.ascender_norm + ch.descender_norm + ch.line_gap_norm)
-                .max(POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO);
+                .max(PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO);
             if ch.brk.has(BreakClassBits::HARD_BR) {
                 total_lines += 1;
                 max_line_w = max_line_w.max(cur_line_non_space_w);
@@ -316,7 +317,7 @@ fn evaluate_pre_resolved_at_size(
                 is_first_line = false;
                 cur_line_w = 0.0;
                 cur_line_non_space_w = 0.0;
-                cur_line_max_metric_norm = POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO;
+                cur_line_max_metric_norm = PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO;
                 last_break_idx = None;
                 token_accum_w = 0.0;
                 idx += 1;
@@ -360,7 +361,7 @@ fn evaluate_pre_resolved_at_size(
                         is_first_line = false;
                         cur_line_w = 0.0;
                         cur_line_non_space_w = 0.0;
-                        cur_line_max_metric_norm = POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO;
+                        cur_line_max_metric_norm = PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO;
                         last_break_idx = None;
                         token_accum_w = 0.0;
                         idx = brk_at;
@@ -379,7 +380,7 @@ fn evaluate_pre_resolved_at_size(
                 is_first_line = false;
                 cur_line_w = 0.0;
                 cur_line_non_space_w = 0.0;
-                cur_line_max_metric_norm = POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO;
+                cur_line_max_metric_norm = PRESENTATIONML_DEFAULT_LINE_HEIGHT_RATIO;
                 last_break_idx = None;
                 token_accum_w = 0.0;
                 line_start_idx = idx;

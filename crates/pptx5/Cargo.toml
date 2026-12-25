@@ -1,6 +1,6 @@
 [package]
 name = "pptx5"
-description = "Clean-room pure-Rust ECMA-376 PowerPoint (.pptx) engine, renderer, query optimizer, and authoring facade"
+description = "Clean-room pure-Rust ECMA-376 PresentationML (.pptx) engine, renderer, query optimizer, and authoring facade"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -14,6 +14,13 @@ export interface ShapeBoundsPx {
   readonly widthPx: number;
   readonly heightPx: number;
 }
+export interface EditorCaretRectPx {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly visible: boolean;
+}
 export interface HandleHitBoxPx {
   readonly handle: ResizeHandleCorner;
   readonly centerX: number;
@@ -60,6 +67,7 @@ export declare class Pptx5InteractiveEditor {
   public onPointerUp(): EditorViewSnapshot;
   public onDoubleClick(ev: PointerEventInput): EditorViewSnapshot;
   public updateInlineDraftText(draftText: string): EditorViewSnapshot;
+  public getCaretRect(caretCharOffset?: number): EditorCaretRectPx;
   public commitInlineTextEdit(): EditorViewSnapshot;
   public setSelectedFillHex(hexColor: string | number): SdkResult<EditorViewSnapshot>;
   public reorderSelectedZ(command: ZOrderCommand): SdkResult<EditorViewSnapshot>;

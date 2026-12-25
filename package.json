@@ -3,7 +3,7 @@
   "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "Root convenience scripts delegating to the publishable @consorsoffice/pptx5-wasm package in web/",
+  "description": "Root convenience scripts delegating to the publishable @aquilaxk/pptx5-wasm package in web/",
   "scripts": {
     "dev": "npm --prefix web run dev",
     "build": "npm --prefix web run build",

@@ -1,0 +1,6 @@
+target/
+node_modules/
+web/node_modules/
+tests/fixtures/
+web/dist/
+*.wasm

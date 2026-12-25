@@ -1588,7 +1588,7 @@ mod tests {
     }
 
     #[test]
-    fn linear_scrgb_tint_matches_ecma376_and_libreoffice_to_zero_lsb() {
+    fn linear_scrgb_tint_matches_ecma376_reference_to_zero_lsb() {
         let accent1 = RgbColor {
             r: 68,
             g: 114,

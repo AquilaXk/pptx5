@@ -1,4 +1,4 @@
-name: Regression & LibreOffice Impress Visual Parity
+name: Regression & Headless Reference Visual Parity
 
 on:
   push:
@@ -20,14 +20,14 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  libreoffice-impress-parity:
-    name: Upstream PPTX Corpus & Headless LibreOffice Visual Regression
+  reference-visual-parity:
+    name: Release Tests, Upstream Corpus & Headless Reference Visual Regression
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Install LibreOffice Impress, Poppler & Reference Fonts
+      - name: Install Headless Reference Renderer, Poppler & Reference Fonts
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -43,10 +43,13 @@ jobs:
       - name: Verify Upstream Corpus SHA-256 Manifest & Clean-Room Gate
         run: python3 scripts/cleanroom_audit.py
 
+      - name: Run Full Release Workspace Test Suite
+        run: cargo test --release --workspace --locked
+
       - name: Build Release pptx5_cli
         run: cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 
-      - name: Run External Visual Parity vs LibreOffice Impress (Enforced Thresholds)
+      - name: Run External Visual Parity vs Headless Reference Renderer (Enforced Thresholds)
         run: |
           python3 scripts/visual_parity_libreoffice.py \
             --cli ./target/release/pptx5_cli \

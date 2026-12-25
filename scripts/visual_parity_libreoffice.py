@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Genuine Zero-Dependency Visual & Pixel Parity Verifier against LibreOffice Impress.
+"""Genuine Zero-Dependency Visual & Pixel Parity Verifier against Headless Reference Renderer.
 
-Compares live `pptx5_cli render` 96 DPI RGBA PNG output directly against headless
-LibreOffice Impress (`soffice --headless --convert-to pdf` + `pdftoppm -png -r 96`)
-using only the Python 3 standard library (no numpy, Pillow, OpenCV, or python-pptx).
+Compares live `pptx5_cli render` 96 DPI RGBA PNG output directly against the headless
+reference renderer (`soffice --headless --convert-to pdf` + `pdftoppm -png -r 96`)
+using only the Python 3 standard library (no external imaging or presentation packages).
 
 Reports BOTH whole-slide AND foreground-only (non-white-margin) metrics:
   - exact_0lsb_pct : exact RGB byte-for-byte match
@@ -35,7 +35,7 @@ from typing import Dict, List, Optional, Tuple
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
-    # PPTX2HTML (5 decks, 15 slides)
+    # Permissive upstream corpus slice 1 (5 decks, 15 slides)
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 0),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 2),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 5),
@@ -51,13 +51,13 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
     ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 0),
     ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 17),
     ("tests/fixtures/upstream_samples/PPTX2HTML/animation.pptx", 0),
-    # python-pptx (5 decks, 5 slides)
+    # Permissive upstream corpus slice 2 (5 decks, 5 slides)
     ("tests/fixtures/upstream_samples/python-pptx/dml-effect.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/dml-fill.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/cht-charts.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/tbl-cell.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/shp-autoshape-adjustments.pptx", 0),
-    # pptx-renderer (2 decks, 2 slides)
+    # Permissive upstream corpus slice 3 (2 decks, 2 slides)
     (
         "tests/fixtures/upstream_samples/pptx-renderer/"
         "docs__example__embedded-font__source.pptx",
@@ -68,7 +68,7 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
         "docs__example__table-stale-frame__source.pptx",
         0,
     ),
-    # apache/poi (5 decks, 7 slides)
+    # Permissive upstream corpus slice 4 (5 decks, 7 slides)
     ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 1),
     ("tests/fixtures/upstream_samples/apache-poi/bar-chart.pptx", 0),
@@ -76,13 +76,13 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
     ("tests/fixtures/upstream_samples/apache-poi/SmartArt.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/WithMaster.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/WithMaster.pptx", 1),
-    # apache/tika (4 decks, 5 slides — all non-blank content slides)
+    # Permissive upstream corpus slice 5 (4 decks, 5 slides — all non-blank content slides)
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_charts.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/pie-chart.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_groups.pptx", 1),
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_masterFooter.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-tika/testWordArt.pptx", 0),
-    # pptxtojson (1 deck, 2 slides)
+    # Permissive upstream corpus slice 6 (1 deck, 2 slides)
     ("tests/fixtures/upstream_samples/pptxtojson_ghpages/test.pptx", 0),
     ("tests/fixtures/upstream_samples/pptxtojson_ghpages/test.pptx", 2),
 ]
@@ -94,19 +94,16 @@ def find_soffice() -> str:
         return env_bin
     for name in (
         "soffice",
-        "libreoffice",
         "/opt/homebrew/bin/soffice",
         "/usr/local/bin/soffice",
-        "/Applications/LibreOffice.app/Contents/MacOS/soffice",
         "/usr/bin/soffice",
-        "/usr/bin/libreoffice",
     ):
         found = shutil.which(name)
         if found:
             return found
         if pathlib.Path(name).is_file():
             return name
-    raise RuntimeError("Could not find 'soffice' or 'libreoffice' binary in PATH")
+    raise RuntimeError("Could not find 'soffice' binary in PATH (set SOFFICE_BIN if installed elsewhere)")
 
 
 def find_pdftoppm() -> str:
@@ -301,7 +298,7 @@ def write_side_by_side_diff(
     our_h: int,
     our_rgb: bytes,
 ) -> None:
-    """Writes [LibreOffice Ref | pptx5 Live | 4x Amplified Diff Heatmap] PNG."""
+    """Writes [Reference Renderer | pptx5 Live | 4x Amplified Diff Heatmap] PNG."""
     w = min(ref_w, our_w)
     h = min(ref_h, our_h)
     gap = 4
@@ -523,12 +520,12 @@ def compare_rgb_images(
     }
 
 
-def render_deck_libreoffice(
+def render_deck_reference(
     soffice: str, pdftoppm: str, deck_path: pathlib.Path, out_dir: pathlib.Path, dpi: int
 ) -> List[pathlib.Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    # Isolated LibreOffice user profile so parallel runs never lock each other
-    profile_dir = out_dir / "lo_profile"
+    # Isolated user profile so parallel runs never lock each other
+    profile_dir = out_dir / "ref_profile"
     subprocess.run(
         [
             soffice,
@@ -548,7 +545,7 @@ def render_deck_libreoffice(
     )
     pdfs = list(out_dir.glob("*.pdf"))
     if not pdfs:
-        raise RuntimeError(f"LibreOffice did not produce a PDF for {deck_path}")
+        raise RuntimeError(f"Headless reference renderer did not produce a PDF for {deck_path}")
     subprocess.run(
         [pdftoppm, "-png", "-r", str(dpi), str(pdfs[0]), str(out_dir / "slide")],
         check=True,
@@ -562,7 +559,7 @@ def render_deck_libreoffice(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Live pptx5 vs LibreOffice Impress visual parity suite")
+    parser = argparse.ArgumentParser(description="Live pptx5 vs headless reference renderer visual parity suite")
     parser.add_argument("--cli", help="Path to pptx5_cli binary")
     parser.add_argument("--dpi", type=int, default=96, help="Render DPI (default: 96)")
     parser.add_argument("--out-dir", help="Optional directory to save side-by-side diff PNGs and JSON")
@@ -603,7 +600,7 @@ def main() -> int:
         print("ERROR: No target slides found", file=sys.stderr)
         return 2
 
-    # Group by deck so LibreOffice converts each deck only once
+    # Group by deck so headless reference renderer converts each deck only once
     deck_order: List[pathlib.Path] = []
     deck_slides: Dict[pathlib.Path, List[int]] = {}
     for p, idx in targets:
@@ -618,11 +615,11 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="pptx5_visual_parity_") as td:
         td_path = pathlib.Path(td)
         for di, deck_path in enumerate(deck_order):
-            lo_dir = td_path / f"lo_{di}"
-            lo_pages = render_deck_libreoffice(soffice, pdftoppm, deck_path, lo_dir, args.dpi)
+            ref_dir = td_path / f"ref_{di}"
+            lo_pages = render_deck_reference(soffice, pdftoppm, deck_path, ref_dir, args.dpi)
             rel_deck = str(deck_path.relative_to(ROOT)) if deck_path.is_relative_to(ROOT) else deck_path.name
 
-            # Map pptx5 slide_idx -> LibreOffice PDF page index (LO omits hidden slides with show="0")
+            # Map pptx5 slide_idx -> reference PDF page index (reference omits hidden slides with show="0")
             import zipfile, re as _re
             hidden_before: Dict[int, int] = {}
             with zipfile.ZipFile(deck_path) as zf:
@@ -648,7 +645,7 @@ def main() -> int:
                 if lo_idx >= len(lo_pages):
                     print(
                         f"ERROR (Fail-Closed): {rel_deck}#{s_idx} requested page {lo_idx} "
-                        f"but LibreOffice emitted only {len(lo_pages)} pages",
+                        f"but headless reference renderer emitted only {len(lo_pages)} pages",
                         file=sys.stderr,
                     )
                     return 2
@@ -729,7 +726,7 @@ def main() -> int:
         and mean_ssim >= args.min_ssim
     )
     print(
-        f"VISUAL_PARITY_LIBREOFFICE={'PASS' if ok else 'FAIL'} slides={n} decks={len(deck_order)} "
+        f"VISUAL_PARITY_REFERENCE={'PASS' if ok else 'FAIL'} slides={n} decks={len(deck_order)} "
         f"exact={mean_exact:.3f}% within16={mean_w16:.3f}% pm1_w16={mean_pm1_w16:.3f}% "
         f"fg_within16={mean_fg_w16:.3f}% fg_pm1_w16={mean_fg_pm1_w16:.3f}% "
         f"mae={mean_mae:.3f} ssim={mean_ssim:.4f}"

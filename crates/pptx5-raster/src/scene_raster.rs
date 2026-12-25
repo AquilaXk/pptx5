@@ -748,10 +748,10 @@ fn render_compiled_chart(
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CanvasRoundingMode {
-    /// Exact OOXML EMU-to-pixel rounding (`round(emu * dpi / 914400.0)`), matching PowerPoint (`1280x720` at 96 DPI).
+    /// Exact OOXML EMU-to-pixel rounding (`round(emu * dpi / 914400.0)`), matching ECMA-376 PresentationML (`1280x720` at 96 DPI).
     #[default]
     ExactOoxml,
-    /// LibreOffice PDF-path rounding: EMU -> 1/100 mm (`round(emu / 360.0)`) -> points -> `ceil(pt * dpi / 72.0)`.
+    /// Headless reference renderer PDF-path rounding: EMU -> 1/100 mm (`round(emu / 360.0)`) -> points -> `ceil(pt * dpi / 72.0)`.
     PdfCeil100thMm,
 }
 

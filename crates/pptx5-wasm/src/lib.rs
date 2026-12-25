@@ -1,5 +1,4 @@
 #![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]
-#![cfg_attr(target_arch = "wasm32", allow(unsafe_code))]
 //! Phase 6 Zero-Copy WebAssembly (`wasm32-unknown-unknown`) Bridge for Canvas2D & WebGPU:
 //! Exposes direct linear-memory pointers for `ImageData` RGBA8, WebGPU `bgra8unorm` textures,
 //! flat NDC `Float32`/`Uint32` triangle batches, 64-bit `DirtyTileBitboard` disjoint rect spans,

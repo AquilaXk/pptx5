@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! # `pptx5` — Pure-Rust ECMA-376 PowerPoint (`.pptx`) Engine Facade
+//! # `pptx5` — Pure-Rust ECMA-376 PresentationML (`.pptx`) Engine Facade
 //!
 //! Top-level public facade crate uniting the layered `pptx5` workspace:
 //!
