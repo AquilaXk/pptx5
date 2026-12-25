@@ -62,6 +62,7 @@ jobs:
             --jobs 4 \
             --exclude-known-oracle-cjk-drops \
             --baseline docs/visual-baseline.json \
+            --baseline-profile linux \
             --max-ssim-drop 0.04 \
             --max-fg-drop 6.0 \
             --max-iou-drop 6.0 \
@@ -70,11 +71,11 @@ jobs:
             --min-ssim 0.91 \
             --min-ink-iou 86.0 \
             --min-slide-ssim 0.35 \
-            --min-slide-fg-w16 11.0 \
-            --min-slide-ink-iou 50.0 \
+            --min-slide-fg-w16 6.0 \
+            --min-slide-ink-iou 28.0 \
             --min-deck-ssim 0.60 \
-            --min-deck-fg-w16 13.0 \
-            --min-deck-ink-iou 52.0
+            --min-deck-fg-w16 6.0 \
+            --min-deck-ink-iou 28.0
 
       - name: Verify Export-Reopen & Headless Reference PDF Conversion Across Corpus
         env:

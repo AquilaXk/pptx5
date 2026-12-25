@@ -823,6 +823,12 @@ def main() -> int:
         action="store_true",
         help="Exclude verified headless-oracle CJK blank-drop slides from per-slide floor checks (still reported in full table)",
     )
+    parser.add_argument(
+        "--baseline-profile",
+        choices=("auto", "macos", "linux"),
+        default="auto",
+        help="Platform baseline profile to enforce/write when baseline JSON contains profiles (default: auto)",
+    )
     parser.add_argument("--jobs", type=int, default=4, help="Parallel deck conversion workers (default: 4)")
     args = parser.parse_args()
 
@@ -1059,11 +1065,32 @@ def main() -> int:
                 f"deck {dname} ink_iou_pm1={d['mean_ink_iou_pm1_pct']:.2f}% < {args.min_deck_ink_iou:.2f}%"
             )
 
+    resolved_profile = (
+        "macos"
+        if sys.platform == "darwin"
+        else ("linux" if sys.platform.startswith("linux") else "macos")
+    ) if args.baseline_profile == "auto" else args.baseline_profile
+
     ratchet_failures: List[str] = []
     if args.baseline:
         base_doc = json.loads(pathlib.Path(args.baseline).read_text(encoding="utf-8"))
-        base_slides = base_doc.get("slides_baseline", {})
-        base_decks = base_doc.get("decks_baseline", {})
+        if isinstance(base_doc.get("profiles"), dict):
+            profiles_map = base_doc["profiles"]
+            if resolved_profile not in profiles_map:
+                ratchet_failures.append(
+                    f"ratchet missing baseline profile '{resolved_profile}' in {args.baseline} "
+                    f"(available: {sorted(profiles_map.keys())})"
+                )
+                base_slides = {}
+                base_decks = {}
+            else:
+                prof = profiles_map[resolved_profile]
+                base_slides = prof.get("slides_baseline", {})
+                base_decks = prof.get("decks_baseline", {})
+            print(f"VISUAL_BASELINE_PROFILE={resolved_profile} baseline={args.baseline}")
+        else:
+            base_slides = base_doc.get("slides_baseline", {})
+            base_decks = base_doc.get("decks_baseline", {})
         measured_slide_map = {f"{r['deck']}#{r['slide']}": r for r in results}
         measured_deck_map = {str(d["deck"]): d for d in deck_summaries}
 
@@ -1113,13 +1140,11 @@ def main() -> int:
         floor_failures.extend(ratchet_failures)
 
     if args.write_baseline:
-        baseline_payload = {
-            "schema_version": 1,
-            "oracle_type": "open-source headless soffice PDF-to-PNG converter (96 DPI, Carlito/Caladea/Liberation/DejaVu/Noto-CJK)",
-            "dpi": args.dpi,
-            "slides": n,
-            "gated_slides": len(gated_slides),
-            "decks": len(deck_order),
+        profile_entry = {
+            "oracle_type": (
+                f"open-source headless soffice PDF-to-PNG converter ({resolved_profile}, {args.dpi} DPI, "
+                "Carlito/Caladea/Liberation/DejaVu/Noto-CJK)"
+            ),
             "summary": {
                 "mean_exact_0lsb_pct": round(mean_exact, 3),
                 "mean_within16_pct": round(mean_w16, 3),
@@ -1153,9 +1178,39 @@ def main() -> int:
             },
         }
         bp = pathlib.Path(args.write_baseline)
+        existing_profiles: Dict[str, object] = {}
+        if bp.is_file():
+            try:
+                prev = json.loads(bp.read_text(encoding="utf-8"))
+                if isinstance(prev.get("profiles"), dict):
+                    existing_profiles = dict(prev["profiles"])
+                elif "slides_baseline" in prev and "decks_baseline" in prev:
+                    existing_profiles["macos"] = {
+                        "oracle_type": prev.get("oracle_type", ""),
+                        "summary": prev.get("summary", {}),
+                        "decks_baseline": prev["decks_baseline"],
+                        "slides_baseline": prev["slides_baseline"],
+                    }
+            except json.JSONDecodeError:
+                existing_profiles = {}
+        existing_profiles[resolved_profile] = profile_entry
+        primary = existing_profiles.get("macos", profile_entry)
+        baseline_payload = {
+            "schema_version": 2,
+            "default_profile": "macos",
+            "oracle_type": primary.get("oracle_type", profile_entry["oracle_type"]) if isinstance(primary, dict) else profile_entry["oracle_type"],
+            "dpi": args.dpi,
+            "slides": n,
+            "gated_slides": len(gated_slides),
+            "decks": len(deck_order),
+            "summary": primary["summary"] if isinstance(primary, dict) else profile_entry["summary"],
+            "profiles": existing_profiles,
+            "decks_baseline": primary["decks_baseline"] if isinstance(primary, dict) else profile_entry["decks_baseline"],
+            "slides_baseline": primary["slides_baseline"] if isinstance(primary, dict) else profile_entry["slides_baseline"],
+        }
         bp.parent.mkdir(parents=True, exist_ok=True)
         bp.write_text(json.dumps(baseline_payload, indent=2) + "\n", encoding="utf-8")
-        print(f"WROTE_VISUAL_BASELINE={bp} slides={n} decks={len(deck_order)}")
+        print(f"WROTE_VISUAL_BASELINE={bp} profile={resolved_profile} slides={n} decks={len(deck_order)}")
 
     summary = {
         "oracle_type": "open-source headless soffice PDF-to-PNG converter (not a proprietary desktop app)",
