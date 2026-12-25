@@ -1,10 +1,16 @@
 [package]
-license = "MIT OR Apache-2.0"
 name = "pptx5-layout"
-version = "0.3.0"
-edition = "2021"
+description = "Text shaping, UAX #9 BiDi, JIS X 4051 Kinsoku, OpenType variable fonts, math, and SmartArt layout"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-pptx5-geom = { path = "../pptx5-geom" }
-pptx5-model = { path = "../pptx5-model" }
-pptx5-xml = { path = "../pptx5-xml" }
+pptx5-geom = { workspace = true }
+pptx5-model = { workspace = true }
+pptx5-xml = { workspace = true }
+
+[lints]
+workspace = true

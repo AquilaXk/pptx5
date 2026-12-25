@@ -28,10 +28,31 @@ function findSystemLatinTtf() {
   return null;
 }
 
+function resolveWasmPath() {
+  if (process.env.PPTX5_WASM_PATH && fs.existsSync(process.env.PPTX5_WASM_PATH)) {
+    return path.resolve(process.env.PPTX5_WASM_PATH);
+  }
+  const candidates = [
+    path.join(ROOT, "target", "wasm32-unknown-unknown", "release", "pptx5_wasm.wasm"),
+    path.join(ROOT, "web", "dist", "pptx5_wasm.wasm"),
+    path.join(ROOT, "web", "pptx5_wasm.wasm"),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  throw new Error("Could not find compiled pptx5_wasm.wasm");
+}
+
 async function main() {
-  const wasmPath = path.join(ROOT, "web", "pptx5_wasm.wasm");
+  const wasmPath = resolveWasmPath();
   const wasmBytes = fs.readFileSync(wasmPath);
-  const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+  const wasmMod = new WebAssembly.Module(wasmBytes);
+  const exportNames = WebAssembly.Module.exports(wasmMod).map((e) => e.name);
+  assert.ok(
+    exportNames.length >= 73,
+    `expected >= 73 WASM exports (including dx_exports.rs), got ${exportNames.length}`,
+  );
+  const instance = await WebAssembly.instantiate(wasmMod, {});
   const wasm = instance.exports;
   assert.ok(wasm.memory instanceof WebAssembly.Memory, "WASM memory export missing");
 
@@ -154,6 +175,29 @@ async function main() {
   assert.ok(htmlLen > 20000, "WASM standalone HTML5 player export must produce full deck HTML");
   const odpLen = wasm.pptx5_export_odp(handle);
   assert.ok(odpLen > 5000, "WASM ODP export must produce valid OpenDocument ZIP bytes");
+  const pdfLen = wasm.pptx5_export_pdf(handle);
+  assert.ok(pdfLen > 1000, "WASM vector PDF export must produce valid PDF bytes");
+  const pdfHead = new TextDecoder().decode(
+    new Uint8Array(wasm.memory.buffer, wasm.pptx5_export_ptr(handle), Math.min(16, pdfLen)),
+  );
+  assert.ok(pdfHead.startsWith("%PDF-1."), "WASM PDF export must begin with %PDF-1.");
+
+  // Verify all 7 dx_exports.rs symbols + pptx5_verify_bytes_staged
+  stageBytes(wasm, objectsBytes);
+  assert.equal(wasm.pptx5_verify_bytes_staged(), 1, "pptx5_verify_bytes_staged must accept valid pptx");
+  assert.equal(wasm.pptx5_wasm_validate(handle), 1, "pptx5_wasm_validate must pass");
+  const inspectLen = wasm.pptx5_wasm_inspect_json(handle);
+  assert.ok(inspectLen > 20, "pptx5_wasm_inspect_json must return JSON");
+  const inspectObj = JSON.parse(
+    new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.pptx5_export_ptr(handle), inspectLen)),
+  );
+  assert.equal(inspectObj.slides, 18);
+  assert.ok(wasm.pptx5_wasm_explain_cost_plan(handle, 0, 3) > 10);
+  assert.ok(wasm.pptx5_wasm_export_markdown(handle) > 10);
+  assert.ok(wasm.pptx5_wasm_export_storyboard_json(handle, 130) > 10);
+  assert.notEqual(wasm.pptx5_wasm_audit_accessibility(handle) >>> 0, 0xffff_ffff);
+  stageBytes(wasm, new TextEncoder().encode("Charts"));
+  assert.ok(wasm.pptx5_wasm_bm25_search_staged(handle, 5) > 2);
 
   const animPath = path.join(
     ROOT,
@@ -241,10 +285,10 @@ async function main() {
   wasm.pptx5_session_close(handle);
 
   process.stdout.write(
-    `WASM_RUNTIME_VERIFY=PASS wasm_bytes=${wasmBytes.byteLength} font_registered=${fontRegistered} ` +
+    `WASM_RUNTIME_VERIFY=PASS wasm_path=${path.relative(ROOT, wasmPath)} wasm_bytes=${wasmBytes.byteLength} exports=${exportNames.length} font_registered=${fontRegistered} ` +
       `fb=${width}x${height} hit_id=${hitId} dirty_tiles=${lastDirtyTiles}/64 ` +
       `dirty_pixels=${lastDirtyPixels}/${width * height} median_frame_ms=${medianWasmDirtyMs.toFixed(3)} ` +
-      `webgpu_draws=${drawCalls} webgpu_tris=${idxLen / 3} roundtrip_bytes=${exportedPptxLen} html_bytes=${htmlLen} odp_bytes=${odpLen} anim_steps=${animSteps0}\n`,
+      `webgpu_draws=${drawCalls} webgpu_tris=${idxLen / 3} roundtrip_bytes=${exportedPptxLen} pdf_bytes=${pdfLen} html_bytes=${htmlLen} odp_bytes=${odpLen} anim_steps=${animSteps0}\n`,
   );
 }
 

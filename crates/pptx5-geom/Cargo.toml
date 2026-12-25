@@ -1,11 +1,17 @@
 [package]
-license = "MIT OR Apache-2.0"
 name = "pptx5-geom"
-version = "0.2.0"
-edition = "2021"
+description = "OOXML 187 preset geometry evaluator, 41 WordArt warps, Bezier stroking, and 3D transforms"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-pptx5-xml = { path = "../pptx5-xml" }
+pptx5-xml = { workspace = true }
 
 [lib]
 path = "src/lib.rs"
+
+[lints]
+workspace = true

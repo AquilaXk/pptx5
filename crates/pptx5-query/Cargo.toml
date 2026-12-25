@@ -1,13 +1,19 @@
 [package]
-license = "MIT OR Apache-2.0"
 name = "pptx5-query"
-version = "0.3.0"
-edition = "2021"
+description = "Cost-based query optimizer, spatial indices, and ChartML/Table/Scene compilers for pptx5"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-pptx5-geom = { path = "../pptx5-geom" }
-pptx5-model = { path = "../pptx5-model" }
-pptx5-layout = { path = "../pptx5-layout" }
+pptx5-geom = { workspace = true }
+pptx5-model = { workspace = true }
+pptx5-layout = { workspace = true }
 
 [lib]
 path = "src/lib.rs"
+
+[lints]
+workspace = true

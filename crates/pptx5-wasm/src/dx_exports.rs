@@ -174,6 +174,46 @@ pub extern "C" fn pptx5_wasm_bm25_search_staged(handle: u32, top_k: u32) -> u32 
     }
 }
 
+/// Exports the presentation as a multi-page vector PDF 1.4 document into `export_buf`,
+/// returning the byte length (`0` on error).
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
+pub extern "C" fn pptx5_export_pdf(handle: u32) -> u32 {
+    REGISTRY.with(|rc| {
+        let mut reg = rc.borrow_mut();
+        let slot = match reg.slots.get_mut(&handle) {
+            Some(s) => s,
+            None => return 0,
+        };
+        match slot.session.export_vector_pdf() {
+            Ok(bytes) => {
+                slot.export_buf = bytes;
+                slot.export_buf.len() as u32
+            }
+            Err(_) => 0,
+        }
+    })
+}
+
+/// Validates staged `.pptx` bytes Fail-Closed without allocating a persistent session handle.
+/// Returns `1` if the archive opens and passes structural validation, `0` otherwise.
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
+pub extern "C" fn pptx5_verify_bytes_staged() -> u32 {
+    STAGING_BUFFER.with(|sb| {
+        let raw = sb.borrow();
+        let session = match pptx5_engine::PresentationSession::open(
+            &raw,
+            pptx5_opc::ArchiveLimits::default(),
+        ) {
+            Ok(s) => s,
+            Err(_) => return 0,
+        };
+        match validate_presentation(&session) {
+            Ok(rep) if rep.valid => 1,
+            _ => 0,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

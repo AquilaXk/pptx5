@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none';"
+  />
+  <title>pptx5 Studio — Pure-Rust WASM Presentation Runtime</title>
+  <link rel="stylesheet" href="./studio.css" />
+</head>
+<body>
+  <header id="toolbar" class="toolbar">
+    <span class="brand">pptx5 Studio</span>
+    <label class="btn" for="file-input">Open .pptx</label>
+    <input id="file-input" type="file" accept=".pptx" hidden />
+    <button id="btn-new" class="btn" type="button">New Blank</button>
+    <button id="btn-add-slide" class="btn" type="button">+ Slide</button>
+    <button id="btn-undo" class="btn" type="button">Undo</button>
+    <button id="btn-redo" class="btn" type="button">Redo</button>
+    <button id="btn-export-pptx" class="btn" type="button">Export PPTX</button>
+    <button id="btn-export-pdf" class="btn" type="button">Export PDF</button>
+    <button id="btn-export-html" class="btn" type="button">Export HTML</button>
+    <button id="btn-export-odp" class="btn" type="button">Export ODP</button>
+    <span id="status-text" class="status">Initializing WASM...</span>
+  </header>
+  <main class="workspace">
+    <aside id="filmstrip" class="filmstrip" aria-label="Slide filmstrip"></aside>
+    <section class="stage-wrap">
+      <canvas id="slide-canvas" width="1280" height="720"></canvas>
+    </section>
+  </main>
+  <script type="module" src="./studio.js"></script>
+</body>
+</html>

@@ -1352,7 +1352,16 @@ pub fn parse_chart_space_xml(
                 let series = el
                     .child_elements()
                     .filter(|c| c.local_name() == "ser")
-                    .map(|s| parse_series_element(s, pd, has_mk, &mut arena, theme, color_map))
+                    .map(|s| {
+                        let mut ser =
+                            parse_series_element(s, pd, has_mk, &mut arena, theme, color_map);
+                        // ECMA-376 CT_LineSer: `<c:smooth>` defaults to true when omitted;
+                        // straight-line charts explicitly emit `<c:smooth val="0"/>`.
+                        if s.find_child("smooth").is_none() {
+                            ser.flags.set(SeriesFlags::SMOOTH, true);
+                        }
+                        ser
+                    })
                     .collect();
                 let axis_ids = el
                     .child_elements()

@@ -6,6 +6,8 @@ use pptx5_model::{wcag_contrast_ratio, FillStyle, RgbColor, ShapeFlags};
 use std::collections::HashMap;
 
 /// Accessibility finding severity aligned with WCAG 2.1.
+/// Severity level for WCAG 2.1 presentation accessibility audit findings.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum A11ySeverity {
     Error,

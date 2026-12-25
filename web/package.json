@@ -1,0 +1,86 @@
+{
+  "name": "@consorsoffice/pptx5-wasm",
+  "version": "0.7.0",
+  "description": "Clean-room pure-Rust ECMA-376 PowerPoint (.pptx) WASM engine, Canvas2D/WebGPU sinks, React/Vue/CustomElement adapters, and ConsorsOffice MessagePort embed runtime",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./bridge": {
+      "types": "./dist/pptx5-bridge.d.ts",
+      "import": "./dist/pptx5-bridge.js"
+    },
+    "./sdk": {
+      "types": "./dist/pptx5-sdk.d.ts",
+      "import": "./dist/pptx5-sdk.js"
+    },
+    "./editor": {
+      "types": "./dist/pptx5-editor.d.ts",
+      "import": "./dist/pptx5-editor.js"
+    },
+    "./renderers": {
+      "types": "./dist/renderers.d.ts",
+      "import": "./dist/renderers.js"
+    },
+    "./embed/protocol": {
+      "types": "./dist/embed/protocol.d.ts",
+      "import": "./dist/embed/protocol.js"
+    },
+    "./embed/host-fonts": {
+      "types": "./dist/embed/host-fonts.d.ts",
+      "import": "./dist/embed/host-fonts.js"
+    },
+    "./adapters/react": {
+      "types": "./dist/adapters/react.d.ts",
+      "import": "./dist/adapters/react.js"
+    },
+    "./adapters/vue": {
+      "types": "./dist/adapters/vue.d.ts",
+      "import": "./dist/adapters/vue.js"
+    },
+    "./adapters/custom-element": {
+      "types": "./dist/adapters/custom-element.d.ts",
+      "import": "./dist/adapters/custom-element.js"
+    },
+    "./wasm": "./dist/pptx5_wasm.wasm",
+    "./provenance": "./PROVENANCE.json"
+  },
+  "files": [
+    "dist/",
+    "PROVENANCE.json",
+    "verify-provenance.mjs",
+    "index.html",
+    "studio.css",
+    "studio.js",
+    "dev-server.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "node ./build.mjs",
+    "build:wasm": "node ./build.mjs --compile-wasm",
+    "dev": "node ./dev-server.mjs",
+    "test": "node --test ./tests/*.test.mjs",
+    "verify:provenance": "node ./verify-provenance.mjs",
+    "pack:check": "npm pack --dry-run"
+  },
+  "keywords": [
+    "pptx",
+    "powerpoint",
+    "ooxml",
+    "ecma-376",
+    "wasm",
+    "webassembly",
+    "canvas2d",
+    "webgpu",
+    "consorsoffice"
+  ]
+}

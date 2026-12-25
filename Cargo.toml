@@ -9,9 +9,63 @@ members = [
     "crates/pptx5-raster",
     "crates/pptx5-engine",
     "crates/pptx5-wasm",
+    "crates/pptx5",
+    "crates/pptx5-cli",
 ]
 resolver = "2"
 
+[workspace.package]
+version = "0.7.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/aquila-labs/pptx5"
+authors = ["pptx5 contributors"]
+
+[workspace.dependencies]
+pptx5-opc = { path = "crates/pptx5-opc", version = "0.7.0" }
+pptx5-xml = { path = "crates/pptx5-xml", version = "0.7.0" }
+pptx5-geom = { path = "crates/pptx5-geom", version = "0.7.0" }
+pptx5-model = { path = "crates/pptx5-model", version = "0.7.0" }
+pptx5-layout = { path = "crates/pptx5-layout", version = "0.7.0" }
+pptx5-query = { path = "crates/pptx5-query", version = "0.7.0" }
+pptx5-raster = { path = "crates/pptx5-raster", version = "0.7.0" }
+pptx5-engine = { path = "crates/pptx5-engine", version = "0.7.0" }
+pptx5-wasm = { path = "crates/pptx5-wasm", version = "0.7.0" }
+pptx5 = { path = "crates/pptx5", version = "0.7.0" }
+
+[workspace.lints.rust]
+unknown_lints = "allow"
+
+[workspace.lints.clippy]
+chunks_exact_to_as_chunks = "allow"
+collapsible_match = "allow"
+comparison_chain = "allow"
+derivable_impls = "allow"
+derive_partial_eq_without_eq = "allow"
+field_reassign_with_default = "allow"
+format_push_string = "allow"
+large_enum_variant = "allow"
+manual_contains = "allow"
+manual_div_ceil = "allow"
+manual_flatten = "allow"
+manual_ignore_case_cmp = "allow"
+manual_is_multiple_of = "allow"
+manual_range_patterns = "allow"
+manual_slice_fill = "allow"
+missing_const_for_thread_local = "allow"
+needless_lifetimes = "allow"
+needless_range_loop = "allow"
+or_fun_call = "allow"
+question_mark = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+unnecessary_map_or = "allow"
+unnecessary_unwrap = "allow"
+vec_init_then_push = "allow"
+
+[profile.release]
+lto = "thin"
 
 [profile.release.package.pptx5-wasm]
 opt-level = "z"

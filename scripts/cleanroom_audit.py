@@ -104,19 +104,21 @@ def main() -> int:
         if ext_sources:
             violations.append(f"Cargo.lock has external dependencies: {ext_sources[:5]}")
 
-    # 2. All 9/9 crate roots must enforce #![forbid(unsafe_code)]
+    # 2. All workspace crate roots must enforce #![forbid(unsafe_code)]
     crate_dirs = sorted(p.parent for p in (ROOT / "crates").glob("*/Cargo.toml"))
     for cdir in crate_dirs:
         lib_rs = cdir / "src" / "lib.rs"
-        if not lib_rs.is_file():
-            violations.append(f"{cdir.relative_to(ROOT)}: missing src/lib.rs")
+        main_rs = cdir / "src" / "main.rs"
+        entry_rs = lib_rs if lib_rs.is_file() else main_rs
+        if not entry_rs.is_file():
+            violations.append(f"{cdir.relative_to(ROOT)}: missing src/lib.rs or src/main.rs")
             continue
-        head = lib_rs.read_text(encoding="utf-8")[:500]
+        head = entry_rs.read_text(encoding="utf-8")[:500]
         has_forbid = "#![forbid(unsafe_code)]" in head or (
             cdir.name == "pptx5-wasm" and 'forbid(unsafe_code)' in head
         )
         if not has_forbid:
-            violations.append(f"{lib_rs.relative_to(ROOT)}: missing forbid(unsafe_code)")
+            violations.append(f"{entry_rs.relative_to(ROOT)}: missing forbid(unsafe_code)")
 
     # 3. Scan Rust sources + TypeScript web sources
     rs_files = sorted((ROOT / "crates").rglob("*.rs"))
@@ -144,7 +146,7 @@ def main() -> int:
                 violations.append(f"{rel}: forbidden `unsafe` in production code")
             if re.search(r"\b(todo|unimplemented)!\s*\(", prod_only):
                 violations.append(f"{rel}: forbidden todo!/unimplemented! in production code")
-            if not rel.endswith("pptx5_cli.rs") and re.search(r"\.unwrap\(\)", prod_only):
+            if not (rel.endswith("pptx5_cli.rs") or rel.endswith("pptx5-cli/src/main.rs")) and re.search(r"\.unwrap\(\)", prod_only):
                 violations.append(f"{rel}: forbidden .unwrap() in library production code")
         else:
             test_rust_loc += count_code_loc(text)
@@ -193,6 +195,16 @@ def main() -> int:
                         app_xml = zf.read("docProps/app.xml").decode("utf-8", "ignore")
                         if "<Application>pptx5</Application>" in app_xml:
                             violations.append(f"Synthetic app=pptx5 file in upstream_samples: {rel_path}")
+            except zipfile.BadZipFile:
+                # Known upstream ClusterFuzz corrupt-ZIP or OLE2-encrypted .pptx test fixtures
+                name = p.name
+                is_known_corrupt_or_ole = (
+                    name.startswith("clusterfuzz-")
+                    or name.startswith("crash-")
+                    or name in ("Divino_Revelado.pptx", "testPPT_protected_passtika.pptx")
+                )
+                if not is_known_corrupt_or_ole:
+                    violations.append(f"Unexpected invalid ZIP archive {rel_path}")
             except Exception as exc:
                 violations.append(f"Invalid ZIP archive {rel_path}: {exc}")
             corpus_count += 1
@@ -201,8 +213,8 @@ def main() -> int:
         untracked = sorted(p.relative_to(ROOT).as_posix() for p in (on_disk - manifest_paths))
         if untracked:
             violations.append(f"Untracked .pptx files not in MANIFEST.sha256.tsv: {untracked[:5]}")
-        if corpus_count < 100:
-            violations.append(f"Expected >= 100 unique upstream .pptx fixtures, found {corpus_count}")
+        if corpus_count < 200:
+            violations.append(f"Expected >= 200 unique upstream .pptx fixtures, found {corpus_count}")
 
     if violations:
         for v in violations:

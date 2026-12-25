@@ -85,3 +85,52 @@ export function createPptx5VueController<
 
   return { ok: true, value: controller };
 }
+
+export interface VueRuntimeLike {
+  h(type: string, props?: Record<string, unknown> | null, children?: unknown): unknown;
+  ref<T>(value: T): VueReactiveRefLike<T>;
+  onBeforeUnmount(fn: () => void): void;
+}
+
+/**
+ * Factory returning a mountable Vue 3 component descriptor without bundling Vue as a dependency.
+ */
+export function definePptx5VueCanvasComponent(vue: VueRuntimeLike) {
+  return {
+    name: "Pptx5SlideCanvas",
+    props: {
+      wasm: { required: true },
+      pptxBytes: { required: true },
+      initialSlide: { default: 0 },
+      dpi: { default: 96 },
+    },
+    setup(props: {
+      readonly wasm: Pptx5SdkExtendedWasm;
+      readonly pptxBytes: Uint8Array;
+      readonly initialSlide?: number;
+      readonly dpi?: number;
+    }) {
+      const created = createPptx5VueController({
+        wasm: props.wasm,
+        pptxBytes: props.pptxBytes,
+        createRef: (initial) => vue.ref(initial),
+        initialSlide: props.initialSlide,
+        dpi: props.dpi,
+      });
+      if (!created.ok) {
+        throw new Error(created.reason);
+      }
+      const ctrl = created.value;
+      vue.onBeforeUnmount(() => ctrl.unmount());
+      return () =>
+        vue.h("canvas", {
+          class: "pptx5-slide-canvas",
+          "data-active-slide": ctrl.state.value.activeSlideIndex,
+          "data-total-slides": ctrl.state.value.totalSlides,
+          onPointerdown: (ev: PointerEventInput) => ctrl.pointerDown(ev),
+          onPointermove: (ev: PointerEventInput) => ctrl.pointerMove(ev),
+          onPointerup: () => ctrl.pointerUp(),
+        });
+    },
+  };
+}

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag override (e.g. v0.1.0)"
+        description: "Release tag override (e.g. v0.7.0)"
         required: false
         default: ""
 
@@ -65,7 +65,7 @@ jobs:
         shell: bash
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-        run: cargo build --release --locked --target ${{ matrix.target }} -p pptx5-engine --bin pptx5_cli
+        run: cargo build --release --locked --target ${{ matrix.target }} -p pptx5-cli --bin pptx5_cli
 
       - name: Package Archive
         shell: bash
@@ -93,7 +93,7 @@ jobs:
           path: release-assets/*
 
   build-wasm:
-    name: Build WASM Bundle
+    name: Build WASM & npm Tarball
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -106,19 +106,26 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build & Package pptx5-wasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Build & Package pptx5-wasm + npm tarball
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
           cargo build --release --locked --target wasm32-unknown-unknown -p pptx5-wasm
+          npm run build
+          npm run verify:provenance
           NAME="pptx5-${TAG}-wasm32-unknown-unknown"
           mkdir -p "dist/${NAME}" release-assets
           cp target/wasm32-unknown-unknown/release/pptx5_wasm.wasm "dist/${NAME}/"
-          [ -d web ] && cp -r web "dist/${NAME}/web"
+          cp -r web "dist/${NAME}/web"
           cp README.md "dist/${NAME}/"
           for f in LICENSE THIRD_PARTY_NOTICES.md; do
             [ -f "$f" ] && cp "$f" "dist/${NAME}/"
           done
           tar -C dist -czf "release-assets/${NAME}.tar.gz" "${NAME}"
+          (cd web && npm pack --pack-destination ../release-assets)
 
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
@@ -142,7 +149,7 @@ jobs:
       - name: Generate & Verify SHA256SUMS.txt
         run: |
           cd release-assets
-          LC_ALL=C sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          LC_ALL=C sha256sum *.tar.gz *.zip *.tgz > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
 

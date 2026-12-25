@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 /// Optimization trade-off profile controlling CPU latency vs RAM footprint vs tile-invalidation weights.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum OptimizationProfile {
     /// Minimize per-query CPU latency (favors R-Tree / Spatial Grid index builds even for moderate N).

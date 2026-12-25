@@ -44,13 +44,16 @@ jobs:
         run: python3 scripts/cleanroom_audit.py
 
       - name: Build Release pptx5_cli
-        run: cargo build --release -p pptx5-engine --bin pptx5_cli --locked
+        run: cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 
-      - name: Run External Visual Parity vs LibreOffice Impress
+      - name: Run External Visual Parity vs LibreOffice Impress (Enforced Thresholds)
         run: |
           python3 scripts/visual_parity_libreoffice.py \
             --cli ./target/release/pptx5_cli \
-            --out-dir target/visual-regression
+            --out-dir target/visual-regression \
+            --min-w16 90.0 \
+            --min-fg-w16 55.0 \
+            --min-ssim 0.88
 
       - name: Upload Visual Regression Artifacts
         if: always()

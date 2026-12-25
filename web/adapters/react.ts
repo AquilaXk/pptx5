@@ -99,3 +99,46 @@ export function createPptx5ReactBinding(options: {
 
   return { ok: true, value: { store, actions } };
 }
+
+export interface ReactRuntimeLike {
+  createElement(type: string, props: Record<string, unknown> | null, ...children: unknown[]): unknown;
+  useRef<T>(initial: T): { current: T };
+  useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void;
+  useSyncExternalStore<T>(
+    subscribe: (cb: () => void) => () => void,
+    getSnapshot: () => T,
+    getServerSnapshot?: () => T,
+  ): T;
+}
+
+/**
+ * Factory returning a mountable React `<canvas>` component without bundling React as a dependency.
+ */
+export function createPptx5ReactCanvasComponent(react: ReactRuntimeLike) {
+  return function Pptx5Canvas(props: {
+    readonly binding: Pptx5ReactBinding;
+    readonly className?: string;
+    readonly onSnapshot?: (snap: EditorViewSnapshot) => void;
+  }): unknown {
+    const snap = react.useSyncExternalStore(
+      props.binding.store.subscribe,
+      props.binding.store.getSnapshot,
+      props.binding.store.getServerSnapshot,
+    );
+    const canvasRef = react.useRef<unknown>(null);
+    react.useEffect(() => {
+      if (props.onSnapshot) {
+        props.onSnapshot(snap);
+      }
+    }, [snap]);
+    return react.createElement("canvas", {
+      ref: canvasRef,
+      className: props.className ?? "pptx5-slide-canvas",
+      "data-active-slide": snap.activeSlideIndex,
+      "data-total-slides": snap.totalSlides,
+      onPointerDown: (ev: PointerEventInput) => props.binding.actions.onPointerDown(ev),
+      onPointerMove: (ev: PointerEventInput) => props.binding.actions.onPointerMove(ev),
+      onPointerUp: () => props.binding.actions.onPointerUp(),
+    });
+  };
+}

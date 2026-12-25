@@ -1,0 +1,26 @@
+[package]
+name = "pptx5"
+description = "Clean-room pure-Rust ECMA-376 PowerPoint (.pptx) engine, renderer, query optimizer, and authoring facade"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+pptx5-opc = { workspace = true }
+pptx5-xml = { workspace = true }
+pptx5-geom = { workspace = true }
+pptx5-model = { workspace = true }
+pptx5-layout = { workspace = true }
+pptx5-query = { workspace = true }
+pptx5-raster = { workspace = true }
+pptx5-engine = { workspace = true }
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "engine_benchmarks"
+path = "../../benches/engine_benchmarks.rs"
+harness = false

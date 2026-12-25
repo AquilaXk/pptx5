@@ -35,6 +35,7 @@ from typing import Dict, List, Optional, Tuple
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
+    # PPTX2HTML (5 decks, 15 slides)
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 0),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 2),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 5),
@@ -46,11 +47,17 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
     ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 16),
     ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 0),
     ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 5),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 8),
     ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 0),
     ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 17),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/animation.pptx", 0),
+    # python-pptx (5 decks, 5 slides)
     ("tests/fixtures/upstream_samples/python-pptx/dml-effect.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/dml-fill.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/cht-charts.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/tbl-cell.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/shp-autoshape-adjustments.pptx", 0),
+    # pptx-renderer (2 decks, 2 slides)
     (
         "tests/fixtures/upstream_samples/pptx-renderer/"
         "docs__example__embedded-font__source.pptx",
@@ -61,6 +68,23 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
         "docs__example__table-stale-frame__source.pptx",
         0,
     ),
+    # apache/poi (5 decks, 7 slides)
+    ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/bar-chart.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/line-chart.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/SmartArt.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/WithMaster.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/WithMaster.pptx", 1),
+    # apache/tika (4 decks, 5 slides)
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_charts.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_groups.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_groups.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_masterFooter.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testWordArt.pptx", 0),
+    # pptxtojson (1 deck, 2 slides)
+    ("tests/fixtures/upstream_samples/pptxtojson_ghpages/test.pptx", 0),
+    ("tests/fixtures/upstream_samples/pptxtojson_ghpages/test.pptx", 2),
 ]
 
 
@@ -340,9 +364,11 @@ def compare_rgb_images(
     exact = 0
     within4 = 0
     within16 = 0
+    pm1_within16 = 0
     fg_total = 0
     fg_exact = 0
     fg_within16 = 0
+    fg_pm1_within16 = 0
     sum_abs = 0
     fg_sum_abs = 0
 
@@ -352,10 +378,15 @@ def compare_rgb_images(
     luma_ref = array.array("f", [0.0]) * total
     luma_our = array.array("f", [0.0]) * total
 
+    ref_stride = ref_w * 3
+    our_stride = our_w * 3
+
     for y in range(h):
-        ro = y * ref_w * 3
-        oo = y * our_w * 3
+        ro = y * ref_stride
+        oo = y * our_stride
         row_px = y * w
+        y_lo = y - 1 if y > 0 else 0
+        y_hi = y + 1 if y + 1 < h else h - 1
         for x in range(w):
             ri = ro + x * 3
             oi = oo + x * 3
@@ -371,6 +402,7 @@ def compare_rgb_images(
             db = abs(b1 - b2)
             mx = dr if dr >= dg and dr >= db else (dg if dg >= db else db)
             sum_abs += dr + dg + db
+            is_w16 = mx <= 16
             if mx == 0:
                 exact += 1
                 within4 += 1
@@ -378,8 +410,28 @@ def compare_rgb_images(
             elif mx <= 4:
                 within4 += 1
                 within16 += 1
-            elif mx <= 16:
+            elif is_w16:
                 within16 += 1
+
+            is_pm1 = is_w16
+            if not is_pm1:
+                x_lo = x - 1 if x > 0 else 0
+                x_hi = x + 1 if x + 1 < w else w - 1
+                for ny in range(y_lo, y_hi + 1):
+                    nro = ny * ref_stride
+                    for nx in range(x_lo, x_hi + 1):
+                        ni = nro + nx * 3
+                        if (
+                            abs(ref_rgb[ni] - r2) <= 16
+                            and abs(ref_rgb[ni + 1] - g2) <= 16
+                            and abs(ref_rgb[ni + 2] - b2) <= 16
+                        ):
+                            is_pm1 = True
+                            break
+                    if is_pm1:
+                        break
+            if is_pm1:
+                pm1_within16 += 1
 
             # Foreground = union of non-near-white pixels (any channel < 250)
             if r1 < 250 or g1 < 250 or b1 < 250 or r2 < 250 or g2 < 250 or b2 < 250:
@@ -388,8 +440,10 @@ def compare_rgb_images(
                 if mx == 0:
                     fg_exact += 1
                     fg_within16 += 1
-                elif mx <= 16:
+                elif is_w16:
                     fg_within16 += 1
+                if is_pm1:
+                    fg_pm1_within16 += 1
 
             idx = row_px + x
             luma_ref[idx] = 0.299 * r1 + 0.587 * g1 + 0.114 * b1
@@ -427,6 +481,7 @@ def compare_rgb_images(
 
     fg_pct = 100.0 * fg_total / total
     fg_w16 = (100.0 * fg_within16 / fg_total) if fg_total > 0 else 100.0
+    fg_pm1_w16 = (100.0 * fg_pm1_within16 / fg_total) if fg_total > 0 else 100.0
     fg_ex = (100.0 * fg_exact / fg_total) if fg_total > 0 else 100.0
     fg_mae = (fg_sum_abs / (fg_total * 3.0)) if fg_total > 0 else 0.0
 
@@ -438,9 +493,11 @@ def compare_rgb_images(
         "exact_0lsb_pct": round(100.0 * exact / total, 3),
         "within4_pct": round(100.0 * within4 / total, 3),
         "within16_pct": round(100.0 * within16 / total, 3),
+        "pm1_within16_pct": round(100.0 * pm1_within16 / total, 3),
         "fg_area_pct": round(fg_pct, 2),
         "fg_exact_pct": round(fg_ex, 3),
         "fg_within16_pct": round(fg_w16, 3),
+        "fg_pm1_within16_pct": round(fg_pm1_w16, 3),
         "mae": round(sum_abs / (total * 3.0), 3),
         "fg_mae": round(fg_mae, 3),
         "ssim": round(ssim_sum / max(1, ssim_blocks), 4),
@@ -495,8 +552,8 @@ def main() -> int:
         action="append",
         help="Specific deck:slide_idx to test (repeatable, relative to repo root)",
     )
-    parser.add_argument("--min-within16", type=float, default=0.0, help="Fail if mean within16 < threshold")
-    parser.add_argument("--min-fg-within16", type=float, default=0.0, help="Fail if mean FG within16 < threshold")
+    parser.add_argument("--min-within16", "--min-w16", dest="min_within16", type=float, default=0.0, help="Fail if mean within16 < threshold")
+    parser.add_argument("--min-fg-within16", "--min-fg-w16", dest="min_fg_within16", type=float, default=0.0, help="Fail if mean FG within16 < threshold")
     parser.add_argument("--min-ssim", type=float, default=0.0, help="Fail if mean SSIM < threshold")
     args = parser.parse_args()
 
@@ -593,36 +650,42 @@ def main() -> int:
     mean_exact = sum(float(r["exact_0lsb_pct"]) for r in results) / n
     mean_w4 = sum(float(r["within4_pct"]) for r in results) / n
     mean_w16 = sum(float(r["within16_pct"]) for r in results) / n
+    mean_pm1_w16 = sum(float(r["pm1_within16_pct"]) for r in results) / n
     mean_fg_w16 = sum(float(r["fg_within16_pct"]) for r in results) / n
+    mean_fg_pm1_w16 = sum(float(r["fg_pm1_within16_pct"]) for r in results) / n
     mean_mae = sum(float(r["mae"]) for r in results) / n
     mean_fg_mae = sum(float(r["fg_mae"]) for r in results) / n
     mean_ssim = sum(float(r["ssim"]) for r in results) / n
 
     print(
-        f"{'Deck#Slide':44} {'Ref/Our':17} {'0LSB%':7} {'w16%':7} {'FG_w16%':8} {'FG%':6} {'MAE':7} {'SSIM':7}"
+        f"{'Deck#Slide':44} {'Ref/Our':17} {'0LSB%':7} {'w16%':7} {'±1w16%':7} {'FG_w16%':8} {'FG±1%':7} {'MAE':7} {'SSIM':7}"
     )
-    print("-" * 110)
+    print("-" * 124)
     for r in results:
         label = f"{pathlib.Path(str(r['deck'])).name}#{r['slide']}"
         sz = f"{r['ref_w']}x{r['ref_h']}/{r['our_w']}x{r['our_h']}"
         print(
             f"{label:44} {sz:17} {r['exact_0lsb_pct']:6.2f}% {r['within16_pct']:6.2f}% "
-            f"{r['fg_within16_pct']:7.2f}% {r['fg_area_pct']:5.1f}% {r['mae']:7.3f} {r['ssim']:7.4f}"
+            f"{r['pm1_within16_pct']:6.2f}% {r['fg_within16_pct']:7.2f}% {r['fg_pm1_within16_pct']:6.2f}% "
+            f"{r['mae']:7.3f} {r['ssim']:7.4f}"
         )
-    print("-" * 110)
+    print("-" * 124)
     print(
         f"{'MEAN (' + str(n) + ' slides)':44} {'':17} {mean_exact:6.2f}% {mean_w16:6.2f}% "
-        f"{mean_fg_w16:7.2f}% {'':6} {mean_mae:7.3f} {mean_ssim:7.4f}"
+        f"{mean_pm1_w16:6.2f}% {mean_fg_w16:7.2f}% {mean_fg_pm1_w16:6.2f}% {mean_mae:7.3f} {mean_ssim:7.4f}"
     )
 
     summary = {
         "slides": n,
+        "decks": len(deck_order),
         "dpi": args.dpi,
         "soffice": soffice,
         "mean_exact_0lsb_pct": round(mean_exact, 3),
         "mean_within4_pct": round(mean_w4, 3),
         "mean_within16_pct": round(mean_w16, 3),
+        "mean_pm1_within16_pct": round(mean_pm1_w16, 3),
         "mean_fg_within16_pct": round(mean_fg_w16, 3),
+        "mean_fg_pm1_within16_pct": round(mean_fg_pm1_w16, 3),
         "mean_mae": round(mean_mae, 3),
         "mean_fg_mae": round(mean_fg_mae, 3),
         "mean_ssim": round(mean_ssim, 4),
@@ -638,8 +701,9 @@ def main() -> int:
         and mean_ssim >= args.min_ssim
     )
     print(
-        f"VISUAL_PARITY_LIBREOFFICE={'PASS' if ok else 'FAIL'} slides={n} "
-        f"exact={mean_exact:.3f}% within16={mean_w16:.3f}% fg_within16={mean_fg_w16:.3f}% "
+        f"VISUAL_PARITY_LIBREOFFICE={'PASS' if ok else 'FAIL'} slides={n} decks={len(deck_order)} "
+        f"exact={mean_exact:.3f}% within16={mean_w16:.3f}% pm1_w16={mean_pm1_w16:.3f}% "
+        f"fg_within16={mean_fg_w16:.3f}% fg_pm1_w16={mean_fg_pm1_w16:.3f}% "
         f"mae={mean_mae:.3f} ssim={mean_ssim:.4f}"
     )
     return 0 if ok else 1

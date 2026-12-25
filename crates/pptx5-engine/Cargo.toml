@@ -1,21 +1,23 @@
 [package]
-license = "MIT OR Apache-2.0"
 name = "pptx5-engine"
-version = "0.3.0"
-edition = "2021"
+description = "Stateful PresentationSession, fluent authoring SDK, SMIL animations, and PDF/HTML/ODP/SVG exporters"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-pptx5-opc = { path = "../pptx5-opc" }
-pptx5-xml = { path = "../pptx5-xml" }
-pptx5-geom = { path = "../pptx5-geom" }
-pptx5-model = { path = "../pptx5-model" }
-pptx5-layout = { path = "../pptx5-layout" }
-pptx5-query = { path = "../pptx5-query" }
-pptx5-raster = { path = "../pptx5-raster" }
+pptx5-opc = { workspace = true }
+pptx5-xml = { workspace = true }
+pptx5-geom = { workspace = true }
+pptx5-model = { workspace = true }
+pptx5-layout = { workspace = true }
+pptx5-query = { workspace = true }
+pptx5-raster = { workspace = true }
 
 [lib]
 path = "src/lib.rs"
 
-[[bin]]
-name = "pptx5_cli"
-path = "src/bin/pptx5_cli.rs"
+[lints]
+workspace = true

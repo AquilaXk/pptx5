@@ -1,12 +1,18 @@
 [package]
-license = "MIT OR Apache-2.0"
 name = "pptx5-model"
-version = "0.2.0"
-edition = "2021"
+description = "ECMA-376 PresentationML, DrawingML, ChartML, SmartArt, and Table domain models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-pptx5-xml = { path = "../pptx5-xml" }
-pptx5-geom = { path = "../pptx5-geom" }
+pptx5-xml = { workspace = true }
+pptx5-geom = { workspace = true }
 
 [lib]
 path = "src/lib.rs"
+
+[lints]
+workspace = true

@@ -1,32 +1,4 @@
 #![forbid(unsafe_code)]
-#![allow(
-    unknown_lints,
-    clippy::chunks_exact_to_as_chunks,
-    clippy::collapsible_match,
-    clippy::comparison_chain,
-    clippy::derivable_impls,
-    clippy::derive_partial_eq_without_eq,
-    clippy::field_reassign_with_default,
-    clippy::format_push_string,
-    clippy::large_enum_variant,
-    clippy::manual_contains,
-    clippy::manual_div_ceil,
-    clippy::manual_flatten,
-    clippy::manual_ignore_case_cmp,
-    clippy::manual_is_multiple_of,
-    clippy::manual_range_patterns,
-    clippy::manual_slice_fill,
-    clippy::missing_const_for_thread_local,
-    clippy::needless_lifetimes,
-    clippy::needless_range_loop,
-    clippy::or_fun_call,
-    clippy::question_mark,
-    clippy::too_many_arguments,
-    clippy::type_complexity,
-    clippy::unnecessary_map_or,
-    clippy::unnecessary_unwrap,
-    clippy::vec_init_then_push
-)]
 //! Clean-room ECMA-376 DrawingML Geometry Engine:
 //! 17-operator Guide Evaluator, 187 Preset Geometries, <a:custGeom> Compiler, and PathArena.
 
@@ -77,6 +49,8 @@ use std::fmt;
 pub const UNITS_PER_DEGREE: f64 = 60_000.0;
 pub const FULL_CIRCLE_60K: i64 = 21_600_000;
 
+/// Errors returned during OOXML geometry formula parsing or evaluation.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GeomError {
     InvalidFormula(String),

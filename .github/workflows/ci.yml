@@ -20,7 +20,7 @@ env:
 
 jobs:
   audit-and-lint:
-    name: Clean-Room Audit, Fmt & Clippy
+    name: Clean-Room Audit, Fmt, Clippy & Rustdoc
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -42,6 +42,14 @@ jobs:
       - name: Clippy Strict
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - name: Rustdoc Strict
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --workspace --no-deps --locked
+
+      - name: Compile Benchmarks
+        run: cargo bench --workspace --no-run --locked
+
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -62,12 +70,12 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Build Release CLI
-        run: cargo build --release -p pptx5-engine --bin pptx5_cli --locked
+        run: cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 
   wasm-runtime:
-    name: WASM Build & Node Runtime Verification
+    name: WASM Build, Provenance & npm E2E Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -80,10 +88,17 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
 
-      - name: Build pptx5-wasm (cdylib)
-        run: cargo build --release -p pptx5-wasm --target wasm32-unknown-unknown --locked
+      - name: Build pptx5-wasm (cdylib) and Release CLI
+        run: |
+          cargo build --release -p pptx5-wasm --target wasm32-unknown-unknown --locked
+          cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 
-      - name: Run WASM Runtime Verification
-        run: node scripts/verify_wasm_runtime.mjs
+      - name: Build npm ESM + .d.ts + PROVENANCE.json & Run Tests
+        run: |
+          npm run build
+          npm run verify:provenance
+          npm test
+          npm run pack:check
+          PPTX5_WASM_PATH=target/wasm32-unknown-unknown/release/pptx5_wasm.wasm node scripts/verify_wasm_runtime.mjs

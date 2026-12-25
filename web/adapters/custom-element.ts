@@ -130,3 +130,60 @@ export class Pptx5CustomElementController {
     this.editor.dispose();
   }
 }
+
+/**
+ * Registers a real browser Custom Element (`<pptx5-slide-surface>`) extending `HTMLElement`
+ * with an attached shadow Canvas2D viewport wired to `Pptx5CustomElementController`.
+ */
+export function definePptx5CustomElement(tagName = Pptx5CustomElementController.tagName): boolean {
+  if (typeof customElements === "undefined" || typeof HTMLElement === "undefined") {
+    return false;
+  }
+  if (customElements.get(tagName) !== undefined) {
+    return true;
+  }
+  class Pptx5SlideSurfaceElement extends HTMLElement {
+    public static get observedAttributes(): readonly string[] {
+      return Pptx5CustomElementController.observedAttributes;
+    }
+    private controller: Pptx5CustomElementController | null = null;
+    private readonly canvas: HTMLCanvasElement;
+
+    public constructor() {
+      super();
+      const shadow = this.attachShadow({ mode: "open" });
+      this.canvas = document.createElement("canvas");
+      this.canvas.setAttribute("part", "canvas");
+      shadow.appendChild(this.canvas);
+    }
+
+    public mountDeck(wasm: Pptx5SdkExtendedWasm, pptxBytes: Uint8Array, dpi = 96): boolean {
+      this.controller?.disconnect();
+      const res = Pptx5CustomElementController.connect({
+        wasm,
+        pptxBytes,
+        dpi,
+        host: {
+          setAttribute: (k, v) => this.setAttribute(k, v),
+          dispatchCustomEvent: (name, detail) => {
+            this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true }));
+          },
+        },
+      });
+      if (!res.ok) return false;
+      this.controller = res.value;
+      return true;
+    }
+
+    public attributeChangedCallback(name: string, oldVal: string | null, newVal: string | null): void {
+      this.controller?.onAttributeChanged(name, oldVal, newVal);
+    }
+
+    public disconnectedCallback(): void {
+      this.controller?.disconnect();
+      this.controller = null;
+    }
+  }
+  customElements.define(tagName, Pptx5SlideSurfaceElement);
+  return true;
+}

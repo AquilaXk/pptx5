@@ -7,16 +7,19 @@
 
 const LO_BITS: u64 = 0x0101_0101_0101_0101;
 const HI_BITS: u64 = 0x8080_8080_8080_8080;
+const MASK_7F: u64 = 0x7F7F_7F7F_7F7F_7F7F;
 
 #[inline(always)]
 pub const fn splat_byte(b: u8) -> u64 {
     (b as u64).wrapping_mul(LO_BITS)
 }
 
-/// Returns a bitmask with the MSB (0x80) set in every byte lane of `word` equal to `0`.
+/// Returns an exact, borrow-free bitmask with the MSB (0x80) set in every byte lane of `word`
+/// equal to `0` (safe for multi-lane `.count_ones()` even on adjacent `0x00`/`0x01` lanes).
 #[inline(always)]
 pub const fn has_zero_byte_mask(word: u64) -> u64 {
-    word.wrapping_sub(LO_BITS) & !word & HI_BITS
+    let lo = (word & MASK_7F).wrapping_add(MASK_7F);
+    !(lo | word | MASK_7F) & HI_BITS
 }
 
 /// Returns a bitmask with the MSB (0x80) set in every byte lane of `word` equal to `target`.

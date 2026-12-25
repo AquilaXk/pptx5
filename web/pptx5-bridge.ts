@@ -179,6 +179,15 @@ export interface Pptx5WasmExports {
   pptx5_preview_height(handle: number): number;
   pptx5_export_html_player(handle: number): number;
   pptx5_export_odp(handle: number): number;
+  pptx5_export_pdf(handle: number): number;
+  pptx5_verify_bytes_staged(): number;
+  pptx5_wasm_inspect_json(handle: number): number;
+  pptx5_wasm_validate(handle: number): number;
+  pptx5_wasm_explain_cost_plan(handle: number, slideIdx: number, profileCode: number): number;
+  pptx5_wasm_export_markdown(handle: number): number;
+  pptx5_wasm_export_storyboard_json(handle: number, wpm: number): number;
+  pptx5_wasm_audit_accessibility(handle: number): number;
+  pptx5_wasm_bm25_search_staged(handle: number, topK: number): number;
 }
 
 const REQUIRED_FN_NAMES = [
@@ -234,6 +243,15 @@ const REQUIRED_FN_NAMES = [
   "pptx5_preview_height",
   "pptx5_export_html_player",
   "pptx5_export_odp",
+  "pptx5_export_pdf",
+  "pptx5_verify_bytes_staged",
+  "pptx5_wasm_inspect_json",
+  "pptx5_wasm_validate",
+  "pptx5_wasm_explain_cost_plan",
+  "pptx5_wasm_export_markdown",
+  "pptx5_wasm_export_storyboard_json",
+  "pptx5_wasm_audit_accessibility",
+  "pptx5_wasm_bm25_search_staged",
 ] as const;
 
 export function isPptx5WasmExports(candidate: unknown): candidate is Pptx5WasmExports {
@@ -265,20 +283,62 @@ export class Pptx5WasmBridge {
     this.decoder = new TextDecoder();
   }
 
+  public static create(
+    rawExports: unknown,
+    telemetry?: TelemetrySink,
+  ): BridgeResult<Pptx5WasmBridge> {
+    if (!isPptx5WasmExports(rawExports)) {
+      return {
+        ok: false,
+        reason: "WebAssembly module exports failed Pptx5WasmExports boundary validation",
+      };
+    }
+    return {
+      ok: true,
+      value: new Pptx5WasmBridge({ wasm: rawExports, telemetry }),
+    };
+  }
+
   public static async instantiate(options: {
     readonly wasmBytes: BufferSource;
     readonly telemetry?: TelemetrySink;
   }): Promise<BridgeResult<Pptx5WasmBridge>> {
     const instantiated = await WebAssembly.instantiate(options.wasmBytes, {});
     const instance = "instance" in instantiated ? instantiated.instance : instantiated;
-    const rawExports: unknown = instance.exports;
-    if (!isPptx5WasmExports(rawExports)) {
-      return { ok: false, reason: "WebAssembly module exports failed Pptx5WasmExports boundary validation" };
-    }
-    return {
-      ok: true,
-      value: new Pptx5WasmBridge({ wasm: rawExports, telemetry: options.telemetry }),
-    };
+    return Pptx5WasmBridge.create(instance.exports, options.telemetry);
+  }
+
+  public openSession(pptxBytes: Uint8Array): BridgeResult<SessionHandle> {
+    return this.openPresentation({ pptxBytes });
+  }
+
+  public newBlankSession(options?: {
+    readonly widthEmu?: bigint;
+    readonly heightEmu?: bigint;
+  }): BridgeResult<SessionHandle> {
+    return this.createBlankPresentation(options);
+  }
+
+  public closeSession(handle: SessionHandle): boolean {
+    return this.closePresentation({ handle });
+  }
+
+  public slideCount(handle: SessionHandle): number {
+    return this.wasm.pptx5_slide_count(handle);
+  }
+
+  public undo(options: {
+    readonly handle: SessionHandle;
+    readonly target?: RenderBackendTarget;
+  }): BridgeResult<FrameDeltaTelemetry> {
+    return this.undoAndPresent(options);
+  }
+
+  public redo(options: {
+    readonly handle: SessionHandle;
+    readonly target?: RenderBackendTarget;
+  }): BridgeResult<FrameDeltaTelemetry> {
+    return this.redoAndPresent(options);
   }
 
   private stageBytes(payload: Uint8Array): number {
@@ -578,6 +638,116 @@ export class Pptx5WasmBridge {
     const len = this.wasm.pptx5_export_odp(options.handle);
     const ptr = this.wasm.pptx5_export_ptr(options.handle);
     return new Uint8Array(this.wasm.memory.buffer, ptr, len).slice();
+  }
+
+  public exportPdf(options: { readonly handle: SessionHandle }): Uint8Array {
+    const len = this.wasm.pptx5_export_pdf(options.handle);
+    if (len <= 0) {
+      return new Uint8Array(0);
+    }
+    const ptr = this.wasm.pptx5_export_ptr(options.handle);
+    return new Uint8Array(this.wasm.memory.buffer, ptr, len).slice();
+  }
+
+  public verifyBytes(bytes: Uint8Array): boolean {
+    if (bytes.byteLength === 0 || bytes.byteLength > 64 * 1024 * 1024) {
+      return false;
+    }
+    this.stageBytes(bytes);
+    return this.wasm.pptx5_verify_bytes_staged() === 1;
+  }
+
+  public inspectJson(options: { readonly handle: SessionHandle }): string {
+    const len = this.wasm.pptx5_wasm_inspect_json(options.handle);
+    if (len <= 0) {
+      return "{}";
+    }
+    const ptr = this.wasm.pptx5_export_ptr(options.handle);
+    return this.decoder.decode(new Uint8Array(this.wasm.memory.buffer, ptr, len));
+  }
+
+  public validate(options: { readonly handle: SessionHandle }): boolean {
+    return this.wasm.pptx5_wasm_validate(options.handle) === 1;
+  }
+
+  public explainCostPlan(options: {
+    readonly handle: SessionHandle;
+    readonly slideIndex: number;
+    readonly profileCode?: 0 | 1 | 2 | 3;
+  }): string {
+    const len = this.wasm.pptx5_wasm_explain_cost_plan(
+      options.handle,
+      options.slideIndex,
+      options.profileCode ?? 0,
+    );
+    if (len <= 0) {
+      return "";
+    }
+    const ptr = this.wasm.pptx5_export_ptr(options.handle);
+    return this.decoder.decode(new Uint8Array(this.wasm.memory.buffer, ptr, len));
+  }
+
+  public exportMarkdown(options: { readonly handle: SessionHandle }): string {
+    const len = this.wasm.pptx5_wasm_export_markdown(options.handle);
+    if (len <= 0) {
+      return "";
+    }
+    const ptr = this.wasm.pptx5_export_ptr(options.handle);
+    return this.decoder.decode(new Uint8Array(this.wasm.memory.buffer, ptr, len));
+  }
+
+  public exportStoryboardJson(options: {
+    readonly handle: SessionHandle;
+    readonly wordsPerMinute?: number;
+  }): string {
+    const len = this.wasm.pptx5_wasm_export_storyboard_json(
+      options.handle,
+      Math.max(60, Math.round(options.wordsPerMinute ?? 130)),
+    );
+    if (len <= 0) {
+      return "{}";
+    }
+    const ptr = this.wasm.pptx5_export_ptr(options.handle);
+    return this.decoder.decode(new Uint8Array(this.wasm.memory.buffer, ptr, len));
+  }
+
+  public auditAccessibility(options: {
+    readonly handle: SessionHandle;
+  }): BridgeResult<{ readonly errors: number; readonly warnings: number }> {
+    const packed = this.wasm.pptx5_wasm_audit_accessibility(options.handle) >>> 0;
+    if (packed === 0xffff_ffff) {
+      return { ok: false, reason: "accessibility audit failed for handle" };
+    }
+    return {
+      ok: true,
+      value: {
+        errors: (packed >>> 16) & 0xffff,
+        warnings: packed & 0xffff,
+      },
+    };
+  }
+
+  public bm25Search(options: {
+    readonly handle: SessionHandle;
+    readonly query: string;
+    readonly topK?: number;
+  }): readonly { readonly slide: number; readonly score: number; readonly matched_terms: number }[] {
+    this.stageBytes(this.encoder.encode(options.query));
+    const len = this.wasm.pptx5_wasm_bm25_search_staged(
+      options.handle,
+      Math.max(1, Math.round(options.topK ?? 10)),
+    );
+    if (len <= 0) {
+      return [];
+    }
+    const ptr = this.wasm.pptx5_export_ptr(options.handle);
+    const json = this.decoder.decode(new Uint8Array(this.wasm.memory.buffer, ptr, len));
+    try {
+      const parsed: unknown = JSON.parse(json);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
 
   private dispatchEditOp(handle: SessionHandle, op: Pptx5EditOp): number {

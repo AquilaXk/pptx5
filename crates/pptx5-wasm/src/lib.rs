@@ -1,33 +1,5 @@
 #![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]
 #![cfg_attr(target_arch = "wasm32", allow(unsafe_code))]
-#![allow(
-    unknown_lints,
-    clippy::chunks_exact_to_as_chunks,
-    clippy::collapsible_match,
-    clippy::comparison_chain,
-    clippy::derivable_impls,
-    clippy::derive_partial_eq_without_eq,
-    clippy::field_reassign_with_default,
-    clippy::format_push_string,
-    clippy::large_enum_variant,
-    clippy::manual_contains,
-    clippy::manual_div_ceil,
-    clippy::manual_flatten,
-    clippy::manual_ignore_case_cmp,
-    clippy::manual_is_multiple_of,
-    clippy::manual_range_patterns,
-    clippy::manual_slice_fill,
-    clippy::missing_const_for_thread_local,
-    clippy::needless_lifetimes,
-    clippy::needless_range_loop,
-    clippy::or_fun_call,
-    clippy::question_mark,
-    clippy::too_many_arguments,
-    clippy::type_complexity,
-    clippy::unnecessary_map_or,
-    clippy::unnecessary_unwrap,
-    clippy::vec_init_then_push
-)]
 //! Phase 6 Zero-Copy WebAssembly (`wasm32-unknown-unknown`) Bridge for Canvas2D & WebGPU:
 //! Exposes direct linear-memory pointers for `ImageData` RGBA8, WebGPU `bgra8unorm` textures,
 //! flat NDC `Float32`/`Uint32` triangle batches, 64-bit `DirtyTileBitboard` disjoint rect spans,

@@ -2,15 +2,15 @@
 //! `pptx5_cli` — Production CLI for ECMA-376 PowerPoint (`.pptx`) Rendering, Inspection,
 //! Semantic Diff, Validation, Cost-Based Query Optimization, Exporters, and Benchmarks.
 
-use pptx5_engine::{
+use pptx5::engine::{
     diff_presentations, explain_slide_cost_plan, inspect_presentation, validate_presentation,
     EditCommand, Emu, IncrementalSlideEditor, OptimizationProfile, PresentationSession, Projection,
     RgbColor, ShapePatchBuilder,
 };
-use pptx5_model::{AabbEmu, PackedRgba};
-use pptx5_opc::{audit_opc_package, ArchiveLimits, OpcPackage};
-use pptx5_raster::swar_blend::{blend_premul_span_swar_2x, PremulRgba};
-use pptx5_xml::prescan_xml_swar;
+use pptx5::model::{AabbEmu, PackedRgba};
+use pptx5::opc::{audit_opc_package, ArchiveLimits, OpcPackage};
+use pptx5::raster::swar_blend::{blend_premul_span_swar_2x, PremulRgba};
+use pptx5::xml::prescan_xml_swar;
 use std::env;
 use std::fs;
 use std::process;

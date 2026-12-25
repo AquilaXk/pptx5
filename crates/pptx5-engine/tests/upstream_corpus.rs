@@ -41,13 +41,13 @@ fn corpus_limits() -> ArchiveLimits {
 }
 
 #[test]
-fn full_160_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
+fn full_200_plus_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
     let root = corpus_root();
     let mut decks = Vec::new();
     collect_pptx_files(&root, &mut decks);
     assert!(
-        decks.len() >= 160,
-        "expected >= 160 unique real upstream .pptx sample files in corpus, got {}",
+        decks.len() >= 200,
+        "expected >= 200 unique real upstream .pptx sample files in corpus, got {}",
         decks.len()
     );
 
@@ -66,11 +66,17 @@ fn full_160_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
     for deck_path in &decks {
         let raw = fs::read(deck_path).expect("failed to read sample pptx");
         let fname = deck_path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        if fname.starts_with("crash-") {
-            // Intentional upstream fuzzer/corrupt-ZIP crash fixture must be rejected Fail-Closed
+        let is_expected_fail_closed = fname.starts_with("crash-")
+            || fname.starts_with("clusterfuzz-")
+            || fname == "Divino_Revelado.pptx"
+            || fname == "testPPT_protected_passtika.pptx"
+            || fname == "testPPT_EmbeddedPDF.pptx";
+        if is_expected_fail_closed {
+            // Intentional upstream fuzzer/corrupt-ZIP/OLE-encrypted/667x-ratio-EMF fixture
+            // must be rejected Fail-Closed under default ZipSecurityPolicy
             assert!(
                 PresentationSession::open(&raw, limits).is_err(),
-                "expected Fail-Closed rejection on malformed crash fixture {:?}",
+                "expected Fail-Closed rejection on malformed/encrypted/high-ratio fixture {:?}",
                 deck_path
             );
             fail_closed_corrupt_decks += 1;

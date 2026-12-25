@@ -1,14 +1,20 @@
 [package]
-license = "MIT OR Apache-2.0"
 name = "pptx5-wasm"
-version = "0.6.0"
-edition = "2021"
+description = "Zero-copy wasm32-unknown-unknown cdylib bridge for Canvas2D, WebGPU, and browser editing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-pptx5-opc = { path = "../pptx5-opc" }
-pptx5-model = { path = "../pptx5-model" }
-pptx5-raster = { path = "../pptx5-raster" }
-pptx5-engine = { path = "../pptx5-engine" }
+pptx5-opc = { workspace = true }
+pptx5-model = { workspace = true }
+pptx5-raster = { workspace = true }
+pptx5-engine = { workspace = true }
+
+[lints]
+workspace = true

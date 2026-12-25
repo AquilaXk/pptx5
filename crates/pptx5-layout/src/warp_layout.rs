@@ -489,9 +489,9 @@ fn warp_multiline_envelope_or_ring_glyphs(
                 let inside = spec.preset == TextWarpPreset::TextRingInside;
                 let cx = frame_w * 0.5;
                 let cy = frame_h * 0.5;
-                let rx = frame_w * 0.45;
-                let ry = frame_h * 0.24;
-                let band_h = frame_h * 0.34;
+                let rx = frame_w * 0.46;
+                let ry = frame_h * 0.30;
+                let band_h = frame_h * 0.46;
                 compile_custom_mapped_path_into_arena(
                     arena,
                     orig_ref,
