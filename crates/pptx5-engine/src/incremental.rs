@@ -10,9 +10,9 @@ use crate::{EditCommand, EngineError, PresentationSession};
 use pptx5_model::{AabbEmu, DirtyTileBitboard, Emu, FillStyle, PackedRgba, PixelScissor, RgbColor};
 use pptx5_query::{CompiledSceneNode, SceneQuery};
 use pptx5_raster::{
-    compile_webgpu_batch, decode_image_rgba_sized,
-    rasterize_compiled_scene_into_scissor_with_bg, rasterize_compiled_scene_with_bg_shader,
-    DecodedImage, RasterSurface, SlideBackgroundShader, WebGpuBatchBuffer,
+    compile_webgpu_batch, decode_image_rgba_sized, rasterize_compiled_scene_into_scissor_with_bg,
+    rasterize_compiled_scene_with_bg_shader, DecodedImage, RasterSurface, SlideBackgroundShader,
+    WebGpuBatchBuffer,
 };
 use std::collections::HashMap;
 
@@ -347,8 +347,8 @@ impl IncrementalSlideEditor {
             if cmd.slide_index() == self.slide_index {
                 if let Some(sig) = self.shape_sigs.get(&cmd.shape_id()) {
                     let expanded = sig.aabb.expand(sig.halo_emu);
-                    dirty_board =
-                        dirty_board.union(DirtyTileBitboard::from_emu_aabb(expanded, self.dpi, w, h));
+                    dirty_board = dirty_board
+                        .union(DirtyTileBitboard::from_emu_aabb(expanded, self.dpi, w, h));
                     let sc = PixelScissor::from_emu_aabb(expanded, self.dpi, w, h);
                     if !sc.is_empty() {
                         raw_scissors.push(sc);
@@ -372,8 +372,8 @@ impl IncrementalSlideEditor {
                     let xml_h = raw_xml_hashes.get(&sid).copied().unwrap_or(0);
                     let new_sig = compute_node_signature(node, xml_h);
                     let expanded = new_sig.aabb.expand(new_sig.halo_emu);
-                    dirty_board =
-                        dirty_board.union(DirtyTileBitboard::from_emu_aabb(expanded, self.dpi, w, h));
+                    dirty_board = dirty_board
+                        .union(DirtyTileBitboard::from_emu_aabb(expanded, self.dpi, w, h));
                     let sc = PixelScissor::from_emu_aabb(expanded, self.dpi, w, h);
                     if !sc.is_empty() {
                         raw_scissors.push(sc);

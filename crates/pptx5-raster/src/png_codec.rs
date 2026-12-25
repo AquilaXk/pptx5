@@ -146,7 +146,13 @@ fn unpack_subbyte_sample(row: &[u8], x: usize, bit_depth: u8) -> u8 {
 #[inline]
 fn scale_subbyte_gray(val: u8, bit_depth: u8) -> u8 {
     match bit_depth {
-        1 => if val != 0 { 255 } else { 0 },
+        1 => {
+            if val != 0 {
+                255
+            } else {
+                0
+            }
+        }
         2 => val * 85,
         4 => val * 17,
         _ => val,
@@ -245,8 +251,8 @@ pub fn decode_png_rgba(data: &[u8]) -> Option<DecodedImage> {
     let mut idat = Vec::new();
 
     while pos + 12 <= data.len() {
-        let len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]])
-            as usize;
+        let len =
+            u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
         let ctype = &data[pos + 4..pos + 8];
         let start = pos + 8;
         let end = start.checked_add(len)?;
@@ -283,7 +289,10 @@ pub fn decode_png_rgba(data: &[u8]) -> Option<DecodedImage> {
     if width == 0 || height == 0 || (interlace != 0 && interlace != 1) {
         return None;
     }
-    if (width as usize).checked_mul(height as usize).map_or(true, |px| px > MAX_PNG_PIXELS) {
+    if (width as usize)
+        .checked_mul(height as usize)
+        .map_or(true, |px| px > MAX_PNG_PIXELS)
+    {
         return None;
     }
     let channels = channels_for_color_type(color_type)?;
@@ -387,7 +396,9 @@ pub fn encode_png_rgba(
     const MAX_PNG_PIXELS: usize = 50_000_000;
     let w = width as usize;
     let h = height as usize;
-    let total = w.checked_mul(h).ok_or(OpcError::LimitExceeded("png dimensions overflow"))?;
+    let total = w
+        .checked_mul(h)
+        .ok_or(OpcError::LimitExceeded("png dimensions overflow"))?;
     if total > MAX_PNG_PIXELS {
         return Err(OpcError::LimitExceeded("png pixel count exceeds 50M cap"));
     }

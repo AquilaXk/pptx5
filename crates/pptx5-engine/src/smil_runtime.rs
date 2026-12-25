@@ -400,7 +400,8 @@ fn eval_smil_fn(name: &str, args: &[f64], vars: &SmilShapeVars) -> f64 {
         "deg" => a0.to_degrees(),
         "rad" => a0.to_radians(),
         "rand" => {
-            let h = ((vars.ppt_x * 12.9898 + vars.ppt_y * 78.233 + a0 * 37.719).sin() * 43_758.545_3)
+            let h = ((vars.ppt_x * 12.9898 + vars.ppt_y * 78.233 + a0 * 37.719).sin()
+                * 43_758.545_3)
                 .fract();
             h.abs()
         }
@@ -427,7 +428,11 @@ pub struct CompiledMotionPath {
 }
 
 impl CompiledMotionPath {
-    pub fn parse_svg_motion_path(path_d: &str, auto_rotate_tangent: bool, origin_angle_deg: f64) -> Self {
+    pub fn parse_svg_motion_path(
+        path_d: &str,
+        auto_rotate_tangent: bool,
+        origin_angle_deg: f64,
+    ) -> Self {
         let mut segs = Vec::new();
         let mut cur = (0.0f64, 0.0f64);
         let mut sub_start = (0.0f64, 0.0f64);
@@ -836,7 +841,9 @@ pub struct TavKeyframe {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SmilBehaviorOp {
-    SetVisibility { visible: bool },
+    SetVisibility {
+        visible: bool,
+    },
     PropertyTrack {
         attr_name: String,
         keyframes: Vec<TavKeyframe>,
@@ -982,7 +989,10 @@ fn collect_behaviors_in_subtree(
     let mut local_delay = inherited_delay;
     let mut local_iter = inherited_iter;
     if let Some(ctn) = el.find_child("cTn") {
-        if let Some(st) = ctn.find_child("stCondLst").and_then(|s| s.find_child("cond")) {
+        if let Some(st) = ctn
+            .find_child("stCondLst")
+            .and_then(|s| s.find_child("cond"))
+        {
             if let Some(d) = st.attr("delay").and_then(|v| v.parse::<u32>().ok()) {
                 local_delay = local_delay.saturating_add(d);
             }
@@ -1435,10 +1445,12 @@ pub fn evaluate_channels_at(
 ) -> HashMap<u32, EvaluatedShapeAnimState> {
     let mut states: HashMap<u32, EvaluatedShapeAnimState> = HashMap::new();
     for ch in channels {
-        let entry = states.entry(ch.shape_id).or_insert_with(|| EvaluatedShapeAnimState {
-            shape_id: ch.shape_id,
-            ..EvaluatedShapeAnimState::default()
-        });
+        let entry = states
+            .entry(ch.shape_id)
+            .or_insert_with(|| EvaluatedShapeAnimState {
+                shape_id: ch.shape_id,
+                ..EvaluatedShapeAnimState::default()
+            });
         if ch.click_step > click_step {
             if let SmilBehaviorOp::SetVisibility { visible: true } = ch.behavior {
                 entry.visible = false;

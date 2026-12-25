@@ -136,7 +136,10 @@ pub fn build_embedded_chart_xlsx(
         ),
         root: ws,
     };
-    pkg.set_part("xl/worksheets/sheet1.xml", serialize_xml(&sheet_doc).into_bytes());
+    pkg.set_part(
+        "xl/worksheets/sheet1.xml",
+        serialize_xml(&sheet_doc).into_bytes(),
+    );
     Ok(pkg.to_bytes()?)
 }
 
@@ -168,29 +171,35 @@ pub fn sync_chart_doc_to_xlsx_bytes(chart_space: &XmlElement) -> Result<Vec<u8>,
                 let sname = ser_el
                     .find_child("tx")
                     .and_then(|tx| {
-                        tx.find_child("v")
-                            .map(|v| v.text_content())
-                            .or_else(|| {
-                                tx.find_child("strRef")
-                                    .and_then(|sr| sr.find_child("strCache"))
-                                    .and_then(|sc| sc.find_child("pt"))
-                                    .and_then(|pt| pt.find_child("v"))
-                                    .map(|v| v.text_content())
-                            })
+                        tx.find_child("v").map(|v| v.text_content()).or_else(|| {
+                            tx.find_child("strRef")
+                                .and_then(|sr| sr.find_child("strCache"))
+                                .and_then(|sc| sc.find_child("pt"))
+                                .and_then(|pt| pt.find_child("v"))
+                                .map(|v| v.text_content())
+                        })
                     })
                     .unwrap_or_else(|| format!("Series {}", series_out.len() + 1));
 
                 if categories.is_empty() {
-                    if let Some(cat_el) = ser_el.find_child("cat").or_else(|| ser_el.find_child("xVal")) {
+                    if let Some(cat_el) = ser_el
+                        .find_child("cat")
+                        .or_else(|| ser_el.find_child("xVal"))
+                    {
                         if let Some(cache) = cat_el
                             .find_child("strRef")
                             .and_then(|r| r.find_child("strCache"))
                             .or_else(|| cat_el.find_child("strLit"))
-                            .or_else(|| cat_el.find_child("numRef").and_then(|r| r.find_child("numCache")))
+                            .or_else(|| {
+                                cat_el
+                                    .find_child("numRef")
+                                    .and_then(|r| r.find_child("numCache"))
+                            })
                             .or_else(|| cat_el.find_child("numLit"))
                         {
                             for pt in cache.child_elements().filter(|e| e.local_name() == "pt") {
-                                let idx = pt.attr_u32("idx").unwrap_or(categories.len() as u32) as usize;
+                                let idx =
+                                    pt.attr_u32("idx").unwrap_or(categories.len() as u32) as usize;
                                 if idx >= 100_000 {
                                     continue;
                                 }
@@ -207,7 +216,10 @@ pub fn sync_chart_doc_to_xlsx_bytes(chart_space: &XmlElement) -> Result<Vec<u8>,
                 }
 
                 let mut vals = Vec::new();
-                if let Some(val_el) = ser_el.find_child("val").or_else(|| ser_el.find_child("yVal")) {
+                if let Some(val_el) = ser_el
+                    .find_child("val")
+                    .or_else(|| ser_el.find_child("yVal"))
+                {
                     if let Some(cache) = val_el
                         .find_child("numRef")
                         .and_then(|r| r.find_child("numCache"))

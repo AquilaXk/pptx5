@@ -87,7 +87,6 @@ fn attr_math_val<'a>(el: &'a XmlElement) -> Option<&'a str> {
     el.attr("m:val").or_else(|| el.attr("val"))
 }
 
-
 #[inline]
 fn parse_math_children_bounded_step(
     next_depth: usize,
@@ -134,7 +133,12 @@ fn parse_math_children_bounded(
                 out.push(MathNode::Matrix { rows });
             }
             "m" | "oMathPara" | "oMath" | "e" | "box" => {
-                out.extend(parse_math_children_bounded_step(depth + 1, ch, theme, color_map));
+                out.extend(parse_math_children_bounded_step(
+                    depth + 1,
+                    ch,
+                    theme,
+                    color_map,
+                ));
             }
             "r" => {
                 let mut plain_upright = false;
@@ -434,8 +438,9 @@ fn parse_math_children_bounded(
             "borderBox" => {
                 let bpr = ch.find_child("borderBoxPr");
                 let flag_on = |tag: &str| -> bool {
-                    bpr.and_then(|p| p.find_child(tag))
-                        .map_or(false, |el| attr_math_val(el).map_or(true, |v| v != "0" && v != "off" && v != "false"))
+                    bpr.and_then(|p| p.find_child(tag)).map_or(false, |el| {
+                        attr_math_val(el).map_or(true, |v| v != "0" && v != "off" && v != "false")
+                    })
                 };
                 let base = ch
                     .find_child("e")
@@ -452,8 +457,9 @@ fn parse_math_children_bounded(
             "phant" => {
                 let ppr = ch.find_child("phantPr");
                 let flag_on = |tag: &str| -> bool {
-                    ppr.and_then(|p| p.find_child(tag))
-                        .map_or(false, |el| attr_math_val(el).map_or(true, |v| v != "0" && v != "off" && v != "false"))
+                    ppr.and_then(|p| p.find_child(tag)).map_or(false, |el| {
+                        attr_math_val(el).map_or(true, |v| v != "0" && v != "off" && v != "false")
+                    })
                 };
                 let base = ch
                     .find_child("e")
@@ -499,7 +505,8 @@ fn parse_math_children_bounded(
             }
             "func" => {
                 if let Some(fn_name) = ch.find_child("fName") {
-                    let mut fn_nodes = parse_math_children_bounded_step(depth + 1, fn_name, theme, color_map);
+                    let mut fn_nodes =
+                        parse_math_children_bounded_step(depth + 1, fn_name, theme, color_map);
                     for n in &mut fn_nodes {
                         if let MathNode::Run {
                             ref mut plain_upright,
@@ -907,7 +914,12 @@ fn append_serialized_nodes(
                 gpr.children.push(XmlNode::Element(ce));
                 gpr.children.push(XmlNode::Element(pe));
                 gc.children.push(XmlNode::Element(gpr));
-                gc.children.push(XmlNode::Element(wrap_math_box("m:e", base, default_sz, default_color)));
+                gc.children.push(XmlNode::Element(wrap_math_box(
+                    "m:e",
+                    base,
+                    default_sz,
+                    default_color,
+                )));
                 parent.children.push(XmlNode::Element(gc));
             }
             MathNode::BorderBox {
@@ -934,7 +946,12 @@ fn append_serialized_nodes(
                 if !bpr.children.is_empty() {
                     bb.children.push(XmlNode::Element(bpr));
                 }
-                bb.children.push(XmlNode::Element(wrap_math_box("m:e", base, default_sz, default_color)));
+                bb.children.push(XmlNode::Element(wrap_math_box(
+                    "m:e",
+                    base,
+                    default_sz,
+                    default_color,
+                )));
                 parent.children.push(XmlNode::Element(bb));
             }
             MathNode::Phantom {
@@ -959,7 +976,12 @@ fn append_serialized_nodes(
                     }
                 }
                 ph.children.push(XmlNode::Element(ppr));
-                ph.children.push(XmlNode::Element(wrap_math_box("m:e", base, default_sz, default_color)));
+                ph.children.push(XmlNode::Element(wrap_math_box(
+                    "m:e",
+                    base,
+                    default_sz,
+                    default_color,
+                )));
                 parent.children.push(XmlNode::Element(ph));
             }
         }

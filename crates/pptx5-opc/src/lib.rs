@@ -34,10 +34,15 @@
 
 pub mod deflate_pure;
 pub mod ole_package;
+pub mod package_validator;
 pub use ole_package::{
     build_cfbf_ole10_container, extract_cfbf_ole10_payload, synthesize_ole_icon_rgba,
     unwrap_ole10_native_stream, wrap_ole10_native_stream, DecodedOle10Payload, OleObjectKind,
     OlePackageSpec,
+};
+pub use package_validator::{
+    audit_opc_package, normalize_opc_part_name, resolve_rels_target, OpcAuditFinding,
+    OpcAuditSeverity, OpcPackageAuditReport,
 };
 
 use std::borrow::Cow;
@@ -534,9 +539,7 @@ impl OpcPackage {
             if (l_flags & 0x0008) == 0
                 && (l_crc != crc || l_comp != comp_size || l_uncomp != uncomp_size)
             {
-                return Err(OpcError::MalformedZip(
-                    "LFH/CD crc or size header mismatch",
-                ));
+                return Err(OpcError::MalformedZip("LFH/CD crc or size header mismatch"));
             }
 
             let l_name_end = lfh_hdr_end
@@ -609,9 +612,7 @@ impl OpcPackage {
                 }
                 8 => {
                     if uncomp_size > policy.max_single_entry_bytes {
-                        return Err(OpcError::LimitExceeded(
-                            "single entry exceeds size limit",
-                        ));
+                        return Err(OpcError::LimitExceeded("single entry exceeds size limit"));
                     }
                     let (verified_len, verified_crc) = deflate_pure::inflate_raw_verify_pure(
                         comp_slice,
@@ -839,9 +840,10 @@ impl OpcPackage {
                             data_end,
                             uncomp_len,
                         } if !part.dirty => {
-                            let archive = self.archive_raw.as_deref().ok_or(
-                                OpcError::MalformedZip("missing backing archive slice"),
-                            )?;
+                            let archive = self
+                                .archive_raw
+                                .as_deref()
+                                .ok_or(OpcError::MalformedZip("missing backing archive slice"))?;
                             let slice = archive
                                 .get(data_start..data_end)
                                 .ok_or(OpcError::MalformedZip("archive slice out of bounds"))?;
@@ -852,9 +854,10 @@ impl OpcPackage {
                             data_end,
                             uncomp_len,
                         } => {
-                            let archive = self.archive_raw.as_deref().ok_or(
-                                OpcError::MalformedZip("missing backing archive slice"),
-                            )?;
+                            let archive = self
+                                .archive_raw
+                                .as_deref()
+                                .ok_or(OpcError::MalformedZip("missing backing archive slice"))?;
                             let slice = archive
                                 .get(data_start..data_end)
                                 .ok_or(OpcError::MalformedZip("archive slice out of bounds"))?;
@@ -868,7 +871,12 @@ impl OpcPackage {
                         }
                         PartBacking::Owned(ref uncomp) => {
                             if part.method == 0 {
-                                (0, Cow::Borrowed(uncomp.as_slice()), part.crc32, uncomp.len())
+                                (
+                                    0,
+                                    Cow::Borrowed(uncomp.as_slice()),
+                                    part.crc32,
+                                    uncomp.len(),
+                                )
                             } else {
                                 let comp = deflate_raw_entry(uncomp)?;
                                 (8, Cow::Owned(comp), part.crc32, uncomp.len())
@@ -961,10 +969,7 @@ mod tests {
                 .as_bytes(),
             );
         }
-        assert_eq!(
-            deflate_pure::crc32_pure(&payload),
-            crc32_checksum(&payload)
-        );
+        assert_eq!(deflate_pure::crc32_pure(&payload), crc32_checksum(&payload));
 
         let z_bytes = zlib_compress(&payload).expect("zlib compress");
         let dec = zlib_decompress(&z_bytes, payload.len() + 64).expect("zlib decompress");

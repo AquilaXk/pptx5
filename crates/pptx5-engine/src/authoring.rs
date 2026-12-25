@@ -7,7 +7,8 @@
 use crate::{
     append_slide_relationship, decode_image_rgba, encode_png_rgba, find_shape_recursive_mut,
     read_rels_map, ArrowEndKind, DashPreset, EditCommand, Emu, EngineError, PartTransaction,
-    PresentationSession, PresetId, RgbColor, StrokeStyle, TableCellSpec, TableFlags, TableSpec, TextAlign, UndoEntry,
+    PresentationSession, PresetId, RgbColor, StrokeStyle, TableCellSpec, TableFlags, TableSpec,
+    TextAlign, UndoEntry,
 };
 use pptx5_opc::{rels_path_for, ArchiveLimits, OpcPackage};
 use pptx5_xml::{
@@ -260,8 +261,10 @@ impl FreeformBuilder {
         cnv.set_attr("id", shape_id.to_string());
         cnv.set_attr("name", self.name.clone());
         nv.children.push(XmlNode::Element(cnv));
-        nv.children.push(XmlNode::Element(XmlElement::new("p:cNvSpPr")));
-        nv.children.push(XmlNode::Element(XmlElement::new("p:nvPr")));
+        nv.children
+            .push(XmlNode::Element(XmlElement::new("p:cNvSpPr")));
+        nv.children
+            .push(XmlNode::Element(XmlElement::new("p:nvPr")));
         sp.children.push(XmlNode::Element(nv));
 
         let mut sp_pr = XmlElement::new("p:spPr");
@@ -276,10 +279,14 @@ impl FreeformBuilder {
         )));
 
         let mut cust = XmlElement::new("a:custGeom");
-        cust.children.push(XmlNode::Element(XmlElement::new("a:avLst")));
-        cust.children.push(XmlNode::Element(XmlElement::new("a:gdLst")));
-        cust.children.push(XmlNode::Element(XmlElement::new("a:ahLst")));
-        cust.children.push(XmlNode::Element(XmlElement::new("a:cxnLst")));
+        cust.children
+            .push(XmlNode::Element(XmlElement::new("a:avLst")));
+        cust.children
+            .push(XmlNode::Element(XmlElement::new("a:gdLst")));
+        cust.children
+            .push(XmlNode::Element(XmlElement::new("a:ahLst")));
+        cust.children
+            .push(XmlNode::Element(XmlElement::new("a:cxnLst")));
         let mut rect = XmlElement::new("a:rect");
         rect.set_attr("l", "l");
         rect.set_attr("t", "t");
@@ -317,7 +324,8 @@ impl FreeformBuilder {
                     path.children.push(XmlNode::Element(cb));
                 }
                 FreeformVerb::Close => {
-                    path.children.push(XmlNode::Element(XmlElement::new("a:close")));
+                    path.children
+                        .push(XmlNode::Element(XmlElement::new("a:close")));
                 }
             }
         }
@@ -326,8 +334,12 @@ impl FreeformBuilder {
         sp_pr.children.push(XmlNode::Element(cust));
 
         match self.fill {
-            Some(c) => sp_pr.children.push(XmlNode::Element(build_solid_fill_xml(c))),
-            None => sp_pr.children.push(XmlNode::Element(XmlElement::new("a:noFill"))),
+            Some(c) => sp_pr
+                .children
+                .push(XmlNode::Element(build_solid_fill_xml(c))),
+            None => sp_pr
+                .children
+                .push(XmlNode::Element(XmlElement::new("a:noFill"))),
         }
         if let Some(ref st) = self.stroke {
             sp_pr.children.push(XmlNode::Element(build_ln_xml(st)));
@@ -335,7 +347,8 @@ impl FreeformBuilder {
         sp.children.push(XmlNode::Element(sp_pr));
 
         if let Some(ref txt) = self.text {
-            sp.children.push(XmlNode::Element(build_simple_tx_body_xml(txt, None, 1800)));
+            sp.children
+                .push(XmlNode::Element(build_simple_tx_body_xml(txt, None, 1800)));
         }
         canonicalize_ooxml_element(&mut sp);
         sp
@@ -367,7 +380,11 @@ impl ConnectorBuilder {
             start_cxn: None,
             end_cxn: None,
             stroke: StrokeStyle {
-                color: RgbColor { r: 68, g: 114, b: 196 },
+                color: RgbColor {
+                    r: 68,
+                    g: 114,
+                    b: 196,
+                },
                 alpha: 255,
                 width: Emu(19_050),
                 dash: DashPreset::Solid,
@@ -431,7 +448,8 @@ impl ConnectorBuilder {
             cnv_cxn.children.push(XmlNode::Element(en));
         }
         nv.children.push(XmlNode::Element(cnv_cxn));
-        nv.children.push(XmlNode::Element(XmlElement::new("p:nvPr")));
+        nv.children
+            .push(XmlNode::Element(XmlElement::new("p:nvPr")));
         cxn.children.push(XmlNode::Element(nv));
 
         let min_x = self.x0.0.min(self.x1.0);
@@ -453,9 +471,12 @@ impl ConnectorBuilder {
         )));
         let mut prst = XmlElement::new("a:prstGeom");
         prst.set_attr("prst", self.preset.as_str());
-        prst.children.push(XmlNode::Element(XmlElement::new("a:avLst")));
+        prst.children
+            .push(XmlNode::Element(XmlElement::new("a:avLst")));
         sp_pr.children.push(XmlNode::Element(prst));
-        sp_pr.children.push(XmlNode::Element(build_ln_xml(&self.stroke)));
+        sp_pr
+            .children
+            .push(XmlNode::Element(build_ln_xml(&self.stroke)));
         cxn.children.push(XmlNode::Element(sp_pr));
         canonicalize_ooxml_element(&mut cxn);
         cxn
@@ -525,7 +546,8 @@ fn arrow_kind_str(k: ArrowEndKind) -> Option<&'static str> {
 fn build_ln_xml(st: &StrokeStyle) -> XmlElement {
     let mut ln = XmlElement::new("a:ln");
     ln.set_attr("w", st.width.0.to_string());
-    ln.children.push(XmlNode::Element(build_solid_fill_xml(st.color)));
+    ln.children
+        .push(XmlNode::Element(build_solid_fill_xml(st.color)));
     let dv = match st.dash {
         DashPreset::Dot => Some("dot"),
         DashPreset::Dash => Some("dash"),
@@ -559,8 +581,10 @@ fn build_ln_xml(st: &StrokeStyle) -> XmlElement {
 
 fn build_simple_tx_body_xml(text: &str, color: Option<RgbColor>, sz_100pt: u32) -> XmlElement {
     let mut tb = XmlElement::new("p:txBody");
-    tb.children.push(XmlNode::Element(XmlElement::new("a:bodyPr")));
-    tb.children.push(XmlNode::Element(XmlElement::new("a:lstStyle")));
+    tb.children
+        .push(XmlNode::Element(XmlElement::new("a:bodyPr")));
+    tb.children
+        .push(XmlNode::Element(XmlElement::new("a:lstStyle")));
     let mut p = XmlElement::new("a:p");
     let mut r = XmlElement::new("a:r");
     let mut rpr = XmlElement::new("a:rPr");
@@ -933,8 +957,10 @@ impl PresentationSession {
             cnv.set_attr("id", sid.to_string());
             cnv.set_attr("name", format!("MasterShape {}", sid));
             nv.children.push(XmlNode::Element(cnv));
-            nv.children.push(XmlNode::Element(XmlElement::new("p:cNvSpPr")));
-            nv.children.push(XmlNode::Element(XmlElement::new("p:nvPr")));
+            nv.children
+                .push(XmlNode::Element(XmlElement::new("p:cNvSpPr")));
+            nv.children
+                .push(XmlNode::Element(XmlElement::new("p:nvPr")));
             sp.children.push(XmlNode::Element(nv));
 
             let mut sp_pr = XmlElement::new("p:spPr");
@@ -943,12 +969,17 @@ impl PresentationSession {
             )));
             let mut prst = XmlElement::new("a:prstGeom");
             prst.set_attr("prst", fs.preset.as_str());
-            prst.children.push(XmlNode::Element(XmlElement::new("a:avLst")));
+            prst.children
+                .push(XmlNode::Element(XmlElement::new("a:avLst")));
             sp_pr.children.push(XmlNode::Element(prst));
             if let Some(fc) = fs.fill {
-                sp_pr.children.push(XmlNode::Element(build_solid_fill_xml(fc)));
+                sp_pr
+                    .children
+                    .push(XmlNode::Element(build_solid_fill_xml(fc)));
             } else {
-                sp_pr.children.push(XmlNode::Element(XmlElement::new("a:noFill")));
+                sp_pr
+                    .children
+                    .push(XmlNode::Element(XmlElement::new("a:noFill")));
             }
             sp.children.push(XmlNode::Element(sp_pr));
             if let Some(ref txt) = fs.text {
@@ -995,7 +1026,10 @@ impl PresentationSession {
             "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml",
         )?;
 
-        if let Ok(m_str) = self.package.get_part_str("ppt/slideMasters/slideMaster1.xml") {
+        if let Ok(m_str) = self
+            .package
+            .get_part_str("ppt/slideMasters/slideMaster1.xml")
+        {
             let mut m_doc = parse_xml(m_str)?;
             let mut m_rels = read_rels_map(&self.package, "ppt/slideMasters/slideMaster1.xml");
             let rel_target = format!("../slideLayouts/slideLayout{}.xml", layout_num);
@@ -1033,7 +1067,10 @@ impl PresentationSession {
         let mut tx = PartTransaction::new();
         let eff_layout = if self
             .package
-            .get_part(&format!("ppt/slideLayouts/slideLayout{}.xml", layout_number))
+            .get_part(&format!(
+                "ppt/slideLayouts/slideLayout{}.xml",
+                layout_number
+            ))
             .is_some()
         {
             layout_number
@@ -1071,7 +1108,11 @@ impl PresentationSession {
 </Relationships>"#,
             eff_layout
         );
-        tx.write_part(&self.package, &rels_path_for(&slide_path), rels_xml.into_bytes());
+        tx.write_part(
+            &self.package,
+            &rels_path_for(&slide_path),
+            rels_xml.into_bytes(),
+        );
         ensure_content_type_override(
             &self.package,
             &mut tx,
@@ -1099,7 +1140,10 @@ impl PresentationSession {
             .get_part(&src_path)
             .ok_or_else(|| EngineError::Opc(pptx5_opc::OpcError::PartNotFound(src_path.clone())))?
             .to_vec();
-        let src_rels_bytes = self.package.get_part(&rels_path_for(&src_path)).map(|b| b.to_vec());
+        let src_rels_bytes = self
+            .package
+            .get_part(&rels_path_for(&src_path))
+            .map(|b| b.to_vec());
 
         let mut tx = PartTransaction::new();
         let mut slide_num = 1usize;
@@ -1233,7 +1277,9 @@ impl PresentationSession {
 
         let pres_raw = tx
             .read_current(&self.package, "ppt/presentation.xml")
-            .ok_or(EngineError::MissingStructure("missing ppt/presentation.xml"))?
+            .ok_or(EngineError::MissingStructure(
+                "missing ppt/presentation.xml",
+            ))?
             .to_vec();
         let mut pres_doc = parse_xml(
             std::str::from_utf8(&pres_raw)
@@ -1355,8 +1401,10 @@ impl PresentationSession {
         cnv.set_attr("id", shape_id.to_string());
         cnv.set_attr("name", format!("{} {}", preset.as_str(), shape_id));
         nv.children.push(XmlNode::Element(cnv));
-        nv.children.push(XmlNode::Element(XmlElement::new("p:cNvSpPr")));
-        nv.children.push(XmlNode::Element(XmlElement::new("p:nvPr")));
+        nv.children
+            .push(XmlNode::Element(XmlElement::new("p:cNvSpPr")));
+        nv.children
+            .push(XmlNode::Element(XmlElement::new("p:nvPr")));
         sp.children.push(XmlNode::Element(nv));
 
         let mut sp_pr = XmlElement::new("p:spPr");
@@ -1365,11 +1413,16 @@ impl PresentationSession {
         )));
         let mut prst = XmlElement::new("a:prstGeom");
         prst.set_attr("prst", preset.as_str());
-        prst.children.push(XmlNode::Element(XmlElement::new("a:avLst")));
+        prst.children
+            .push(XmlNode::Element(XmlElement::new("a:avLst")));
         sp_pr.children.push(XmlNode::Element(prst));
         match fill {
-            Some(c) => sp_pr.children.push(XmlNode::Element(build_solid_fill_xml(c))),
-            None => sp_pr.children.push(XmlNode::Element(XmlElement::new("a:noFill"))),
+            Some(c) => sp_pr
+                .children
+                .push(XmlNode::Element(build_solid_fill_xml(c))),
+            None => sp_pr
+                .children
+                .push(XmlNode::Element(XmlElement::new("a:noFill"))),
         }
         sp.children.push(XmlNode::Element(sp_pr));
         if let Some(txt) = text {
@@ -1871,8 +1924,10 @@ impl PresentationSession {
         };
 
         let mut tb = XmlElement::new("p:txBody");
-        tb.children.push(XmlNode::Element(XmlElement::new("a:bodyPr")));
-        tb.children.push(XmlNode::Element(XmlElement::new("a:lstStyle")));
+        tb.children
+            .push(XmlNode::Element(XmlElement::new("a:bodyPr")));
+        tb.children
+            .push(XmlNode::Element(XmlElement::new("a:lstStyle")));
         for line in notes_text.split('\n') {
             let mut p = XmlElement::new("a:p");
             let mut r = XmlElement::new("a:r");
@@ -1955,8 +2010,8 @@ impl PresentationSession {
             .find_child_mut("cSld")
             .and_then(|c| c.find_child_mut("spTree"))
             .ok_or(EngineError::MissingStructure("missing p:spTree"))?;
-        let target_el =
-            find_shape_recursive_mut(sp_tree, shape_id).ok_or(EngineError::ShapeNotFound(shape_id))?;
+        let target_el = find_shape_recursive_mut(sp_tree, shape_id)
+            .ok_or(EngineError::ShapeNotFound(shape_id))?;
         let nv_tag = if target_el.find_child("nvSpPr").is_some() {
             "nvSpPr"
         } else if target_el.find_child("nvPicPr").is_some() {
@@ -2019,7 +2074,11 @@ impl PresentationSession {
             let mut cells = vec![TableCellSpec::default(); total_rows * cols];
             for (c, h_txt) in headers.iter().take(cols).enumerate() {
                 cells[c].text = h_txt.clone();
-                cells[c].fill = Some(RgbColor { r: 68, g: 114, b: 196 });
+                cells[c].fill = Some(RgbColor {
+                    r: 68,
+                    g: 114,
+                    b: 196,
+                });
                 cells[c].text_color = Some(RgbColor::WHITE);
                 cells[c].bold = Some(true);
                 cells[c].align = Some(TextAlign::Center);
@@ -2084,7 +2143,11 @@ fn build_pic_xml(
 
     let mut nv_pr = XmlElement::new("p:nvPr");
     if let Some((is_video, link_rid, p14_rid)) = media_rel {
-        let mut m_tag = XmlElement::new(if is_video { "a:videoFile" } else { "a:audioFile" });
+        let mut m_tag = XmlElement::new(if is_video {
+            "a:videoFile"
+        } else {
+            "a:audioFile"
+        });
         m_tag.set_attr("r:link", link_rid);
         nv_pr.children.push(XmlNode::Element(m_tag));
 
@@ -2135,7 +2198,8 @@ fn build_pic_xml(
     )));
     let mut prst = XmlElement::new("a:prstGeom");
     prst.set_attr("prst", "rect");
-    prst.children.push(XmlNode::Element(XmlElement::new("a:avLst")));
+    prst.children
+        .push(XmlNode::Element(XmlElement::new("a:avLst")));
     sp_pr.children.push(XmlNode::Element(prst));
     pic.children.push(XmlNode::Element(sp_pr));
     let _ = BTreeMap::<String, String>::new();

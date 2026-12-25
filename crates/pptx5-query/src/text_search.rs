@@ -264,14 +264,15 @@ impl TextSearchIndex {
             return Vec::new();
         }
 
-        let candidate_indices: Vec<usize> = if opts.whole_word && !needle_cmp.contains(char::is_whitespace) {
-            match self.token_postings.get(&needle_cmp) {
-                Some(postings) => postings.clone(),
-                None => (0..self.records.len()).collect(),
-            }
-        } else {
-            (0..self.records.len()).collect()
-        };
+        let candidate_indices: Vec<usize> =
+            if opts.whole_word && !needle_cmp.contains(char::is_whitespace) {
+                match self.token_postings.get(&needle_cmp) {
+                    Some(postings) => postings.clone(),
+                    None => (0..self.records.len()).collect(),
+                }
+            } else {
+                (0..self.records.len()).collect()
+            };
 
         let mut results = Vec::new();
         for rec_idx in candidate_indices {
@@ -301,9 +302,8 @@ impl TextSearchIndex {
                         true
                     };
                     if boundary_ok {
-                        let matched_text: String = hay_orig[pos..end_pos.min(hay_orig.len())]
-                            .iter()
-                            .collect();
+                        let matched_text: String =
+                            hay_orig[pos..end_pos.min(hay_orig.len())].iter().collect();
                         let ctx_lo = pos.saturating_sub(18);
                         let ctx_hi = (end_pos + 18).min(hay_orig.len());
                         let context_snippet: String = hay_orig[ctx_lo..ctx_hi].iter().collect();
@@ -379,13 +379,7 @@ fn combine_affine(outer: &Affine2D, inner: &Affine2D) -> Affine2D {
     }
 }
 
-fn transform_local_rect_to_world(
-    aff: &Affine2D,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-) -> AabbEmu {
+fn transform_local_rect_to_world(aff: &Affine2D, x: f64, y: f64, w: f64, h: f64) -> AabbEmu {
     let corners = [
         aff.apply(x, y),
         aff.apply(x + w, y),
@@ -412,7 +406,12 @@ fn transform_local_rect_to_world(
 
 fn char_advance_weight(ch: char) -> f64 {
     let cp = ch as u32;
-    if (0x1100..=0x11FF).contains(&cp) || (0x2E80..=0x9FFF).contains(&cp) || (0xAC00..=0xD7AF).contains(&cp) || (0xF900..=0xFAFF).contains(&cp) || (0xFF01..=0xFF60).contains(&cp) {
+    if (0x1100..=0x11FF).contains(&cp)
+        || (0x2E80..=0x9FFF).contains(&cp)
+        || (0xAC00..=0xD7AF).contains(&cp)
+        || (0xF900..=0xFAFF).contains(&cp)
+        || (0xFF01..=0xFF60).contains(&cp)
+    {
         1.0
     } else if ch.is_whitespace() {
         0.28
@@ -453,8 +452,14 @@ fn estimate_substring_world_aabb(
     AabbEmu {
         min_x: raw_box.min_x.max(rec.fallback_aabb.min_x),
         min_y: raw_box.min_y.max(rec.fallback_aabb.min_y),
-        max_x: raw_box.max_x.min(rec.fallback_aabb.max_x).max(raw_box.min_x + 1),
-        max_y: raw_box.max_y.min(rec.fallback_aabb.max_y).max(raw_box.min_y + 1),
+        max_x: raw_box
+            .max_x
+            .min(rec.fallback_aabb.max_x)
+            .max(raw_box.min_x + 1),
+        max_y: raw_box
+            .max_y
+            .min(rec.fallback_aabb.max_y)
+            .max(raw_box.min_y + 1),
     }
 }
 

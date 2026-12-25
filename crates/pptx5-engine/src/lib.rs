@@ -35,15 +35,16 @@
 //! 2D TeX-box Office MathML (`m:oMath` / `a14:m`), Rule+Cost-Based Query Optimizer,
 //! Dual SVG + 4x4 Subpixel PNG Rasterizer, and Multi-Part Transactional DX Builders.
 
+pub mod accessibility_search;
 pub mod animation_transition;
-pub use pptx5_layout::{
-    SharedFontDb,HeaderFooterVisibility, SlideFieldContext};
+
+pub use accessibility_search::{
+    audit_presentation_accessibility, export_presentation_markdown_outline, A11yFinding,
+    A11ySeverity, AccessibilityAuditReport, Bm25SearchHit, SlideBm25Index,
+};
+pub use pptx5_layout::{HeaderFooterVisibility, SharedFontDb, SlideFieldContext};
 pub mod authoring;
-pub mod smil_runtime;
-pub mod transitions_52;
 pub mod chart_authoring;
-pub mod presentation_parts;
-pub mod table_authoring;
 pub mod dom_groups;
 pub mod dom_masters;
 pub mod dom_placeholders;
@@ -51,20 +52,67 @@ pub mod html_player;
 pub mod modern_parts;
 pub mod odp_exporter;
 pub mod pdf_exporter;
-pub use modern_parts::{DrawingGuide, GuideOrientation, ModernCommentReply, ModernCommentThread, ShapeTransformOrient};
+pub mod pdf_vector_writer;
+pub mod presentation_parts;
+pub mod smil_runtime;
+pub mod speaker_script;
+pub mod table_authoring;
+pub mod transitions_52;
 pub use html_player::HtmlPlayerExportOptions;
+pub use modern_parts::{
+    DrawingGuide, GuideOrientation, ModernCommentReply, ModernCommentThread, ShapeTransformOrient,
+};
 pub use odp_exporter::OdpExportOptions;
+pub use pdf_vector_writer::{write_vector_pdf_document, PdfVectorExportOptions};
 pub use pptx5_query::{SearchSourceKind, TextSearchIndex, TextSearchMatch, TextSearchOptions};
+pub use speaker_script::{
+    audit_presentation_hyperlinks, build_presentation_storyboard, HyperlinkAuditRecord,
+    PresentationStoryboard, SlideStoryboardEntry,
+};
 
 pub use animation_transition::{
     AnimFilterKind, AnimPresetClass, SlideAnimEffect, SlideTimingTimeline, SlideTransitionSpec,
     TransitionDir, TransitionKind,
 };
 pub mod dx;
+pub mod dx_builder;
 pub mod incremental;
+pub mod morph_engine;
 pub mod svg_writer;
+pub mod template_merge;
 pub mod xlsx_sync;
 
+pub use template_merge::{
+    discover_template_tokens, escape_xml_text, extract_slide_subset_pptx,
+    merge_pptx_template_bytes, render_mustache_string, TemplateMergeReport,
+};
+
+pub use dx_builder::{
+    diff_presentations, explain_slide_cost_plan, inspect_presentation, validate_presentation,
+    ContextualDiagnostic, PresentationBuilder, PresentationInspectReport, RenderConfig,
+    SemanticDiffReport, SlideBuilder, SlideDiffEntry, ValidationIssue, ValidationReport,
+};
+pub use morph_engine::{
+    composite_slide_transition, interpolate_morph_pair, match_morph_shapes,
+    morph_polygons_resampled, MorphPair, MorphShapeItem, MotionPathSampler,
+    SlideTransitionCompositorKind, TimingCurve,
+};
+pub use pptx5_query::{
+    CostBasedQueryOptimizer, CostExplainPlan, CostModel, FlatRTree, MortonRangeIndex,
+    OptimizationProfile, ShapeDependencyDag, SpatialLeafEntry, SpatialPlanKind, UniformSpatialGrid,
+};
+pub use pptx5_raster::{compute_canvas_dimensions, CanvasRoundingMode};
+
+pub use authoring::{
+    sha1_digest_20, ConnectorBuilder, CoreProperties, FreeformBuilder, MasterFixedShapeSpec,
+    SlideMasterSpec,
+};
+pub use chart_authoring::{
+    build_bubble_chart_document_73, build_category_chart_document_73, build_combo_chart_document,
+    build_xy_chart_document_73, BubbleChartData, BubbleSeriesAuthor, CategoryChartData,
+    CategorySeriesAuthor, ChartAuthorLayoutOpts, ComboChartAuthorSpec, XlChartType, XyChartData,
+    XySeriesAuthor, XL_CHART_TYPE_ALL_73,
+};
 pub use dom_groups::{
     EmbeddedOleInfo, GroupChildSpec, GroupHierarchyInfo, GroupShapeBuilder, ZOrderMoveKind,
 };
@@ -72,27 +120,16 @@ pub use dom_masters::{
     CustomThemePaletteSpec, LayoutPlaceholderSlot, SlideLayoutInfo, SlideMasterInfo,
     StandardSlideLayoutKind,
 };
-pub use dom_placeholders::{
-    compute_aspect_fill_crop_pct, PlaceholderKind, SlidePlaceholderInfo,
-};
-pub use pptx5_opc::{DecodedOle10Payload, OleObjectKind, OlePackageSpec};
+pub use dom_placeholders::{compute_aspect_fill_crop_pct, PlaceholderKind, SlidePlaceholderInfo};
 pub use pptx5_layout::{
     fit_paragraphs_font_size_hundredths_pt, fit_text_font_size_hundredths_pt,
     measure_multiline_block_at_size, FitBlockMeasurement, FitParagraphSpec, FitTextResult,
     FitTextSpec,
 };
-pub use chart_authoring::{
-    build_bubble_chart_document_73, build_category_chart_document_73, build_combo_chart_document,
-    build_xy_chart_document_73, BubbleChartData, BubbleSeriesAuthor, CategoryChartData,
-    CategorySeriesAuthor, ChartAuthorLayoutOpts, ComboChartAuthorSpec, XlChartType,
-    XyChartData, XySeriesAuthor, XL_CHART_TYPE_ALL_73,
-};
+pub use pptx5_opc::{DecodedOle10Payload, OleObjectKind, OlePackageSpec};
 pub use presentation_parts::{
     obfuscate_sfnt_to_odttf, ActionSetting, ActionTriggerKind, CommentAuthorInfo, CustomShowInfo,
     EmbeddedFontStyleSlot, PresentationShowProps, SlideCommentInfo, SlideSectionInfo,
-};
-pub use table_authoring::{
-    parse_html_table_rows, HtmlTableImportOpts, ParsedHtmlTableCell, TableCellBorderBox,
 };
 pub use smil_runtime::{
     apply_smil_time_envelope, compile_smil_timing_element, evaluate_channels_at,
@@ -100,19 +137,17 @@ pub use smil_runtime::{
     CompiledSmilProgram, EvaluatedShapeAnimState, MotionSegment, SmilBehaviorOp,
     SmilFormulaEvaluator, SmilShapeVars, TavKeyframe, TextBuildGranularity,
 };
+pub use table_authoring::{
+    parse_html_table_rows, HtmlTableImportOpts, ParsedHtmlTableCell, TableCellBorderBox,
+};
 pub use transitions_52::{
     composite_transition_52_surfaces, parse_transition_52_element, MorphGranularity,
     SlideTransition52Spec, TransitionPreset52, TransitionSoundInfo, TRANSITION_PRESET_ALL_52,
-};
-pub use authoring::{
-    sha1_digest_20, ConnectorBuilder, CoreProperties, FreeformBuilder, MasterFixedShapeSpec,
-    SlideMasterSpec,
 };
 pub use xlsx_sync::{
     build_embedded_chart_xlsx, read_xlsx_sheet1_cells, sync_chart_doc_to_xlsx_bytes,
 };
 
-pub use incremental::{IncrementalFrameStats, IncrementalSlideEditor};
 pub use dx::{
     hit_test_compiled_scene, ChartBuilder, ChartKindSpec, ChartSeriesSpec, ChartSpec,
     ChartValuePatch, ChartValuePatchBuilder, DiagCode, DiagSeverity, Diagnostic, HitTestMatch,
@@ -120,8 +155,8 @@ pub use dx::{
     SlideQueryBuilder, TableBuilder, TableCellPatch, TableCellPatchBuilder, TableCellSpec,
     TableSpec,
 };
+pub use incremental::{IncrementalFrameStats, IncrementalSlideEditor};
 pub use pptx5_geom::{ArenaPathRef, PathArena, PresetId, PRESET_COUNT, PRESET_NAMES};
-pub use pptx5_opc::{ArchiveLimits, OpcError, OpcPackage};
 pub use pptx5_layout::{
     decode_embedded_font_bytes, deobfuscate_odttf_bytes, CompiledTextLayout, FontRegistry,
     PictureBulletQuad, PositionedGlyph, ShapedMathBox, SvgMathPath, SvgTextSpan,
@@ -129,31 +164,38 @@ pub use pptx5_layout::{
 pub use pptx5_model::{
     AabbEmu, Affine2D, Angle60k, ArrowEndKind, AutofitMode, AxisFlags, BlipFillSpec, BorderMask,
     BulletMode, CellFlags, ChartDataArena, ChartFlags, ChartSpaceModel, CropRectPct, DashPreset,
-    DirtyTileBitboard, PixelScissor,
-    Emu, FillStyle, GradientKind, GradientStop, LegendPos, MathNode, PackedRgba, ParagraphModel,
-    PlotKind, PropMask, RgbColor, SeriesFlags, ShapeFlags, StrikeKind, StrokeStyle, TableFlags,
-    TextAlign, TextAnchor, TextBodyProps, TextVerticalMode, Transform2D, UnderlineKind,
+    DirtyTileBitboard, Emu, FillStyle, GradientKind, GradientStop, LegendPos, MathNode, PackedRgba,
+    ParagraphModel, PixelScissor, PlotKind, PropMask, RgbColor, SeriesFlags, ShapeFlags,
+    StrikeKind, StrokeStyle, TableFlags, TextAlign, TextAnchor, TextBodyProps, TextVerticalMode,
+    Transform2D, UnderlineKind,
 };
+pub use pptx5_opc::{ArchiveLimits, OpcError, OpcPackage};
 pub use pptx5_query::{
     ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable, CompiledTableBorderSegment,
     CompiledTableCell, ExplainPlan, MortonSpatialIndex, PhysicalAccessPath, Projection,
     QueryOutput, SceneQuery,
 };
 pub use pptx5_raster::{
-    compile_webgpu_batch, decode_image_rgba, decode_image_rgba_sized, decode_png_rgba, encode_png_rgba, rasterize_compiled_scene_into_scissor, rasterize_compiled_scene_with_bg_shader,
-    DecodedImage, RasterSurface, WebGpuBatchBuffer, WGSL_SLIDE_SHADER,
+    compile_webgpu_batch, decode_image_rgba, decode_image_rgba_sized, decode_png_rgba,
+    encode_png_rgba, rasterize_compiled_scene_into_scissor,
+    rasterize_compiled_scene_with_bg_shader, DecodedImage, RasterSurface, WebGpuBatchBuffer,
+    WGSL_SLIDE_SHADER,
 };
 
 use pptx5_model::{
-    apply_color_map_override, extract_bg_fill, parse_chart_space_xml, parse_color_map, parse_graphic_frame, parse_leaf_shape,
-    parse_non_placeholder_template_nodes, parse_scene_tree_children, parse_smartart_dsp_drawing, ExtraShapeEffects, GeometrySource,
-    serialize_math_nodes_to_a14_xml, synthesize_smartart_from_data_model, MasterTextStyles,
+    apply_color_map_override, extract_bg_fill, parse_chart_space_xml, parse_color_map,
+    parse_graphic_frame, parse_leaf_shape, parse_non_placeholder_template_nodes,
+    parse_scene_tree_children, parse_smartart_dsp_drawing, serialize_math_nodes_to_a14_xml,
+    synthesize_smartart_from_data_model, ExtraShapeEffects, GeometrySource, MasterTextStyles,
     NineLevelStyleSheet, RawSceneNode, RawShapeStyle, RawSmartArtRef, RawTableStylesXml,
     ThemePalette,
 };
 use pptx5_opc::{normalize_opc_path, rels_path_for};
 use pptx5_query::{execute_hierarchical_query_with_text, TextQueryContext};
-use pptx5_xml::{canonicalize_ooxml_element, parse_xml, serialize_xml, XmlDocument, XmlElement, XmlError, XmlNode};
+use pptx5_xml::{
+    canonicalize_ooxml_element, parse_xml, serialize_xml, XmlDocument, XmlElement, XmlError,
+    XmlNode,
+};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -355,7 +397,11 @@ impl PartTransaction {
         }
     }
 
-    pub(crate) fn read_current<'a>(&'a self, pkg: &'a OpcPackage, path: &str) -> Option<std::borrow::Cow<'a, [u8]>> {
+    pub(crate) fn read_current<'a>(
+        &'a self,
+        pkg: &'a OpcPackage,
+        path: &str,
+    ) -> Option<std::borrow::Cow<'a, [u8]>> {
         if let Some(snap) = self.snaps.get(path) {
             snap.after.as_deref().map(std::borrow::Cow::Borrowed)
         } else {
@@ -454,10 +500,7 @@ pub(crate) struct SlideContextData {
     diagnostics: Vec<Diagnostic>,
 }
 
-fn parse_hf_from_root(
-    root: &XmlElement,
-    base: HeaderFooterVisibility,
-) -> HeaderFooterVisibility {
+fn parse_hf_from_root(root: &XmlElement, base: HeaderFooterVisibility) -> HeaderFooterVisibility {
     if let Some(hf) = root.find_child("hf") {
         base.apply_override(
             hf.attr_bool("sldNum"),
@@ -489,7 +532,10 @@ fn filter_nodes_by_hf(nodes: Vec<RawSceneNode>, hf: HeaderFooterVisibility) -> V
     out
 }
 
-pub(crate) fn read_rels_map(pkg: &OpcPackage, owner_part: &str) -> BTreeMap<String, (String, String)> {
+pub(crate) fn read_rels_map(
+    pkg: &OpcPackage,
+    owner_part: &str,
+) -> BTreeMap<String, (String, String)> {
     let mut map = BTreeMap::new();
     let rpath = rels_path_for(owner_part);
     if let Ok(raw) = pkg.get_part_str(&rpath) {
@@ -660,8 +706,10 @@ impl PresentationSession {
                         if let Some(rid) = face_el.attr("r:id").or_else(|| face_el.attr("id")) {
                             if let Some((_, target)) = pres_rels.get(rid) {
                                 if let Some(raw_fnt) = package.get_part(target) {
-                                    if let Some(sfnt) = decode_embedded_font_bytes(&raw_fnt, target) {
-                                        let _ = font_reg.register_font_bytes(typeface, 0, is_b, is_i, sfnt);
+                                    if let Some(sfnt) = decode_embedded_font_bytes(&raw_fnt, target)
+                                    {
+                                        let _ = font_reg
+                                            .register_font_bytes(typeface, 0, is_b, is_i, sfnt);
                                     }
                                 }
                             }
@@ -746,7 +794,10 @@ impl PresentationSession {
     }
 
     pub fn slide_background_fill(&self, index: usize) -> Result<FillStyle, EngineError> {
-        Ok(self.get_cached_slide_context(index)?.background_fill.clone())
+        Ok(self
+            .get_cached_slide_context(index)?
+            .background_fill
+            .clone())
     }
 
     pub fn slide_background_shader(
@@ -847,8 +898,14 @@ impl PresentationSession {
         }
         for node in nodes {
             let node_target_px = emu_box_to_target_px(
-                node.world_aabb.max_x.saturating_sub(node.world_aabb.min_x).max(node.local_size.0 .0),
-                node.world_aabb.max_y.saturating_sub(node.world_aabb.min_y).max(node.local_size.1 .0),
+                node.world_aabb
+                    .max_x
+                    .saturating_sub(node.world_aabb.min_x)
+                    .max(node.local_size.0 .0),
+                node.world_aabb
+                    .max_y
+                    .saturating_sub(node.world_aabb.min_y)
+                    .max(node.local_size.1 .0),
             );
             if let FillStyle::Blip(ref b) = node.fill {
                 rids.push((b.rel_id.clone(), b.svg_rel_id.clone(), node_target_px));
@@ -1004,7 +1061,10 @@ impl PresentationSession {
         SlideQueryBuilder::new(self, slide_index)
     }
 
-    pub(crate) fn get_cached_slide_context(&self, index: usize) -> Result<Arc<SlideContextData>, EngineError> {
+    pub(crate) fn get_cached_slide_context(
+        &self,
+        index: usize,
+    ) -> Result<Arc<SlideContextData>, EngineError> {
         if let Some(hit) = self.slide_cache.borrow().get(&index) {
             return Ok(Arc::clone(hit));
         }
@@ -1251,14 +1311,13 @@ impl PresentationSession {
                 .as_ref()
                 .and_then(|d| d.root.find_child("clrMapOvr")),
         );
-        let color_map = apply_color_map_override(
-            &layout_clr_map,
-            slide_doc.root.find_child("clrMapOvr"),
-        );
+        let color_map =
+            apply_color_map_override(&layout_clr_map, slide_doc.root.find_child("clrMapOvr"));
 
-        let default_text_style = self.raw_default_text_style.as_ref().map(|el| {
-            NineLevelStyleSheet::from_style_container(Some(el), &theme, &color_map)
-        });
+        let default_text_style = self
+            .raw_default_text_style
+            .as_ref()
+            .map(|el| NineLevelStyleSheet::from_style_container(Some(el), &theme, &color_map));
         let master_tx_styles = master_doc
             .as_ref()
             .map(|d| MasterTextStyles::from_master_xml(&d.root, &theme, &color_map));
@@ -1377,12 +1436,18 @@ impl PresentationSession {
         }
         header_footer = parse_hf_from_root(&slide_doc.root, header_footer);
 
-        let template_tree = self.materialize_smartart_tree(combined_raw_tree, &slide_rels, &theme, &color_map);
+        let template_tree =
+            self.materialize_smartart_tree(combined_raw_tree, &slide_rels, &theme, &color_map);
         let slide_raw_tree = slide_doc
             .root
             .find_child("cSld")
             .and_then(|c| c.find_child("spTree"))
-            .map(|sp_tree| filter_nodes_by_hf(parse_scene_tree_children(sp_tree, &theme, &color_map), header_footer))
+            .map(|sp_tree| {
+                filter_nodes_by_hf(
+                    parse_scene_tree_children(sp_tree, &theme, &color_map),
+                    header_footer,
+                )
+            })
             .unwrap_or_default();
         let tree = self.materialize_smartart_tree(slide_raw_tree, &slide_rels, &theme, &color_map);
 
@@ -1400,7 +1465,9 @@ impl PresentationSession {
                 Some((_, target_path)) => match self.package.get_part_str(target_path) {
                     Ok(chart_xml) => {
                         if let Ok(chart_doc) = parse_xml(chart_xml) {
-                            if let Some(model) = parse_chart_space_xml(&chart_doc.root, &theme, &color_map) {
+                            if let Some(model) =
+                                parse_chart_space_xml(&chart_doc.root, &theme, &color_map)
+                            {
                                 chart_models.insert(rid, model);
                             }
                         }
@@ -1428,8 +1495,6 @@ impl PresentationSession {
                 }
             }
         }
-
-
 
         Ok(SlideContextData {
             slide_number: (index + 1) as u32,
@@ -1572,10 +1637,7 @@ impl PresentationSession {
             .hit_test_mode()
             .run()?;
         Ok(hit_test_compiled_scene(
-            &out.nodes,
-            &out.arena,
-            world_x.0,
-            world_y.0,
+            &out.nodes, &out.arena, world_x.0, world_y.0,
         ))
     }
 
@@ -1743,8 +1805,9 @@ impl PresentationSession {
         let ctx = Arc::make_mut(rc_ctx);
         for (sid, xml_el) in pairs {
             let updated_node = match xml_el.local_name() {
-                "sp" | "cxnSp" | "pic" => parse_leaf_shape(xml_el, &ctx.theme, &ctx.color_map)
-                    .map(RawSceneNode::Leaf),
+                "sp" | "cxnSp" | "pic" => {
+                    parse_leaf_shape(xml_el, &ctx.theme, &ctx.color_map).map(RawSceneNode::Leaf)
+                }
                 "graphicFrame" => parse_graphic_frame(xml_el, &ctx.theme, &ctx.color_map),
                 _ => None,
             };
@@ -1963,14 +2026,16 @@ impl PresentationSession {
                                     if rel.local_name() == "Relationship" {
                                         if let Some(tgt) = rel.attr("Target") {
                                             if tgt.to_ascii_lowercase().ends_with(".xlsx") {
-                                                target_xlsx = Some(normalize_opc_path(&chart_part_path, tgt));
+                                                target_xlsx =
+                                                    Some(normalize_opc_path(&chart_part_path, tgt));
                                                 break;
                                             }
                                         }
                                     }
                                 }
                                 if let Some(xp) = target_xlsx {
-                                    let synced_xlsx = sync_chart_doc_to_xlsx_bytes(&chart_doc.root)?;
+                                    let synced_xlsx =
+                                        sync_chart_doc_to_xlsx_bytes(&chart_doc.root)?;
                                     tx.write_part(&self.package, &xp, synced_xlsx);
                                 }
                             }
@@ -2186,7 +2251,9 @@ pub(crate) fn append_slide_relationship(
                 "http://schemas.openxmlformats.org/package/2006/relationships",
             );
             XmlDocument {
-                declaration: Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
+                declaration: Some(
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
+                ),
                 root,
             }
         }
@@ -2282,7 +2349,8 @@ fn build_chart_graphic_frame_xml(shape_id: u32, spec: &ChartSpec, rel_id: &str) 
     locks.set_attr("noGrp", "1");
     c_nv_gf.children.push(XmlNode::Element(locks));
     nv.children.push(XmlNode::Element(c_nv_gf));
-    nv.children.push(XmlNode::Element(XmlElement::new("p:nvPr")));
+    nv.children
+        .push(XmlNode::Element(XmlElement::new("p:nvPr")));
     gf.children.push(XmlNode::Element(nv));
 
     let mut xfrm = XmlElement::new("p:xfrm");
@@ -2327,8 +2395,10 @@ fn c_val_el(tag: &str, val: impl Into<String>) -> XmlElement {
 fn build_str_cache_xml(wrapper_tag: &str, items: &[String]) -> XmlElement {
     let mut wrap = XmlElement::new(wrapper_tag);
     let mut lit = XmlElement::new("c:strLit");
-    lit.children
-        .push(XmlNode::Element(c_val_el("c:ptCount", items.len().to_string())));
+    lit.children.push(XmlNode::Element(c_val_el(
+        "c:ptCount",
+        items.len().to_string(),
+    )));
     for (i, s) in items.iter().enumerate() {
         let mut pt = XmlElement::new("c:pt");
         pt.set_attr("idx", i.to_string());
@@ -2347,8 +2417,10 @@ fn build_num_cache_xml(wrapper_tag: &str, vals: &[f64]) -> XmlElement {
     let mut fmt = XmlElement::new("c:formatCode");
     fmt.children.push(XmlNode::Text("General".to_string()));
     lit.children.push(XmlNode::Element(fmt));
-    lit.children
-        .push(XmlNode::Element(c_val_el("c:ptCount", vals.len().to_string())));
+    lit.children.push(XmlNode::Element(c_val_el(
+        "c:ptCount",
+        vals.len().to_string(),
+    )));
     for (i, val) in vals.iter().enumerate() {
         let mut pt = XmlElement::new("c:pt");
         pt.set_attr("idx", i.to_string());
@@ -2375,7 +2447,8 @@ fn build_chart_space_document(spec: &ChartSpec) -> XmlDocument {
         "xmlns:r",
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
     );
-    cs.children.push(XmlNode::Element(c_val_el("c:roundedCorners", "0")));
+    cs.children
+        .push(XmlNode::Element(c_val_el("c:roundedCorners", "0")));
 
     let mut chart = XmlElement::new("c:chart");
     if let Some(ref title_text) = spec.title {
@@ -2522,7 +2595,10 @@ fn build_chart_space_document(spec: &ChartSpec) -> XmlDocument {
 
         if let Some(clr) = ser.color {
             let mut sp_pr = XmlElement::new("c:spPr");
-            if matches!(spec.kind, ChartKindSpec::Line { .. } | ChartKindSpec::Scatter { .. }) {
+            if matches!(
+                spec.kind,
+                ChartKindSpec::Line { .. } | ChartKindSpec::Scatter { .. }
+            ) {
                 let mut ln = XmlElement::new("a:ln");
                 ln.set_attr("w", "28575");
                 if matches!(spec.kind, ChartKindSpec::Scatter { .. }) {
@@ -2557,7 +2633,8 @@ fn build_chart_space_document(spec: &ChartSpec) -> XmlDocument {
 
         if ser.show_data_labels {
             let mut dl = XmlElement::new("c:dLbls");
-            dl.children.push(XmlNode::Element(c_val_el("c:showVal", "1")));
+            dl.children
+                .push(XmlNode::Element(c_val_el("c:showVal", "1")));
             ser_el.children.push(XmlNode::Element(dl));
         }
 
@@ -2718,7 +2795,9 @@ fn build_chart_space_document(spec: &ChartSpec) -> XmlDocument {
     cs.children.push(XmlNode::Element(chart));
 
     XmlDocument {
-        declaration: Some("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string()),
+        declaration: Some(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>".to_string(),
+        ),
         root: cs,
     }
 }
@@ -2802,7 +2881,11 @@ fn apply_chart_value_patch_to_doc(
                     }
                     if seen_ser == patch.series_index {
                         let y_patched = if let Some(val_wrap) = ser_el.find_child_mut("val") {
-                            patch_numeric_pt_in_wrapper(val_wrap, patch.point_index, patch.new_value)
+                            patch_numeric_pt_in_wrapper(
+                                val_wrap,
+                                patch.point_index,
+                                patch.new_value,
+                            )
                         } else if let Some(y_wrap) = ser_el.find_child_mut("yVal") {
                             patch_numeric_pt_in_wrapper(y_wrap, patch.point_index, patch.new_value)
                         } else {
@@ -2843,7 +2926,8 @@ fn build_table_graphic_frame_xml(shape_id: u32, spec: &TableSpec) -> XmlElement 
     locks.set_attr("noGrp", "1");
     c_nv_gf.children.push(XmlNode::Element(locks));
     nv.children.push(XmlNode::Element(c_nv_gf));
-    nv.children.push(XmlNode::Element(XmlElement::new("p:nvPr")));
+    nv.children
+        .push(XmlNode::Element(XmlElement::new("p:nvPr")));
     gf.children.push(XmlNode::Element(nv));
 
     let total_w: i64 = spec.col_widths.iter().map(|w| w.0).sum();
@@ -3049,10 +3133,12 @@ fn apply_table_cell_patch(gf: &mut XmlElement, patch: &TableCellPatch) -> Result
         }
     }
 
-    let tr = find_nth_child_mut(tbl, "tr", patch.row)
-        .ok_or(EngineError::MissingStructure("table row index out of range"))?;
-    let tc = find_nth_child_mut(tr, "tc", patch.col)
-        .ok_or(EngineError::MissingStructure("table col index out of range"))?;
+    let tr = find_nth_child_mut(tbl, "tr", patch.row).ok_or(EngineError::MissingStructure(
+        "table row index out of range",
+    ))?;
+    let tc = find_nth_child_mut(tr, "tc", patch.col).ok_or(EngineError::MissingStructure(
+        "table col index out of range",
+    ))?;
 
     if let Some(ref text) = patch.text {
         let tx_body = tc.ensure_child_mut("a:txBody");

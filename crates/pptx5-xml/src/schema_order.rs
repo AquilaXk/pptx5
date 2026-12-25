@@ -25,7 +25,15 @@ fn child_rank_in_parent(parent_local: &str, child_local: &str) -> u16 {
         ],
         "sld" => &["cSld", "clrMapOvr", "transition", "timing", "hf"],
         "sldLayout" => &["cSld", "clrMapOvr", "transition", "timing", "hf"],
-        "sldMaster" => &["cSld", "clrMap", "sldLayoutIdLst", "transition", "timing", "hf", "txStyles"],
+        "sldMaster" => &[
+            "cSld",
+            "clrMap",
+            "sldLayoutIdLst",
+            "transition",
+            "timing",
+            "hf",
+            "txStyles",
+        ],
         "notes" => &["cSld", "clrMapOvr"],
         "cSld" => &["bg", "spTree", "custDataLst", "controls"],
         "spTree" | "grpSp" => &[
@@ -89,8 +97,17 @@ fn child_rank_in_parent(parent_local: &str, child_local: &str) -> u16 {
         ],
         "blipFill" => &["blip", "srcRect", "tile", "stretch"],
         "txBody" | "rich" => &["bodyPr", "lstStyle", "p"],
-        "bodyPr" => &["prstTxWarp", "noAutofit", "normAutofit", "spAutoFit", "scene3d", "sp3d", "flatTx"],
-        "pPr" | "defPPr" | "lvl1pPr" | "lvl2pPr" | "lvl3pPr" | "lvl4pPr" | "lvl5pPr" | "lvl6pPr" | "lvl7pPr" | "lvl8pPr" | "lvl9pPr" => &[
+        "bodyPr" => &[
+            "prstTxWarp",
+            "noAutofit",
+            "normAutofit",
+            "spAutoFit",
+            "scene3d",
+            "sp3d",
+            "flatTx",
+        ],
+        "pPr" | "defPPr" | "lvl1pPr" | "lvl2pPr" | "lvl3pPr" | "lvl4pPr" | "lvl5pPr"
+        | "lvl6pPr" | "lvl7pPr" | "lvl8pPr" | "lvl9pPr" => &[
             "lnSpc",
             "spcBef",
             "spcAft",
@@ -178,7 +195,11 @@ pub fn canonicalize_ooxml_element(el: &mut XmlElement) {
         XmlNode::Text(t) => t.trim().is_empty(),
     });
 
-    if has_only_elements_or_ws && parent_local != "spTree" && parent_local != "grpSp" && parent_local != "p" {
+    if has_only_elements_or_ws
+        && parent_local != "spTree"
+        && parent_local != "grpSp"
+        && parent_local != "p"
+    {
         el.children.sort_by_key(|n| match n {
             XmlNode::Element(c) => child_rank_in_parent(&parent_local, c.local_name()),
             XmlNode::Text(_) => 0,

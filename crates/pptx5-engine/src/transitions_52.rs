@@ -451,7 +451,11 @@ pub fn composite_transition_52_surfaces(
 
             let chosen = match preset {
                 TransitionPreset52::None | TransitionPreset52::Cut => {
-                    if t < 0.5 { pa } else { pb }
+                    if t < 0.5 {
+                        pa
+                    } else {
+                        pb
+                    }
                 }
                 TransitionPreset52::Fade
                 | TransitionPreset52::Prestige
@@ -477,7 +481,11 @@ pub fn composite_transition_52_surfaces(
                         TransitionDir::Down => ny,
                         TransitionDir::Up => 1.0 - ny,
                     };
-                    if coord <= t { pb } else { pa }
+                    if coord <= t {
+                        pb
+                    } else {
+                        pa
+                    }
                 }
                 TransitionPreset52::Push | TransitionPreset52::Conveyor => {
                     let dx = match direction {
@@ -505,18 +513,31 @@ pub fn composite_transition_52_surfaces(
                 | TransitionPreset52::Curtains
                 | TransitionPreset52::Window => {
                     let dist = (nx - 0.5).abs() * 2.0;
-                    if dist <= t { pb } else { pa }
+                    if dist <= t {
+                        pb
+                    } else {
+                        pa
+                    }
                 }
                 TransitionPreset52::ShapeCircle
                 | TransitionPreset52::Zoom
                 | TransitionPreset52::Flythrough
                 | TransitionPreset52::Warp => {
-                    let r = ((nx - 0.5).powi(2) + (ny - 0.5).powi(2)).sqrt() * std::f64::consts::SQRT_2;
-                    if r <= t { pb } else { pa }
+                    let r =
+                        ((nx - 0.5).powi(2) + (ny - 0.5).powi(2)).sqrt() * std::f64::consts::SQRT_2;
+                    if r <= t {
+                        pb
+                    } else {
+                        pa
+                    }
                 }
                 TransitionPreset52::ShapeDiamond => {
                     let d = (nx - 0.5).abs() + (ny - 0.5).abs();
-                    if d <= t { pb } else { pa }
+                    if d <= t {
+                        pb
+                    } else {
+                        pa
+                    }
                 }
                 TransitionPreset52::ShapePlus | TransitionPreset52::Plus => {
                     if (nx - 0.5).abs() * 2.0 <= t || (ny - 0.5).abs() * 2.0 <= t {
@@ -527,9 +548,15 @@ pub fn composite_transition_52_surfaces(
                 }
                 TransitionPreset52::Blinds | TransitionPreset52::RandomBars => {
                     let band = (ny * 12.0).fract();
-                    if band <= t { pb } else { pa }
+                    if band <= t {
+                        pb
+                    } else {
+                        pa
+                    }
                 }
-                TransitionPreset52::Checker | TransitionPreset52::Honeycomb | TransitionPreset52::Glitter => {
+                TransitionPreset52::Checker
+                | TransitionPreset52::Honeycomb
+                | TransitionPreset52::Glitter => {
                     let gx = (nx * 16.0).floor() as i32;
                     let gy = (ny * 12.0).floor() as i32;
                     let phase = (((gx * 73 + gy * 179).rem_euclid(97)) as f64) / 97.0;
@@ -543,28 +570,42 @@ pub fn composite_transition_52_surfaces(
                 TransitionPreset52::Comb => {
                     let row = (ny * 10.0).floor() as i32;
                     let c = if row % 2 == 0 { nx } else { 1.0 - nx };
-                    if c <= t { pb } else { pa }
+                    if c <= t {
+                        pb
+                    } else {
+                        pa
+                    }
                 }
                 TransitionPreset52::Dissolve
                 | TransitionPreset52::Random
                 | TransitionPreset52::Fracture
                 | TransitionPreset52::Shred
                 | TransitionPreset52::Crush => {
-                    let hash = (((x.wrapping_mul(374_761_393))
-                        ^ (y.wrapping_mul(668_265_263)))
+                    let hash = (((x.wrapping_mul(374_761_393)) ^ (y.wrapping_mul(668_265_263)))
                         % 10_000) as f64
                         / 10_000.0;
-                    if hash <= t { pb } else { pa }
+                    if hash <= t {
+                        pb
+                    } else {
+                        pa
+                    }
                 }
-                TransitionPreset52::Wheel | TransitionPreset52::Wedge | TransitionPreset52::Ferris => {
+                TransitionPreset52::Wheel
+                | TransitionPreset52::Wedge
+                | TransitionPreset52::Ferris => {
                     let ang = (ny - 0.5).atan2(nx - 0.5) + PI;
                     let sector_span = (2.0 * PI) / (spokes.max(1) as f64);
                     let sector_u = (ang % sector_span) / sector_span;
-                    if sector_u <= t { pb } else { pa }
+                    if sector_u <= t {
+                        pb
+                    } else {
+                        pa
+                    }
                 }
                 TransitionPreset52::Ripple | TransitionPreset52::Vortex => {
                     let dist = ((nx - 0.5).powi(2) + (ny - 0.5).powi(2)).sqrt();
-                    let wave = ((dist * 24.0 - t * 12.0).sin() * 0.015 * (1.0 - t) * wf).round() as i32;
+                    let wave =
+                        ((dist * 24.0 - t * 12.0).sin() * 0.015 * (1.0 - t) * wf).round() as i32;
                     let p_rip = sample(to, (x as i32) + wave, (y as i32) + wave);
                     lerp_px(pa, p_rip, (t * 1.4 - dist * 0.4).clamp(0.0, 1.0))
                 }
@@ -639,7 +680,10 @@ fn ensure_wav_ct(pkg: &OpcPackage, tx: &mut PartTransaction) -> Result<(), Engin
 }
 
 impl PresentationSession {
-    pub fn slide_transition_52(&self, slide_index: usize) -> Result<SlideTransition52Spec, EngineError> {
+    pub fn slide_transition_52(
+        &self,
+        slide_index: usize,
+    ) -> Result<SlideTransition52Spec, EngineError> {
         let slide_path = self
             .slide_paths
             .get(slide_index)
@@ -718,7 +762,9 @@ impl PresentationSession {
             }
             TransitionPreset52::ShapeCircle => Some(XmlElement::new("p:circle")),
             TransitionPreset52::ShapeDiamond => Some(XmlElement::new("p:diamond")),
-            TransitionPreset52::ShapePlus | TransitionPreset52::Plus => Some(XmlElement::new("p:plus")),
+            TransitionPreset52::ShapePlus | TransitionPreset52::Plus => {
+                Some(XmlElement::new("p:plus"))
+            }
             TransitionPreset52::Zoom => Some(XmlElement::new("p:zoom")),
             TransitionPreset52::Dissolve => Some(XmlElement::new("p:dissolve")),
             TransitionPreset52::Blinds => Some(XmlElement::new("p:blinds")),
@@ -901,11 +947,8 @@ mod tests {
         let tern = SmilFormulaEvaluator::eval("#ppt_x > 0.3 ? 10 : 20", &vars);
         assert!((tern - 10.0).abs() < 1e-9);
 
-        let mp = CompiledMotionPath::parse_svg_motion_path(
-            "M 0 0 C 0.1 0.2 0.3 0.2 0.4 0",
-            true,
-            0.0,
-        );
+        let mp =
+            CompiledMotionPath::parse_svg_motion_path("M 0 0 C 0.1 0.2 0.3 0.2 0.4 0", true, 0.0);
         assert!(mp.total_arc_len > 0.4);
         let (mx, _my, _mrot) = mp.sample_at(1.0);
         assert!((mx - 0.4).abs() < 1e-3);
@@ -932,7 +975,11 @@ mod tests {
                 Emu(457_200),
                 Emu(914_400),
                 Emu(457_200),
-                Some(RgbColor { r: 0x3B, g: 0x82, b: 0xF6 }),
+                Some(RgbColor {
+                    r: 0x3B,
+                    g: 0x82,
+                    b: 0xF6,
+                }),
                 Some("Play"),
             )
             .expect("btn");
@@ -944,7 +991,11 @@ mod tests {
                 Emu(1_828_800),
                 Emu(914_400),
                 Emu(914_400),
-                Some(RgbColor { r: 0x10, g: 0xB9, b: 0x81 }),
+                Some(RgbColor {
+                    r: 0x10,
+                    g: 0xB9,
+                    b: 0x81,
+                }),
                 None,
             )
             .expect("mover");
@@ -985,7 +1036,9 @@ mod tests {
             assert_eq!(read_back.duration_ms, 850);
             assert!(read_back.sound.is_some());
         }
-        let frame = sess.render_transition_52_frame(0, s1, 0.5, 48.0).expect("render tr");
+        let frame = sess
+            .render_transition_52_frame(0, s1, 0.5, 48.0)
+            .expect("render tr");
         assert!(frame.width > 0 && frame.height > 0);
     }
 }

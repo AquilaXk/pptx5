@@ -94,7 +94,11 @@ impl CameraProjector3D {
         (self.center_x + vx * scale, self.center_y + vy * scale, vz)
     }
 
-    pub fn project_contours_at_z(&self, contours: &[FlattenedContour], lz: f64) -> Vec<FlattenedContour> {
+    pub fn project_contours_at_z(
+        &self,
+        contours: &[FlattenedContour],
+        lz: f64,
+    ) -> Vec<FlattenedContour> {
         let mut out = Vec::with_capacity(contours.len());
         for c in contours {
             let mut pts = Vec::with_capacity(c.points.len());

@@ -32,15 +32,26 @@
 pub mod affine;
 pub mod bitpack;
 pub mod chart;
-pub mod numfmt;
 pub mod color_presets;
 pub mod fills_strokes;
+pub mod formula_eval;
+pub mod numfmt;
 pub mod scene3d;
+
+pub use formula_eval::{CellCoord, CellRange, ChartSheetGrid};
 pub use scene3d::*;
 pub mod omath;
 pub mod predefined_table_styles;
 pub mod table_smartart;
 pub mod text_style;
+pub mod theme_cascade;
+
+pub use theme_cascade::{
+    dark_inverted_color_map, default_ooxml_color_map, delta_e_2000,
+    generate_harmonious_accent_palette, lerp_oklab, oklab_to_rgb,
+    resolve_accessible_theme_text_color, rgb_to_cielab, rgb_to_oklab, wcag_contrast_ratio,
+    wcag_relative_luminance, CieLab, OkLab,
+};
 
 pub use affine::{AabbEmu, Affine2D};
 pub use bitpack::{
@@ -54,7 +65,6 @@ pub use chart::{
     MarkerSymbol, OfPieKind, OfPieSplitType, PlotKind, RawChartRef, SeriesFlags, TrendlineKind,
     TrendlineSpec, View3DSpec,
 };
-pub use numfmt::{excel_serial_to_ymd_hms, format_general_number, FormattedNumber, NumFmtFormatter};
 pub use color_presets::{
     lookup_preset_color, lookup_system_color, PRESET_COLOR_TABLE, SYSTEM_COLOR_DEFAULTS,
 };
@@ -67,12 +77,15 @@ pub use fills_strokes::{
     GradientKind, GradientStop, InnerShadowSpec, OuterShadowSpec, RectAlign, ReflectionSpec,
     StrokeStyle, TileFlipMode, ALL_54_PRESET_PATTERNS,
 };
-pub use predefined_table_styles::{
-    builtin_table_style_registry, lookup_builtin_table_style_meta,
-    serialize_table_styles_part_xml, synthesize_predefined_table_style, BuiltinTableFamily, PredefinedTableStyleMeta,
-    BUILTIN_OFFICE_TABLE_STYLES,
+pub use numfmt::{
+    excel_serial_to_ymd_hms, format_general_number, FormattedNumber, NumFmtFormatter,
 };
 pub use omath::{parse_omath_element, serialize_math_nodes_to_a14_xml, MathNode};
+pub use predefined_table_styles::{
+    builtin_table_style_registry, lookup_builtin_table_style_meta, serialize_table_styles_part_xml,
+    synthesize_predefined_table_style, BuiltinTableFamily, PredefinedTableStyleMeta,
+    BUILTIN_OFFICE_TABLE_STYLES,
+};
 pub use table_smartart::{
     parse_graphic_frame, parse_smartart_dsp_drawing, synthesize_builtin_office_table_style,
     synthesize_smartart_from_data_model, BorderMask, BorderSet, CellFlags, RawSmartArtRef,
@@ -354,16 +367,86 @@ impl Default for ThemePalette {
         let mut colors = BTreeMap::new();
         colors.insert("dk1".to_string(), RgbColor::BLACK);
         colors.insert("lt1".to_string(), RgbColor::WHITE);
-        colors.insert("dk2".to_string(), RgbColor::from_hex("1F497D").unwrap());
-        colors.insert("lt2".to_string(), RgbColor::from_hex("EEECE1").unwrap());
-        colors.insert("accent1".to_string(), RgbColor::from_hex("4F81BD").unwrap());
-        colors.insert("accent2".to_string(), RgbColor::from_hex("C0504D").unwrap());
-        colors.insert("accent3".to_string(), RgbColor::from_hex("9BBB59").unwrap());
-        colors.insert("accent4".to_string(), RgbColor::from_hex("8064A2").unwrap());
-        colors.insert("accent5".to_string(), RgbColor::from_hex("4BACC6").unwrap());
-        colors.insert("accent6".to_string(), RgbColor::from_hex("F79646").unwrap());
-        colors.insert("hlink".to_string(), RgbColor::from_hex("0000FF").unwrap());
-        colors.insert("folHlink".to_string(), RgbColor::from_hex("800080").unwrap());
+        colors.insert(
+            "dk2".to_string(),
+            RgbColor {
+                r: 0x1F,
+                g: 0x49,
+                b: 0x7D,
+            },
+        );
+        colors.insert(
+            "lt2".to_string(),
+            RgbColor {
+                r: 0xEE,
+                g: 0xEC,
+                b: 0xE1,
+            },
+        );
+        colors.insert(
+            "accent1".to_string(),
+            RgbColor {
+                r: 0x4F,
+                g: 0x81,
+                b: 0xBD,
+            },
+        );
+        colors.insert(
+            "accent2".to_string(),
+            RgbColor {
+                r: 0xC0,
+                g: 0x50,
+                b: 0x4D,
+            },
+        );
+        colors.insert(
+            "accent3".to_string(),
+            RgbColor {
+                r: 0x9B,
+                g: 0xBB,
+                b: 0x59,
+            },
+        );
+        colors.insert(
+            "accent4".to_string(),
+            RgbColor {
+                r: 0x80,
+                g: 0x64,
+                b: 0xA2,
+            },
+        );
+        colors.insert(
+            "accent5".to_string(),
+            RgbColor {
+                r: 0x4B,
+                g: 0xAC,
+                b: 0xC6,
+            },
+        );
+        colors.insert(
+            "accent6".to_string(),
+            RgbColor {
+                r: 0xF7,
+                g: 0x96,
+                b: 0x46,
+            },
+        );
+        colors.insert(
+            "hlink".to_string(),
+            RgbColor {
+                r: 0x00,
+                g: 0x00,
+                b: 0xFF,
+            },
+        );
+        colors.insert(
+            "folHlink".to_string(),
+            RgbColor {
+                r: 0x80,
+                g: 0x00,
+                b: 0x80,
+            },
+        );
         Self {
             colors,
             major_font: "Calibri Light".to_string(),
@@ -464,7 +547,11 @@ impl ThemePalette {
         }
     }
 
-    pub fn resolve_slot(&self, name: &str, color_map: &BTreeMap<String, String>) -> Option<RgbColor> {
+    pub fn resolve_slot(
+        &self,
+        name: &str,
+        color_map: &BTreeMap<String, String>,
+    ) -> Option<RgbColor> {
         let mapped = color_map.get(name).map(|s| s.as_str()).unwrap_or(name);
         let canonical = match mapped {
             "tx1" => "dk1",
@@ -685,9 +772,15 @@ pub fn resolve_color_with_ph(
             }
             "invGamma" => {
                 base = RgbColor {
-                    r: (srgb_u8_to_linear(base.r) * 255.0).round().clamp(0.0, 255.0) as u8,
-                    g: (srgb_u8_to_linear(base.g) * 255.0).round().clamp(0.0, 255.0) as u8,
-                    b: (srgb_u8_to_linear(base.b) * 255.0).round().clamp(0.0, 255.0) as u8,
+                    r: (srgb_u8_to_linear(base.r) * 255.0)
+                        .round()
+                        .clamp(0.0, 255.0) as u8,
+                    g: (srgb_u8_to_linear(base.g) * 255.0)
+                        .round()
+                        .clamp(0.0, 255.0) as u8,
+                    b: (srgb_u8_to_linear(base.b) * 255.0)
+                        .round()
+                        .clamp(0.0, 255.0) as u8,
                 };
             }
             "alpha" => {
@@ -951,10 +1044,7 @@ pub fn parse_paragraphs(
             continue;
         }
         let p_pr = p_el.find_child("pPr");
-        let level = p_pr
-            .and_then(|pr| pr.attr_u32("lvl"))
-            .unwrap_or(0)
-            .min(8) as u8;
+        let level = p_pr.and_then(|pr| pr.attr_u32("lvl")).unwrap_or(0).min(8) as u8;
         let p_style = p_pr
             .map(|pr| TextLevelStyle::from_ppr_xml(pr, theme, color_map))
             .unwrap_or_default();
@@ -1473,11 +1563,8 @@ mod tests {
             flip_h: false,
             flip_v: false,
         };
-        let m = Affine2D::from_group_xfrm(
-            &grp_xfrm,
-            (Emu(0), Emu(0)),
-            (Emu(1_000_000), Emu(500_000)),
-        );
+        let m =
+            Affine2D::from_group_xfrm(&grp_xfrm, (Emu(0), Emu(0)), (Emu(1_000_000), Emu(500_000)));
         let (wx, wy) = m.apply(250_000.0, 125_000.0);
         assert!((wx - 1_500_000.0).abs() < 1.0);
         assert!((wy - 750_000.0).abs() < 1.0);
@@ -1513,7 +1600,13 @@ mod tests {
         assert_eq!(format_auto_number("romanUcPeriod", 4), "IV.");
         assert_eq!(format_auto_number("alphaLcParenR", 27), "aa)");
         assert_eq!(format_auto_number("circleNumDbPlain", 3), "\u{2462}");
-        assert_eq!(map_symbol_pua_bullet('\u{F0B7}', Some("Symbol")), '\u{2022}');
-        assert_eq!(map_symbol_pua_bullet('\u{F0FC}', Some("Wingdings")), '\u{2714}');
+        assert_eq!(
+            map_symbol_pua_bullet('\u{F0B7}', Some("Symbol")),
+            '\u{2022}'
+        );
+        assert_eq!(
+            map_symbol_pua_bullet('\u{F0FC}', Some("Wingdings")),
+            '\u{2714}'
+        );
     }
 }

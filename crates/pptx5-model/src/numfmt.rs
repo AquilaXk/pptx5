@@ -15,13 +15,26 @@ enum SectionDateKind {
 pub struct NumFmtFormatter;
 
 impl NumFmtFormatter {
-    pub fn format_value(val: f64, format_code: Option<&str>, fallback_percent: bool) -> FormattedNumber {
+    pub fn format_value(
+        val: f64,
+        format_code: Option<&str>,
+        fallback_percent: bool,
+    ) -> FormattedNumber {
         let raw_code = match format_code {
-            Some(s) if !s.trim().is_empty() && !s.trim().eq_ignore_ascii_case("General") => s.trim(),
+            Some(s) if !s.trim().is_empty() && !s.trim().eq_ignore_ascii_case("General") => {
+                s.trim()
+            }
             _ => {
                 if fallback_percent {
                     return FormattedNumber {
-                        text: format!("{:.0}%", val * if val.abs() <= 1.0001 && val != 0.0 { 100.0 } else { 1.0 }),
+                        text: format!(
+                            "{:.0}%",
+                            val * if val.abs() <= 1.0001 && val != 0.0 {
+                                100.0
+                            } else {
+                                1.0
+                            }
+                        ),
                         override_color: None,
                     };
                 }
@@ -170,9 +183,27 @@ fn strip_condition_and_color_tokens(section: &str) -> (String, Option<RgbColor>)
                         "red" => color = Some(RgbColor { r: 255, g: 0, b: 0 }),
                         "blue" => color = Some(RgbColor { r: 0, g: 0, b: 255 }),
                         "green" => color = Some(RgbColor { r: 0, g: 128, b: 0 }),
-                        "yellow" => color = Some(RgbColor { r: 255, g: 255, b: 0 }),
-                        "magenta" => color = Some(RgbColor { r: 255, g: 0, b: 255 }),
-                        "cyan" => color = Some(RgbColor { r: 0, g: 255, b: 255 }),
+                        "yellow" => {
+                            color = Some(RgbColor {
+                                r: 255,
+                                g: 255,
+                                b: 0,
+                            })
+                        }
+                        "magenta" => {
+                            color = Some(RgbColor {
+                                r: 255,
+                                g: 0,
+                                b: 255,
+                            })
+                        }
+                        "cyan" => {
+                            color = Some(RgbColor {
+                                r: 0,
+                                g: 255,
+                                b: 255,
+                            })
+                        }
                         "black" => color = Some(RgbColor::BLACK),
                         "white" => color = Some(RgbColor::WHITE),
                         _ => {}
@@ -212,7 +243,11 @@ fn detect_date_tokens(clean: &str) -> SectionDateKind {
     if has_num_ph {
         return SectionDateKind::None;
     }
-    if unquoted.contains('y') || unquoted.contains('d') || unquoted.contains('m') || unquoted.contains('h') {
+    if unquoted.contains('y')
+        || unquoted.contains('d')
+        || unquoted.contains('m')
+        || unquoted.contains('h')
+    {
         SectionDateKind::DateTime
     } else {
         SectionDateKind::None
@@ -255,8 +290,18 @@ fn format_excel_serial_date(serial: f64, pat: &str) -> String {
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
     const MON_LONG: [&str; 12] = [
-        "January", "February", "March", "April", "May", "June", "July", "August", "September",
-        "October", "November", "December",
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
     ];
 
     let has_ampm = pat.to_ascii_lowercase().contains("am/pm");
@@ -338,7 +383,11 @@ fn format_excel_serial_date(serial: f64, pat: &str) -> String {
                 'h' => {
                     let disp_h = if has_ampm {
                         let h12 = hh % 12;
-                        if h12 == 0 { 12 } else { h12 }
+                        if h12 == 0 {
+                            12
+                        } else {
+                            h12
+                        }
                     } else {
                         hh
                     };
@@ -445,12 +494,12 @@ fn format_numeric_section(raw_val: f64, clean: &str, auto_minus: bool) -> String
             .nth(1)
             .map(|d| d.chars().filter(|&c| matches!(c, '0' | '#')).count())
             .unwrap_or(2);
-        let exp = if v == 0.0 { 0i32 } else { v.log10().floor() as i32 };
-        let mant = if v == 0.0 {
-            0.0
+        let exp = if v == 0.0 {
+            0i32
         } else {
-            v / 10.0f64.powi(exp)
+            v.log10().floor() as i32
         };
+        let mant = if v == 0.0 { 0.0 } else { v / 10.0f64.powi(exp) };
         let sign = if auto_minus && raw_val < 0.0 { "-" } else { "" };
         let e_sign = if exp >= 0 { "+" } else { "-" };
         return format!(

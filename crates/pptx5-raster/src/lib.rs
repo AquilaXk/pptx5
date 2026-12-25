@@ -33,27 +33,60 @@
 
 pub mod background_shader;
 pub mod blip_filters;
-pub mod shape3d_shader;
+pub mod canvas_svg_painter;
+pub mod color_management;
+pub mod effects_pipeline;
+
+pub use color_management::{
+    apply_bayer4x4_dither, compare_raster_surfaces, convert_working_space_to_srgb,
+    parse_icc_profile_header, quantize_surface_median_cut, IccProfileHeader, QuantizedPaletteImage,
+    RgbWorkingSpace, SurfaceParityMetrics,
+};
+
+pub use canvas_svg_painter::{
+    draw_sdf_capsule_line, draw_sdf_ring_arc, draw_sdf_rounded_rect, fill_alpha_checkerboard,
+    resample_rgba_image, sample_conic_gradient, sdf_capsule, sdf_rounded_rect, sdf_to_coverage_q8,
+    ImageResampleFilter,
+};
 pub mod image_codecs;
 pub mod png_codec;
+pub mod shape3d_shader;
+pub mod swar_blend;
 pub mod vector_media;
 pub mod webgpu_batch;
 
 pub use background_shader::{evaluate_gradient_t, remap_gradient_tile_uv, SlideBackgroundShader};
-pub use image_codecs::decode_image_rgba_sized;
 pub use blip_filters::{apply_blip_filter_chain, compute_aspect_fitted_subrect};
-pub use shape3d_shader::{build_camera_projector_for_shape, evaluate_blinn_phong_rgb};
-use shape3d_shader::render_3d_shape_subpath;
-pub use image_codecs::{decode_bmp_rgba, decode_gif_rgba, decode_image_rgba, decode_jpeg_rgba, decode_tiff_rgba};
-pub use vector_media::{decode_emf_rgba, decode_emf_rgba_sized, decode_svg_rgba, decode_svg_rgba_sized, decode_wmf_rgba, decode_wmf_rgba_sized};
+pub use effects_pipeline::{
+    apply_bevel_3d_shading_in_place, apply_blip_color_transforms, apply_glow_onto_surface,
+    apply_inner_shadow_in_place, apply_reflection_onto_surface, apply_soft_edge_in_place,
+    blur_alpha_channel_q16, blur_rgba_buffer_q16, build_gaussian_kernel_q16,
+    composite_effect_layer_onto_surface, compute_interior_distance_field, BlipColorTransform,
+    EffectStackConfig,
+};
+pub use image_codecs::decode_image_rgba_sized;
+pub use image_codecs::{
+    decode_bmp_rgba, decode_gif_rgba, decode_image_rgba, decode_jpeg_rgba, decode_tiff_rgba,
+};
 pub use png_codec::{decode_png_rgba, encode_png_rgba, DecodedImage};
+use shape3d_shader::render_3d_shape_subpath;
+pub use shape3d_shader::{build_camera_projector_for_shape, evaluate_blinn_phong_rgb};
+pub use swar_blend::{
+    blend_pixel_op, blend_premul_span_swar_2x, composite_msaa4x4_span, dilate_tile_bitboard_1,
+    iter_dirty_tile_scissors, BlendOp, ClipMaskRow, Msaa4x4Mask, PremulRgba,
+};
+pub use vector_media::{
+    decode_emf_rgba, decode_emf_rgba_sized, decode_svg_rgba, decode_svg_rgba_sized,
+    decode_wmf_rgba, decode_wmf_rgba_sized,
+};
 pub use webgpu_batch::{compile_webgpu_batch, WebGpuBatchBuffer, WGSL_SLIDE_SHADER};
 
 use pptx5_geom::{FlattenedContour, PathArena, SubpathShade};
 use pptx5_layout::{CompiledTextLayout, DecorationKind, TextDecorationQuad};
 use pptx5_model::{
-    sample_pattern_bit, Affine2D, ArrowEndKind, ArrowShape, BlipColorEffects, BlipFillSpec, CompoundLineKind, DashPreset, Emu, FillStyle,
-    GradientKind, GradientStop, OuterShadowSpec, PackedRgba, PixelScissor, RgbColor, StrokeStyle, TileFlipMode, UnderlineKind,
+    sample_pattern_bit, Affine2D, ArrowEndKind, ArrowShape, BlipColorEffects, BlipFillSpec,
+    CompoundLineKind, DashPreset, Emu, FillStyle, GradientKind, GradientStop, OuterShadowSpec,
+    PackedRgba, PixelScissor, RgbColor, StrokeStyle, TileFlipMode, UnderlineKind,
 };
 use pptx5_opc::OpcError;
 use pptx5_query::{ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable};
@@ -134,7 +167,6 @@ impl<'a> PaintShader<'a> {
         }
     }
 }
-
 
 pub(crate) fn apply_blip_color_effects(px: PackedRgba, eff: &BlipColorEffects) -> PackedRgba {
     if eff.is_identity() || px.a() == 0 {
@@ -320,7 +352,12 @@ impl RasterSurface {
         encode_png_rgba(self.width, self.height, &self.pixels)
     }
 
-    pub(crate) fn fill_edges(&mut self, edges: &[DirectedEdge], even_odd: bool, shader: &PaintShader<'_>) {
+    pub(crate) fn fill_edges(
+        &mut self,
+        edges: &[DirectedEdge],
+        even_odd: bool,
+        shader: &PaintShader<'_>,
+    ) {
         if edges.is_empty() || self.width == 0 || self.height == 0 {
             return;
         }
@@ -339,9 +376,13 @@ impl RasterSurface {
             return;
         }
         let y_start = (min_y.floor() as i32).max(sc.min_y as i32) as u32;
-        let y_end = (max_y.ceil() as i32).min(sc.max_y as i32).max(sc.min_y as i32) as u32;
+        let y_end = (max_y.ceil() as i32)
+            .min(sc.max_y as i32)
+            .max(sc.min_y as i32) as u32;
         let x_lo = (min_x.floor() as i32).max(sc.min_x as i32) as usize;
-        let x_hi = (max_x.ceil() as i32).min(sc.max_x as i32).max(sc.min_x as i32) as usize;
+        let x_hi = (max_x.ceil() as i32)
+            .min(sc.max_x as i32)
+            .max(sc.min_x as i32) as usize;
         if y_start >= y_end || x_lo >= x_hi {
             return;
         }
@@ -369,7 +410,8 @@ impl RasterSurface {
                 if crossings.len() < 2 {
                     continue;
                 }
-                crossings.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                crossings
+                    .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
 
                 if even_odd {
                     let mut idx = 0;
@@ -512,8 +554,14 @@ impl RasterSurface {
         }
         let rx0 = orig_rx0.max((sc.min_x as i32) - halo).max(0) as usize;
         let ry0 = orig_ry0.max((sc.min_y as i32) - halo).max(0) as usize;
-        let rx1 = orig_rx1.min((sc.max_x as i32) + halo).min(self.width as i32).max(0) as usize;
-        let ry1 = orig_ry1.min((sc.max_y as i32) + halo).min(self.height as i32).max(0) as usize;
+        let rx1 = orig_rx1
+            .min((sc.max_x as i32) + halo)
+            .min(self.width as i32)
+            .max(0) as usize;
+        let ry1 = orig_ry1
+            .min((sc.max_y as i32) + halo)
+            .min(self.height as i32)
+            .max(0) as usize;
         if rx0 >= rx1 || ry0 >= ry1 {
             return;
         }
@@ -540,7 +588,8 @@ impl RasterSurface {
                 if crossings.len() < 2 {
                     continue;
                 }
-                crossings.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                crossings
+                    .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
                 if even_odd {
                     let mut idx = 0;
                     while idx + 1 < crossings.len() {
@@ -663,11 +712,18 @@ impl RasterSurface {
                 if crossings.len() < 2 {
                     continue;
                 }
-                crossings.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                crossings
+                    .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
                 if even_odd {
                     let mut idx = 0;
                     while idx + 1 < crossings.len() {
-                        accumulate_subspan(row_cov, rx0, rx1, crossings[idx].0, crossings[idx + 1].0);
+                        accumulate_subspan(
+                            row_cov,
+                            rx0,
+                            rx1,
+                            crossings[idx].0,
+                            crossings[idx + 1].0,
+                        );
                         idx += 2;
                     }
                 } else {
@@ -786,11 +842,18 @@ impl RasterSurface {
                 if crossings.len() < 2 {
                     continue;
                 }
-                crossings.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                crossings
+                    .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
                 if even_odd {
                     let mut idx = 0;
                     while idx + 1 < crossings.len() {
-                        accumulate_subspan(row_cov, rx0, rx1, crossings[idx].0, crossings[idx + 1].0);
+                        accumulate_subspan(
+                            row_cov,
+                            rx0,
+                            rx1,
+                            crossings[idx].0,
+                            crossings[idx + 1].0,
+                        );
                         idx += 2;
                     }
                 } else {
@@ -814,11 +877,12 @@ impl RasterSurface {
             let src_y = (ly as isize) - dy;
             for lx in 0..rw {
                 let src_x = (lx as isize) - dx;
-                let cov = if src_x >= 0 && src_x < (rw as isize) && src_y >= 0 && src_y < (rh as isize) {
-                    inside_cov[(src_y as usize) * rw + (src_x as usize)]
-                } else {
-                    0
-                };
+                let cov =
+                    if src_x >= 0 && src_x < (rw as isize) && src_y >= 0 && src_y < (rh as isize) {
+                        inside_cov[(src_y as usize) * rw + (src_x as usize)]
+                    } else {
+                        0
+                    };
                 ext_alpha[ly * rw + lx] = (((16 - cov.min(16)) as u16) * (ishdw.alpha as u16)) >> 4;
             }
         }
@@ -887,7 +951,9 @@ impl RasterSurface {
             }
             let src_y = sy1 - 1 - dy;
             let t = (dy as f64) / (refl_h.max(1) as f64);
-            let alpha_u8 = ((start_a + (end_a - start_a) * t) * 255.0).round().clamp(0.0, 255.0) as u8;
+            let alpha_u8 = ((start_a + (end_a - start_a) * t) * 255.0)
+                .round()
+                .clamp(0.0, 255.0) as u8;
             if alpha_u8 == 0 {
                 continue;
             }
@@ -976,7 +1042,10 @@ fn accumulate_subspan(cov_buf: &mut [u8], x_lo: usize, x_hi: usize, xl: f64, xr:
     }
 }
 
-pub(crate) fn build_directed_edges(contours: &[FlattenedContour], affine_px: &Affine2D) -> Vec<DirectedEdge> {
+pub(crate) fn build_directed_edges(
+    contours: &[FlattenedContour],
+    affine_px: &Affine2D,
+) -> Vec<DirectedEdge> {
     let mut edges = Vec::new();
     for c in contours {
         if c.points.len() < 2 {
@@ -1107,7 +1176,11 @@ pub(crate) fn extrude_stroke_edges(
                     let ox = nx * off_ratio * width_px;
                     let oy = ny * off_ratio * width_px;
                     let hw = (hw_ratio * width_px).max(0.5);
-                    if let Some(quad) = segment_quad((win[0].0 + ox, win[0].1 + oy), (win[1].0 + ox, win[1].1 + oy), hw) {
+                    if let Some(quad) = segment_quad(
+                        (win[0].0 + ox, win[0].1 + oy),
+                        (win[1].0 + ox, win[1].1 + oy),
+                        hw,
+                    ) {
                         stroke_polys.push(quad);
                     }
                 }
@@ -1500,10 +1573,8 @@ fn render_compiled_text_layer(
             }
 
             if let Some(ref tst) = g.stroke {
-                let stroke_shader =
-                    PaintShader::Solid(PackedRgba::from_rgb(tst.color, tst.alpha));
-                let outline_edges =
-                    extrude_stroke_edges(contours, &glyph_world_px, tst, emu_to_px);
+                let stroke_shader = PaintShader::Solid(PackedRgba::from_rgb(tst.color, tst.alpha));
+                let outline_edges = extrude_stroke_edges(contours, &glyph_world_px, tst, emu_to_px);
                 surface.fill_edges(&outline_edges, false, &stroke_shader);
             }
         }
@@ -1572,9 +1643,14 @@ fn render_compiled_table(
     let total_w_px = (tbl.total_w_emu as f64) * emu_to_px;
     let total_h_px = (tbl.total_h_emu as f64) * emu_to_px;
 
-    if let Some(bg_shader) =
-        build_rect_fill_shader(&tbl.table_bg, &tbl_affine_px, total_w_px, total_h_px, emu_to_px, media_images)
-    {
+    if let Some(bg_shader) = build_rect_fill_shader(
+        &tbl.table_bg,
+        &tbl_affine_px,
+        total_w_px,
+        total_h_px,
+        emu_to_px,
+        media_images,
+    ) {
         let rect = FlattenedContour {
             points: vec![
                 (0.0, 0.0),
@@ -1589,17 +1665,21 @@ fn render_compiled_table(
     }
 
     for cell in &tbl.cells {
-        let cell_world_emu = node.world_affine.compose(&Affine2D::translation(
-            cell.x_emu as f64,
-            cell.y_emu as f64,
-        ));
+        let cell_world_emu = node
+            .world_affine
+            .compose(&Affine2D::translation(cell.x_emu as f64, cell.y_emu as f64));
         let cell_affine_px = cell_world_emu.scaled_to_pixels(emu_to_px);
         let cw_px = (cell.w_emu as f64) * emu_to_px;
         let ch_px = (cell.h_emu as f64) * emu_to_px;
 
-        if let Some(cell_shader) =
-            build_rect_fill_shader(&cell.fill, &cell_affine_px, cw_px, ch_px, emu_to_px, media_images)
-        {
+        if let Some(cell_shader) = build_rect_fill_shader(
+            &cell.fill,
+            &cell_affine_px,
+            cw_px,
+            ch_px,
+            emu_to_px,
+            media_images,
+        ) {
             let rect = FlattenedContour {
                 points: vec![(0.0, 0.0), (cw_px, 0.0), (cw_px, ch_px), (0.0, ch_px)],
                 closed: true,
@@ -1667,8 +1747,7 @@ fn render_compiled_table(
             closed: false,
         };
         let edges = extrude_stroke_edges(&[line], &tbl_affine_px, &seg.stroke, emu_to_px);
-        let shader =
-            PaintShader::Solid(PackedRgba::from_rgb(seg.stroke.color, seg.stroke.alpha));
+        let shader = PaintShader::Solid(PackedRgba::from_rgb(seg.stroke.color, seg.stroke.alpha));
         surface.fill_edges(&edges, false, &shader);
     }
 }
@@ -1743,6 +1822,46 @@ fn render_compiled_chart(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CanvasRoundingMode {
+    /// Exact OOXML EMU-to-pixel rounding (`round(emu * dpi / 914400.0)`), matching PowerPoint (`1280x720` at 96 DPI).
+    #[default]
+    ExactOoxml,
+    /// LibreOffice PDF-path rounding: EMU -> 1/100 mm (`round(emu / 360.0)`) -> points -> `ceil(pt * dpi / 72.0)`.
+    PdfCeil100thMm,
+}
+
+#[inline]
+pub fn compute_canvas_dimensions(
+    slide_size: (Emu, Emu),
+    dpi: f64,
+    mode: CanvasRoundingMode,
+) -> (u32, u32) {
+    let safe_dpi = sanitize_render_dpi(dpi);
+    let (raw_w, raw_h) = match mode {
+        CanvasRoundingMode::ExactOoxml => {
+            let emu_to_px = safe_dpi / 914_400.0;
+            (
+                ((slide_size.0 .0.max(1) as f64) * emu_to_px)
+                    .round()
+                    .clamp(1.0, 16_384.0) as u32,
+                ((slide_size.1 .0.max(1) as f64) * emu_to_px)
+                    .round()
+                    .clamp(1.0, 16_384.0) as u32,
+            )
+        }
+        CanvasRoundingMode::PdfCeil100thMm => {
+            let mm100_to_px = |emu: i64| -> u32 {
+                let mm100 = ((emu.max(1) as f64) / 360.0).round();
+                let pt = mm100 * (72.0 / 2540.0);
+                (pt * (safe_dpi / 72.0)).ceil().clamp(1.0, 16_384.0) as u32
+            };
+            (mm100_to_px(slide_size.0 .0), mm100_to_px(slide_size.1 .0))
+        }
+    };
+    clamp_surface_dims(raw_w, raw_h)
+}
+
 pub fn rasterize_compiled_scene(
     slide_size: (Emu, Emu),
     background: RgbColor,
@@ -1752,10 +1871,8 @@ pub fn rasterize_compiled_scene(
     dpi: f64,
 ) -> RasterSurface {
     let safe_dpi = sanitize_render_dpi(dpi);
-    let emu_to_px = safe_dpi / 914_400.0;
-    let raw_w = ((slide_size.0 .0.max(1) as f64) * emu_to_px).round().clamp(1.0, 16_384.0) as u32;
-    let raw_h = ((slide_size.1 .0.max(1) as f64) * emu_to_px).round().clamp(1.0, 16_384.0) as u32;
-    let (width, height) = clamp_surface_dims(raw_w, raw_h);
+    let (width, height) =
+        compute_canvas_dimensions(slide_size, safe_dpi, CanvasRoundingMode::ExactOoxml);
     let mut surface = RasterSurface::new(width, height, PackedRgba::from_rgb(background, 255));
     let full_sc = PixelScissor::full(width, height);
     rasterize_compiled_scene_into_scissor(
@@ -1779,10 +1896,8 @@ pub fn rasterize_compiled_scene_with_bg_shader(
     dpi: f64,
 ) -> RasterSurface {
     let safe_dpi = sanitize_render_dpi(dpi);
-    let emu_to_px = safe_dpi / 914_400.0;
-    let raw_w = ((slide_size.0 .0.max(1) as f64) * emu_to_px).round().clamp(1.0, 16_384.0) as u32;
-    let raw_h = ((slide_size.1 .0.max(1) as f64) * emu_to_px).round().clamp(1.0, 16_384.0) as u32;
-    let (width, height) = clamp_surface_dims(raw_w, raw_h);
+    let (width, height) =
+        compute_canvas_dimensions(slide_size, safe_dpi, CanvasRoundingMode::ExactOoxml);
     let fallback = bg_shader.flat_color_or_fallback();
     let mut surface = RasterSurface::new(width, height, PackedRgba::from_rgb(fallback, 255));
     let full_sc = PixelScissor::full(width, height);
@@ -1838,7 +1953,15 @@ pub fn rasterize_compiled_scene_into_scissor(
         return;
     }
     surface.clear_scissor(clamped, PackedRgba::from_rgb(background, 255));
-    rasterize_compiled_scene_overlay(surface, background, nodes, arena, media_images, dpi, clamped);
+    rasterize_compiled_scene_overlay(
+        surface,
+        background,
+        nodes,
+        arena,
+        media_images,
+        dpi,
+        clamped,
+    );
 }
 
 pub fn rasterize_compiled_scene_overlay(
@@ -1886,20 +2009,21 @@ pub fn rasterize_compiled_scene_overlay(
         let affine_px = node.world_affine.scaled_to_pixels(emu_to_px);
 
         if let Some(pref) = node.path_ref {
-            let (inv_local, local_w, local_h) = if let Some((ref ovr_aff, ovr_sz)) = node.fill_space_override {
-                let ovr_px = ovr_aff.scaled_to_pixels(emu_to_px);
-                (
-                    ovr_px.invert().unwrap_or(Affine2D::IDENTITY),
-                    (ovr_sz.0 .0 as f64) * emu_to_px,
-                    (ovr_sz.1 .0 as f64) * emu_to_px,
-                )
-            } else {
-                (
-                    affine_px.invert().unwrap_or(Affine2D::IDENTITY),
-                    (node.local_size.0 .0 as f64) * emu_to_px,
-                    (node.local_size.1 .0 as f64) * emu_to_px,
-                )
-            };
+            let (inv_local, local_w, local_h) =
+                if let Some((ref ovr_aff, ovr_sz)) = node.fill_space_override {
+                    let ovr_px = ovr_aff.scaled_to_pixels(emu_to_px);
+                    (
+                        ovr_px.invert().unwrap_or(Affine2D::IDENTITY),
+                        (ovr_sz.0 .0 as f64) * emu_to_px,
+                        (ovr_sz.1 .0 as f64) * emu_to_px,
+                    )
+                } else {
+                    (
+                        affine_px.invert().unwrap_or(Affine2D::IDENTITY),
+                        (node.local_size.0 .0 as f64) * emu_to_px,
+                        (node.local_size.1 .0 as f64) * emu_to_px,
+                    )
+                };
 
             if let Some(ref shdw) = node.shadow {
                 let fill_alpha: u8 = match &node.fill {
@@ -1914,8 +2038,7 @@ pub fn rasterize_compiled_scene_overlay(
                 if fill_alpha > 0 {
                     let mut eff_shdw = *shdw;
                     if fill_alpha < 255 {
-                        eff_shdw.alpha =
-                            (((shdw.alpha as u32) * (fill_alpha as u32)) / 255) as u8;
+                        eff_shdw.alpha = (((shdw.alpha as u32) * (fill_alpha as u32)) / 255) as u8;
                     }
                     for &span in arena.subpaths_of(pref) {
                         if span.flags.shade() != SubpathShade::None {
@@ -1945,7 +2068,12 @@ pub fn rasterize_compiled_scene_overlay(
                     if span.flags.shade() != SubpathShade::None {
                         let contours = arena.flatten_subpath(span, emu_to_px, 0.25);
                         let edges = build_directed_edges(&contours, &affine_px);
-                        surface.render_outer_shadow(&edges, span.flags.is_even_odd(), &glow_shdw, emu_to_px);
+                        surface.render_outer_shadow(
+                            &edges,
+                            span.flags.is_even_odd(),
+                            &glow_shdw,
+                            emu_to_px,
+                        );
                     }
                 }
             }
@@ -1960,26 +2088,36 @@ pub fn rasterize_compiled_scene_overlay(
                 let shade = span.flags.shade();
 
                 if shade != SubpathShade::None {
-                    let filtered_blip_storage: Option<(DecodedImage, BlipFillSpec)> = match &node.fill {
-                        FillStyle::Blip(blip) if !blip.filter_chain.is_empty() => {
-                            media_images.get(&blip.rel_id).map(|img| {
-                                let filtered = apply_blip_filter_chain(img, &blip.filter_chain, emu_to_px);
-                                let mut clean_spec = blip.clone();
-                                clean_spec.effects = BlipColorEffects::default();
-                                clean_spec.filter_chain = Vec::new();
-                                (filtered, clean_spec)
-                            })
-                        }
-                        _ => None,
-                    };
+                    let filtered_blip_storage: Option<(DecodedImage, BlipFillSpec)> =
+                        match &node.fill {
+                            FillStyle::Blip(blip) if !blip.filter_chain.is_empty() => {
+                                media_images.get(&blip.rel_id).map(|img| {
+                                    let filtered =
+                                        apply_blip_filter_chain(img, &blip.filter_chain, emu_to_px);
+                                    let mut clean_spec = blip.clone();
+                                    clean_spec.effects = BlipColorEffects::default();
+                                    clean_spec.filter_chain = Vec::new();
+                                    (filtered, clean_spec)
+                                })
+                            }
+                            _ => None,
+                        };
 
                     let rep_rgb: RgbColor = match &node.fill {
                         FillStyle::Solid { color, .. } => *color,
                         FillStyle::Gradient { stops, .. } => {
-                            stops.first().map(|s| s.color).unwrap_or(RgbColor { r: 128, g: 128, b: 128 })
+                            stops.first().map(|s| s.color).unwrap_or(RgbColor {
+                                r: 128,
+                                g: 128,
+                                b: 128,
+                            })
                         }
                         FillStyle::Pattern { fg, .. } => *fg,
-                        _ => RgbColor { r: 140, g: 140, b: 140 },
+                        _ => RgbColor {
+                            r: 140,
+                            g: 140,
+                            b: 140,
+                        },
                     };
 
                     let maybe_shader: Option<PaintShader<'_>> = match &node.fill {
@@ -2051,7 +2189,12 @@ pub fn rasterize_compiled_scene_overlay(
                             }
                             let _ = mesh;
                             if let Some(ref ishdw) = node.extra_effects.inner_shadow {
-                                surface.render_inner_shadow(&f_edges, span.flags.is_even_odd(), ishdw, emu_to_px);
+                                surface.render_inner_shadow(
+                                    &f_edges,
+                                    span.flags.is_even_odd(),
+                                    ishdw,
+                                    emu_to_px,
+                                );
                             }
                         } else {
                             let edges = build_directed_edges(&contours, &affine_px);
@@ -2062,12 +2205,23 @@ pub fn rasterize_compiled_scene_overlay(
                                 shape_max_y = shape_max_y.max(e.y1);
                             }
                             if let Some(se_rad) = node.extra_effects.soft_edge_rad {
-                                surface.fill_edges_soft_edge(&edges, span.flags.is_even_odd(), &shader, se_rad, emu_to_px);
+                                surface.fill_edges_soft_edge(
+                                    &edges,
+                                    span.flags.is_even_odd(),
+                                    &shader,
+                                    se_rad,
+                                    emu_to_px,
+                                );
                             } else {
                                 surface.fill_edges(&edges, span.flags.is_even_odd(), &shader);
                             }
                             if let Some(ref ishdw) = node.extra_effects.inner_shadow {
-                                surface.render_inner_shadow(&edges, span.flags.is_even_odd(), ishdw, emu_to_px);
+                                surface.render_inner_shadow(
+                                    &edges,
+                                    span.flags.is_even_odd(),
+                                    ishdw,
+                                    emu_to_px,
+                                );
                             }
                         }
                     }
@@ -2075,7 +2229,8 @@ pub fn rasterize_compiled_scene_overlay(
 
                 if span.flags.is_stroked() {
                     if let Some(ref st) = node.stroke {
-                        let stroke_edges = extrude_stroke_edges(&contours, &affine_px, st, emu_to_px);
+                        let stroke_edges =
+                            extrude_stroke_edges(&contours, &affine_px, st, emu_to_px);
                         let stroke_shader =
                             PaintShader::Solid(PackedRgba::from_rgb(st.color, st.alpha));
                         surface.fill_edges(&stroke_edges, false, &stroke_shader);
@@ -2113,27 +2268,6 @@ pub fn rasterize_compiled_scene_overlay(
     surface.scissor = prev_scissor;
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn png_roundtrip_preserves_exact_rgba_pixels() {
-        let pixels = vec![
-            PackedRgba::new(30, 136, 229, 255),
-            PackedRgba::new(255, 255, 255, 255),
-            PackedRgba::new(0, 0, 0, 128),
-            PackedRgba::new(220, 50, 47, 255),
-        ];
-        let encoded = encode_png_rgba(2, 2, &pixels).unwrap();
-        let decoded = decode_png_rgba(&encoded).unwrap();
-        assert_eq!(decoded.width, 2);
-        assert_eq!(decoded.height, 2);
-        assert_eq!(decoded.pixels, pixels);
-    }
-}
-
-
 #[inline]
 pub fn sanitize_render_dpi(dpi: f64) -> f64 {
     if !dpi.is_finite() || dpi <= 0.0 {
@@ -2155,5 +2289,25 @@ pub fn clamp_surface_dims(width: u32, height: u32) -> (u32, u32) {
         let sw = ((w as f64) * scale).floor().max(1.0) as u32;
         let sh = ((h as f64) * scale).floor().max(1.0) as u32;
         (sw, sh)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn png_roundtrip_preserves_exact_rgba_pixels() {
+        let pixels = vec![
+            PackedRgba::new(30, 136, 229, 255),
+            PackedRgba::new(255, 255, 255, 255),
+            PackedRgba::new(0, 0, 0, 128),
+            PackedRgba::new(220, 50, 47, 255),
+        ];
+        let encoded = encode_png_rgba(2, 2, &pixels).unwrap();
+        let decoded = decode_png_rgba(&encoded).unwrap();
+        assert_eq!(decoded.width, 2);
+        assert_eq!(decoded.height, 2);
+        assert_eq!(decoded.pixels, pixels);
     }
 }

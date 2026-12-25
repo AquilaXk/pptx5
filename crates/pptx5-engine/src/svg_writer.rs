@@ -115,8 +115,12 @@ fn resolve_svg_box_fill(
                     defs.push_str("</radialGradient>");
                 }
                 GradientKind::TiledPathRect { fill_to_rect, .. } => {
-                    let cx = ((fill_to_rect.left_100k + (100_000 - fill_to_rect.right_100k)) as f64) / 2000.0;
-                    let cy = ((fill_to_rect.top_100k + (100_000 - fill_to_rect.bottom_100k)) as f64) / 2000.0;
+                    let cx = ((fill_to_rect.left_100k + (100_000 - fill_to_rect.right_100k))
+                        as f64)
+                        / 2000.0;
+                    let cy = ((fill_to_rect.top_100k + (100_000 - fill_to_rect.bottom_100k))
+                        as f64)
+                        / 2000.0;
                     defs.push_str(&format!(
                         "<radialGradient id=\"{}\" cx=\"{:.1}%\" cy=\"{:.1}%\" r=\"72%\">",
                         gid, cx, cy
@@ -154,8 +158,12 @@ fn resolve_svg_box_fill(
                     defs.push_str("</radialGradient>");
                 }
                 GradientKind::FocalCircle { fill_to_rect, .. } => {
-                    let cx = ((fill_to_rect.left_100k + (100_000 - fill_to_rect.right_100k)) as f64) / 2000.0;
-                    let cy = ((fill_to_rect.top_100k + (100_000 - fill_to_rect.bottom_100k)) as f64) / 2000.0;
+                    let cx = ((fill_to_rect.left_100k + (100_000 - fill_to_rect.right_100k))
+                        as f64)
+                        / 2000.0;
+                    let cy = ((fill_to_rect.top_100k + (100_000 - fill_to_rect.bottom_100k))
+                        as f64)
+                        / 2000.0;
                     defs.push_str(&format!(
                         "<radialGradient id=\"{}\" cx=\"{:.1}%\" cy=\"{:.1}%\" r=\"100%\">",
                         gid, cx, cy
@@ -484,8 +492,7 @@ fn render_chart_node_svg(
                                 ));
                             }
                             if let Some(da) = st.dash.svg_dasharray(sw) {
-                                stroke_attrs
-                                    .push_str(&format!(" stroke-dasharray=\"{}\"", da));
+                                stroke_attrs.push_str(&format!(" stroke-dasharray=\"{}\"", da));
                             }
                         }
                     }
@@ -531,11 +538,28 @@ pub fn render_compiled_scene_to_svg(
 
     for node in nodes {
         if let Some(ref tbl) = node.table {
-            render_table_node_svg(node, tbl, scale, raw_media_map, &mut defs, &mut body, &mut def_seq);
+            render_table_node_svg(
+                node,
+                tbl,
+                scale,
+                raw_media_map,
+                &mut defs,
+                &mut body,
+                &mut def_seq,
+            );
             continue;
         }
         if let Some(ref chart) = node.chart {
-            render_chart_node_svg(node, chart, arena, scale, raw_media_map, &mut defs, &mut body, &mut def_seq);
+            render_chart_node_svg(
+                node,
+                chart,
+                arena,
+                scale,
+                raw_media_map,
+                &mut defs,
+                &mut body,
+                &mut def_seq,
+            );
             continue;
         }
 

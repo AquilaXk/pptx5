@@ -215,7 +215,8 @@ pub fn can_break_between_with_korean(
         if next.has(BreakClassBits::KINSOKU_NO_START) || prev.has(BreakClassBits::KINSOKU_NO_END) {
             return false;
         }
-        if prev.has(BreakClassBits::SPACE | BreakClassBits::TAB | BreakClassBits::BREAK_AFTER_PUNCT) {
+        if prev.has(BreakClassBits::SPACE | BreakClassBits::TAB | BreakClassBits::BREAK_AFTER_PUNCT)
+        {
             return true;
         }
         if prev.has(BreakClassBits::HANGUL_SYLLABLE) || next.has(BreakClassBits::HANGUL_SYLLABLE) {

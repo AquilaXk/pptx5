@@ -32,7 +32,13 @@
 //! bounded element depth and node budgets, and iterative heap-stack serialization.
 
 pub mod schema_order;
+pub mod swar_scan;
 pub use schema_order::canonicalize_ooxml_element;
+pub use swar_scan::{
+    byte_offset_to_line_col, decode_xml_entities_fast, parse_hex_rgb24_fast, parse_i64_fast,
+    prescan_xml_swar, swar_find_any3, swar_find_byte, swar_find_either2, swar_scan_name_end,
+    swar_skip_ws, TagBloom64, XmlSwarStats,
+};
 
 use std::fmt;
 
@@ -385,7 +391,10 @@ pub fn escape_xml_text(s: &str) -> String {
 }
 
 pub fn escape_xml_attr(s: &str) -> String {
-    if !s.bytes().any(|b| b == b'&' || b == b'<' || b == b'>' || b == b'"') {
+    if !s
+        .bytes()
+        .any(|b| b == b'&' || b == b'<' || b == b'>' || b == b'"')
+    {
         return s.to_string();
     }
     let mut out = String::with_capacity(s.len() + 8);
@@ -446,7 +455,9 @@ impl<'a> Parser<'a> {
     fn bump_node_budget(&mut self) -> Result<(), XmlError> {
         self.node_count += 1;
         if self.node_count > self.max_nodes {
-            return Err(XmlError::LimitExceeded("xml node count exceeds MAX_XML_NODES"));
+            return Err(XmlError::LimitExceeded(
+                "xml node count exceeds MAX_XML_NODES",
+            ));
         }
         Ok(())
     }
@@ -508,7 +519,9 @@ impl<'a> Parser<'a> {
 
         self.skip_ws();
         if self.pos >= self.bytes.len() || self.bytes[self.pos] != b'<' {
-            return Err(XmlError::Syntax("expected '<' starting element".to_string()));
+            return Err(XmlError::Syntax(
+                "expected '<' starting element".to_string(),
+            ));
         }
         self.pos += 1;
         let name = self.read_name()?.to_string();
@@ -710,7 +723,11 @@ mod tests {
     fn lut_scanner_preserves_z_order_and_attributes() {
         let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><p:spTree><p:sp id=\"1\"/><p:pic id=\"2\"/><p:grpSp id=\"3\"><a:t>X &amp; Y</a:t></p:grpSp></p:spTree>";
         let doc = parse_xml(xml).expect("valid xml");
-        let ids: Vec<&str> = doc.root.child_elements().filter_map(|e| e.attr("id")).collect();
+        let ids: Vec<&str> = doc
+            .root
+            .child_elements()
+            .filter_map(|e| e.attr("id"))
+            .collect();
         assert_eq!(ids, vec!["1", "2", "3"]);
         assert_eq!(doc.root.text_content(), "X & Y");
         assert_eq!(
@@ -721,7 +738,8 @@ mod tests {
 
     #[test]
     fn rejects_doctype_entity_control_chars_and_deep_nesting_fail_closed() {
-        let xxe = "<?xml version=\"1.0\"?><!DOCTYPE lolz [<!ENTITY lol \"boom\">]><root>&lol;</root>";
+        let xxe =
+            "<?xml version=\"1.0\"?><!DOCTYPE lolz [<!ENTITY lol \"boom\">]><root>&lol;</root>";
         assert!(matches!(
             parse_xml(xxe),
             Err(XmlError::ForbiddenConstruct(_))
@@ -752,9 +770,6 @@ mod tests {
         for _ in 0..300 {
             deep.push_str("</a>");
         }
-        assert!(matches!(
-            parse_xml(&deep),
-            Err(XmlError::LimitExceeded(_))
-        ));
+        assert!(matches!(parse_xml(&deep), Err(XmlError::LimitExceeded(_))));
     }
 }

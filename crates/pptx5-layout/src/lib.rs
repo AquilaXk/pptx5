@@ -37,36 +37,63 @@ pub mod cascade;
 pub mod cff;
 pub mod eot_mtx;
 pub mod fallback_glyphs;
+pub mod font_metrics_engine;
 pub mod font_registry;
+
+pub use font_metrics_engine::{
+    compute_justified_word_gaps, evaluate_line_break_pair, fallback_optical_kern_1000em,
+    format_ooxml_autonum, is_hanging_punctuation, is_kinsoku_no_end, is_kinsoku_no_start,
+    LineBreakOpportunity,
+};
 pub mod gpos_kern;
 pub mod gsub_shaper;
 pub use breaker::{can_break_between_with_korean, classify_char_break, KoreanWordBreak};
-pub use gsub_shaper::{has_arabic_joining_chars, map_cjk_vertical_presentation_char, shape_arabic_contextual_chars, ArabicJoinForm, GsubEngine};
+pub use gsub_shaper::{
+    has_arabic_joining_chars, map_cjk_vertical_presentation_char, shape_arabic_contextual_chars,
+    ArabicJoinForm, GsubEngine,
+};
 pub mod math_layout;
+pub mod opentype_var;
 pub mod sfnt;
+
+pub use opentype_var::{
+    apply_gvar_iup_contour, compute_variation_tuple_scalar, f2dot14_to_f64,
+    filter_lcd_subpixel_row, AvarSegmentMap, AvarTable, FvarTable, VariationAxis,
+};
+pub mod smartart_algorithms;
 pub mod smartart_engine;
 pub mod warp_layout;
+
+pub use smartart_algorithms::{
+    equalize_smartart_font_sizes, resolve_diagram_cycle_color, solve_smartart_layout,
+    DiagramColorCycleMode, PlacedSmartArtShape, SmartArtFamily, SmartArtInputNode,
+    SmartArtShapeRole,
+};
 
 pub use autofit_bst::{
     fit_paragraphs_font_size_hundredths_pt, fit_text_font_size_hundredths_pt,
     measure_multiline_block_at_size, FitBlockMeasurement, FitParagraphSpec, FitTextResult,
     FitTextSpec,
 };
-pub use bidi_rtl::{compute_visual_bidi_order, is_rtl_codepoint, mirror_rtl_bracket, paragraph_has_strong_rtl};
+pub use bidi_rtl::{
+    compute_visual_bidi_order, is_rtl_codepoint, mirror_rtl_bracket, paragraph_has_strong_rtl,
+};
 pub use breaker::{AutoNumberTracker, BreakClassBits};
 pub use cascade::{sanitize_hyperlink_url, ResolvedParaStyle, ResolvedRunStyle, TextStyleCascade};
 pub use eot_mtx::{decode_embedded_font_bytes, deobfuscate_odttf_bytes};
 pub use font_registry::{FontRegistry, GlyphCacheKey, ResolvedGlyphMetrics, SharedFontDb};
-pub use math_layout::{ShapedMathBox, SvgMathPath};
 pub use gpos_kern::KerningEngine;
+use math_layout::{emit_math_box_into_layout, shape_math_ast};
+pub use math_layout::{ShapedMathBox, SvgMathPath};
 pub use sfnt::SfntFont;
-pub use smartart_engine::{compile_smartart_diagram, DiagramDataGraph, SmartArtAlgorithmFamily, SmartArtLayoutSpec};
+pub use smartart_engine::{
+    compile_smartart_diagram, DiagramDataGraph, SmartArtAlgorithmFamily, SmartArtLayoutSpec,
+};
 pub use warp_layout::{
     compute_powerpoint_metric_line_height, format_ooxml_field_value,
-    resolve_vertical_insets_for_overflow, warp_positioned_glyphs_in_arena,
-    HeaderFooterVisibility, SlideFieldContext, POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO,
+    resolve_vertical_insets_for_overflow, warp_positioned_glyphs_in_arena, HeaderFooterVisibility,
+    SlideFieldContext, POWERPOINT_DEFAULT_LINE_HEIGHT_RATIO,
 };
-use math_layout::{emit_math_box_into_layout, shape_math_ast};
 
 use breaker::{can_break_between, resolve_next_tab_x};
 use pptx5_geom::{ArenaPathRef, PathArena};
@@ -217,10 +244,31 @@ pub fn compile_shape_text_layout(
         body_props.rot.to_degrees(),
     );
 
-    let ins_l = (body_props.l_ins.0 as f64).min(frame_w * 0.45);
-    let ins_r = (body_props.r_ins.0 as f64).min(frame_w * 0.45);
-    let ins_t = (body_props.t_ins.0 as f64).min(frame_h * 0.45);
-    let ins_b = (body_props.b_ins.0 as f64).min(frame_h * 0.45);
+    let (raw_ins_l, raw_ins_r, raw_ins_t, raw_ins_b) = match body_props.vert {
+        TextVerticalMode::Vert90 | TextVerticalMode::EaVert => (
+            body_props.t_ins.0 as f64,
+            body_props.b_ins.0 as f64,
+            body_props.r_ins.0 as f64,
+            body_props.l_ins.0 as f64,
+        ),
+        TextVerticalMode::Vert270 => (
+            body_props.b_ins.0 as f64,
+            body_props.t_ins.0 as f64,
+            body_props.l_ins.0 as f64,
+            body_props.r_ins.0 as f64,
+        ),
+        TextVerticalMode::Horz | TextVerticalMode::WordArtVert => (
+            body_props.l_ins.0 as f64,
+            body_props.r_ins.0 as f64,
+            body_props.t_ins.0 as f64,
+            body_props.b_ins.0 as f64,
+        ),
+    };
+
+    let ins_l = raw_ins_l.min(frame_w * 0.45);
+    let ins_r = raw_ins_r.min(frame_w * 0.45);
+    let ins_t = raw_ins_t.min(frame_h * 0.45);
+    let ins_b = raw_ins_b.min(frame_h * 0.45);
 
     let inner_w = (frame_w - ins_l - ins_r).max(38_100.0);
     let inner_h = (frame_h - ins_t - ins_b).max(38_100.0);
@@ -239,8 +287,7 @@ pub fn compile_shape_text_layout(
         .map(|(p_idx, p)| {
             let mut ps = cascade.resolve_paragraph(p, p_idx);
             if !p.p_style.p_mask.has(ParaPropMask::RTL) && !ps.rtl {
-                let auto_rtl =
-                    paragraph_has_strong_rtl(p.runs.iter().flat_map(|r| r.text.chars()));
+                let auto_rtl = paragraph_has_strong_rtl(p.runs.iter().flat_map(|r| r.text.chars()));
                 if auto_rtl {
                     ps.rtl = true;
                 }
@@ -463,8 +510,13 @@ fn shape_and_wrap_paragraphs(
                     * (EMU_PER_PT as f64)
                     * font_scale;
                 let m = fonts.resolve_char('x', "Caladea", None, None, rs.bold, true);
-                let shaped_mb =
-                    shape_math_ast(math_nodes, base_sz.max(12_700.0), rs.color, font_scale, fonts);
+                let shaped_mb = shape_math_ast(
+                    math_nodes,
+                    base_sz.max(12_700.0),
+                    rs.color,
+                    font_scale,
+                    fonts,
+                );
                 let adv = shaped_mb.width_emu;
                 tokens.push(ShapedToken {
                     display_ch: '\u{FFFC}',
@@ -482,13 +534,25 @@ fn shape_and_wrap_paragraphs(
             let dynamic_buf;
             let effective_text: &str = match run.field_type.as_deref() {
                 Some(ft) => {
-                    dynamic_buf = format_ooxml_field_value(ft, &run.text, slide_number.max(1), None, None, None);
+                    dynamic_buf = format_ooxml_field_value(
+                        ft,
+                        &run.text,
+                        slide_number.max(1),
+                        None,
+                        None,
+                        None,
+                    );
                     &dynamic_buf
                 }
                 None => &run.text,
             };
             let arabic_shaped_buf: Option<String> = if has_arabic_joining_chars(effective_text) {
-                Some(shape_arabic_contextual_chars(effective_text).into_iter().map(|(c, _)| c).collect())
+                Some(
+                    shape_arabic_contextual_chars(effective_text)
+                        .into_iter()
+                        .map(|(c, _)| c)
+                        .collect(),
+                )
             } else {
                 None
             };
@@ -721,8 +785,12 @@ fn wrap_paragraph_tokens(
         let asc = m.ascender_norm * ref_font_sz_emu;
         let desc = m.descender_norm * ref_font_sz_emu;
         let natural = (m.ascender_norm + m.descender_norm + m.line_gap_norm) * ref_font_sz_emu;
-        let ln_adv =
-            eval_line_advance(p_style.line_spacing, natural, ref_font_sz_emu, ln_spc_reduction);
+        let ln_adv = eval_line_advance(
+            p_style.line_spacing,
+            natural,
+            ref_font_sz_emu,
+            ln_spc_reduction,
+        );
         return vec![WrappedLine {
             tokens: Vec::new(),
             x_start_emu: if p_style.rtl { mar_r } else { first_text_x },
@@ -819,7 +887,11 @@ fn wrap_paragraph_tokens(
     let mut wrapped = Vec::with_capacity(total_lines);
 
     for (l_idx, (mut slice_toks, is_para_end)) in raw_slices.into_iter().enumerate() {
-        let lead_indent = if l_idx == 0 { first_text_x } else { cont_text_x };
+        let lead_indent = if l_idx == 0 {
+            first_text_x
+        } else {
+            cont_text_x
+        };
         let x_start = if p_style.rtl { mar_r } else { lead_indent };
         let avail_w = (col_w_emu - mar_r - lead_indent).max(0.0);
 
@@ -834,8 +906,7 @@ fn wrap_paragraph_tokens(
         {
             let chars: Vec<char> = slice_toks.iter().map(|t| t.display_ch).collect();
             let order = compute_visual_bidi_order(&chars, p_style.rtl);
-            let mut old_opts: Vec<Option<ShapedToken>> =
-                slice_toks.into_iter().map(Some).collect();
+            let mut old_opts: Vec<Option<ShapedToken>> = slice_toks.into_iter().map(Some).collect();
             let mut reordered = Vec::with_capacity(order.len());
             for (orig_idx, needs_mirror) in order {
                 if let Some(mut tok) = old_opts[orig_idx].take() {
@@ -905,7 +976,11 @@ fn wrap_paragraph_tokens(
             descent_emu: max_desc,
             line_advance_emu: ln_adv,
             space_before_emu: if l_idx == 0 { spc_bef_emu } else { 0.0 },
-            space_after_emu: if l_idx + 1 == total_lines { spc_aft_emu } else { 0.0 },
+            space_after_emu: if l_idx + 1 == total_lines {
+                spc_aft_emu
+            } else {
+                0.0
+            },
             align: p_style.align,
             is_rtl: p_style.rtl,
             is_last_in_para: is_para_end || (l_idx + 1 == total_lines),
@@ -971,7 +1046,11 @@ fn measure_columns_max_height(paras: &[TrialParagraph], num_cols: usize, target_
     let mut first_in_col = true;
     for p in paras {
         for ln in &p.lines {
-            let bef = if first_in_col { 0.0 } else { ln.space_before_emu };
+            let bef = if first_in_col {
+                0.0
+            } else {
+                ln.space_before_emu
+            };
             if !first_in_col
                 && col_idx + 1 < num_cols
                 && cur_h + bef + ln.line_advance_emu > target_col_h
@@ -1123,8 +1202,9 @@ fn emit_positioned_layout(
 
             if let Some(ref b_lead) = ln.bullet {
                 let bx_start = if ln.is_rtl {
-                    let right_anchor = (text_start_x + ln.content_w_emu + b_lead.font_size_emu * 0.35)
-                        .max(col_x_base + col_w - ln.bullet_x_emu - b_lead.total_advance_emu);
+                    let right_anchor =
+                        (text_start_x + ln.content_w_emu + b_lead.font_size_emu * 0.35)
+                            .max(col_x_base + col_w - ln.bullet_x_emu - b_lead.total_advance_emu);
                     right_anchor.min(col_x_base + col_w - b_lead.total_advance_emu)
                 } else if matches!(ln.align, TextAlign::Center | TextAlign::Right) {
                     (text_start_x - b_lead.total_advance_emu - b_lead.font_size_emu * 0.35)
@@ -1256,8 +1336,7 @@ fn emit_positioned_layout(
 
                 if rs.underline != UnderlineKind::None {
                     let u_y = glyph_y + tok.metrics.underline_pos_norm * tok.font_size_emu;
-                    let u_h = (tok.metrics.underline_thick_norm * tok.font_size_emu)
-                        .max(9_525.0)
+                    let u_h = (tok.metrics.underline_thick_norm * tok.font_size_emu).max(9_525.0)
                         * if rs.underline == UnderlineKind::Heavy {
                             1.8
                         } else {

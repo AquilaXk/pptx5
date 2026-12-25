@@ -201,7 +201,10 @@ impl PresetId {
 
     #[inline]
     pub fn from_name(name: &str) -> Option<Self> {
-        PRESET_NAMES.binary_search(&name).ok().map(|i| Self(i as u8))
+        PRESET_NAMES
+            .binary_search(&name)
+            .ok()
+            .map(|i| Self(i as u8))
     }
 
     #[inline]
@@ -211,10 +214,7 @@ impl PresetId {
 
     #[inline]
     pub fn as_str(self) -> &'static str {
-        PRESET_NAMES
-            .get(self.0 as usize)
-            .copied()
-            .unwrap_or("rect")
+        PRESET_NAMES.get(self.0 as usize).copied().unwrap_or("rect")
     }
 
     #[inline]

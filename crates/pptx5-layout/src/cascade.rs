@@ -167,8 +167,12 @@ impl<'a> TextStyleCascade<'a> {
             mar_r: merged.mar_r,
             indent: merged.indent,
             line_spacing: merged.line_spacing,
-            space_before: merged.space_before.unwrap_or(TextSpacing::PointsHundredths(0)),
-            space_after: merged.space_after.unwrap_or(TextSpacing::PointsHundredths(0)),
+            space_before: merged
+                .space_before
+                .unwrap_or(TextSpacing::PointsHundredths(0)),
+            space_after: merged
+                .space_after
+                .unwrap_or(TextSpacing::PointsHundredths(0)),
             bullet_mode: merged.bullet_mode.unwrap_or(BulletMode::None),
             bullet_color: merged.bullet_color,
             bullet_size: merged
@@ -213,13 +217,15 @@ impl<'a> TextStyleCascade<'a> {
             strike: patch.strike,
             caps: patch.caps,
             color: patch.color.unwrap_or(RgbColor::BLACK),
-            fill: patch.text_fill.unwrap_or_else(|| {
-                FillStyle::solid_opaque(patch.color.unwrap_or(RgbColor::BLACK))
-            }),
+            fill: patch
+                .text_fill
+                .unwrap_or_else(|| FillStyle::solid_opaque(patch.color.unwrap_or(RgbColor::BLACK))),
             stroke: patch.text_stroke,
             highlight: patch.highlight,
             latin_font: match patch.latin_font.as_deref() {
-                None | Some("") | Some("+mn-lt") | Some("+mn-cs") => self.theme_minor_font.to_string(),
+                None | Some("") | Some("+mn-lt") | Some("+mn-cs") => {
+                    self.theme_minor_font.to_string()
+                }
                 Some("+mj-lt") | Some("+mj-cs") => self.theme_major_font.to_string(),
                 Some(f) if f.starts_with("+mj") => self.theme_major_font.to_string(),
                 Some(f) if f.starts_with("+mn") => self.theme_minor_font.to_string(),

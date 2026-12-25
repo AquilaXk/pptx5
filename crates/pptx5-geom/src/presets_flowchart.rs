@@ -262,8 +262,7 @@ pub fn try_compile_flowchart_family(name: &str, w: f64, h: f64, arena: &mut Path
                 .close();
             sb.finish();
             let mut line = arena.begin_subpath(SubpathFlags::stroke_only());
-            line.move_to(w * 0.10, h * 0.80)
-                .line_to(w * 0.90, h * 0.80);
+            line.move_to(w * 0.10, h * 0.80).line_to(w * 0.90, h * 0.80);
             line.finish();
         }
         "flowChartOnlineStorage" => {

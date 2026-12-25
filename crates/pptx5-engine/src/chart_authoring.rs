@@ -371,10 +371,7 @@ impl CategoryChartData {
         }
     }
 
-    pub fn with_two_level_categories(
-        outer_groups: Vec<String>,
-        inner_leaves: Vec<String>,
-    ) -> Self {
+    pub fn with_two_level_categories(outer_groups: Vec<String>, inner_leaves: Vec<String>) -> Self {
         Self {
             categories: inner_leaves,
             parent_group_categories: Some(outer_groups),
@@ -524,8 +521,10 @@ fn build_ser_tx_formula(col_idx: usize, name: &str) -> XmlElement {
     let mut tx = XmlElement::new("c:tx");
     let mut sref = XmlElement::new("c:strRef");
     let col = col_letters(col_idx);
-    sref.children
-        .push(XmlNode::Element(c_text("c:f", &format!("Sheet1!${}$1", col))));
+    sref.children.push(XmlNode::Element(c_text(
+        "c:f",
+        &format!("Sheet1!${}$1", col),
+    )));
     let mut cache = XmlElement::new("c:strCache");
     cache
         .children
@@ -577,12 +576,7 @@ fn build_cat_element(data: &CategoryChartData) -> XmlElement {
     }
 
     let end_row = (n + 1).max(2);
-    if data.is_date_axis
-        && data
-            .categories
-            .iter()
-            .all(|s| s.parse::<f64>().is_ok())
-    {
+    if data.is_date_axis && data.categories.iter().all(|s| s.parse::<f64>().is_ok()) {
         let mut nref = XmlElement::new("c:numRef");
         nref.children.push(XmlNode::Element(c_text(
             "c:f",
@@ -703,8 +697,18 @@ fn build_category_plot_xml(
     val_ax_id: &str,
     ser_ax_id: Option<&str>,
 ) -> XmlElement {
-    let (plot_tag, bar_dir, grouping, shape_code, radar_style, of_pie_type, explosion, markers, smooth, wire) =
-        classify_category_plot_attrs(chart_type);
+    let (
+        plot_tag,
+        bar_dir,
+        grouping,
+        shape_code,
+        radar_style,
+        of_pie_type,
+        explosion,
+        markers,
+        smooth,
+        wire,
+    ) = classify_category_plot_attrs(chart_type);
 
     let mut plot = XmlElement::new(plot_tag);
     if let Some(of_t) = of_pie_type {
@@ -712,8 +716,7 @@ fn build_category_plot_xml(
             .push(XmlNode::Element(c_val("c:ofPieType", of_t)));
     }
     if let Some(dir) = bar_dir {
-        plot.children
-            .push(XmlNode::Element(c_val("c:barDir", dir)));
+        plot.children.push(XmlNode::Element(c_val("c:barDir", dir)));
     }
     if let Some(grp) = grouping {
         plot.children
@@ -771,8 +774,7 @@ fn build_category_plot_xml(
             let mut dl = XmlElement::new("c:dLbls");
             dl.children
                 .push(XmlNode::Element(c_val("c:showLegendKey", "0")));
-            dl.children
-                .push(XmlNode::Element(c_val("c:showVal", "1")));
+            dl.children.push(XmlNode::Element(c_val("c:showVal", "1")));
             dl.children
                 .push(XmlNode::Element(c_val("c:showCatName", "0")));
             dl.children
@@ -790,17 +792,17 @@ fn build_category_plot_xml(
             s.number_format.as_deref(),
         )));
         if plot_tag == "c:lineChart" && smooth {
-            ser.children
-                .push(XmlNode::Element(c_val("c:smooth", "1")));
+            ser.children.push(XmlNode::Element(c_val("c:smooth", "1")));
         }
         if let Some(sh) = shape_code {
-            ser.children
-                .push(XmlNode::Element(c_val("c:shape", sh)));
+            ser.children.push(XmlNode::Element(c_val("c:shape", sh)));
         }
         plot.children.push(XmlNode::Element(ser));
     }
 
-    if (grouping == Some("stacked") || grouping == Some("percentStacked")) && plot_tag == "c:barChart" {
+    if (grouping == Some("stacked") || grouping == Some("percentStacked"))
+        && plot_tag == "c:barChart"
+    {
         plot.children
             .push(XmlNode::Element(c_val("c:overlap", "100")));
     }
@@ -813,7 +815,8 @@ fn build_category_plot_xml(
             .push(XmlNode::Element(c_val("c:gapWidth", "100")));
         plot.children
             .push(XmlNode::Element(c_val("c:secondPieSize", "75")));
-        plot.children.push(XmlNode::Element(XmlElement::new("c:serLines")));
+        plot.children
+            .push(XmlNode::Element(XmlElement::new("c:serLines")));
     }
 
     if chart_type.requires_axes() {
@@ -1761,8 +1764,7 @@ fn wrap_chart_space_root(
         rpr.set_attr("sz", "1400");
         rpr.set_attr("b", "1");
         r.children.push(XmlNode::Element(rpr));
-        r.children
-            .push(XmlNode::Element(c_text("a:t", title_str)));
+        r.children.push(XmlNode::Element(c_text("a:t", title_str)));
         p.children.push(XmlNode::Element(r));
         rich.children.push(XmlNode::Element(p));
         tx.children.push(XmlNode::Element(rich));
@@ -1790,8 +1792,7 @@ fn wrap_chart_space_root(
             "c:rotY",
             &opts.rot_y_deg.to_string(),
         )));
-        v3d.children
-            .push(XmlNode::Element(c_val("c:rAngAx", "1")));
+        v3d.children.push(XmlNode::Element(c_val("c:rAngAx", "1")));
         v3d.children.push(XmlNode::Element(c_val(
             "c:perspective",
             &opts.perspective.to_string(),
@@ -1812,8 +1813,7 @@ fn wrap_chart_space_root(
         };
         leg.children
             .push(XmlNode::Element(c_val("c:legendPos", code)));
-        leg.children
-            .push(XmlNode::Element(c_val("c:overlay", "0")));
+        leg.children.push(XmlNode::Element(c_val("c:overlay", "0")));
         chart.children.push(XmlNode::Element(leg));
     }
     chart
@@ -1879,15 +1879,19 @@ pub fn build_category_chart_document_73(
         );
         plot_area.children.push(XmlNode::Element(stock_plot));
         if opts.show_data_table {
-            plot_area.children.push(XmlNode::Element(build_dtable_xml()));
+            plot_area
+                .children
+                .push(XmlNode::Element(build_dtable_xml()));
         }
-        plot_area.children.push(XmlNode::Element(build_cat_or_date_axis_xml(
-            "101",
-            "102",
-            data.is_date_axis,
-            data.category_number_format.as_deref(),
-            "b",
-        )));
+        plot_area
+            .children
+            .push(XmlNode::Element(build_cat_or_date_axis_xml(
+                "101",
+                "102",
+                data.is_date_axis,
+                data.category_number_format.as_deref(),
+                "b",
+            )));
         plot_area.children.push(XmlNode::Element(build_val_axis_xml(
             "102",
             "101",
@@ -1934,7 +1938,9 @@ pub fn build_category_chart_document_73(
     );
     plot_area.children.push(XmlNode::Element(plot_el));
     if opts.show_data_table {
-        plot_area.children.push(XmlNode::Element(build_dtable_xml()));
+        plot_area
+            .children
+            .push(XmlNode::Element(build_dtable_xml()));
     }
     if chart_type.requires_axes() {
         let is_horiz_bar = matches!(
@@ -1956,13 +1962,15 @@ pub fn build_category_chart_document_73(
                 | XlChartType::PyramidBarStacked100
         );
         let (cat_pos, val_pos) = if is_horiz_bar { ("l", "b") } else { ("b", "l") };
-        plot_area.children.push(XmlNode::Element(build_cat_or_date_axis_xml(
-            "101",
-            "102",
-            data.is_date_axis,
-            data.category_number_format.as_deref(),
-            cat_pos,
-        )));
+        plot_area
+            .children
+            .push(XmlNode::Element(build_cat_or_date_axis_xml(
+                "101",
+                "102",
+                data.is_date_axis,
+                data.category_number_format.as_deref(),
+                cat_pos,
+            )));
         plot_area.children.push(XmlNode::Element(build_val_axis_xml(
             "102",
             "101",
@@ -2031,8 +2039,12 @@ pub fn build_xy_chart_document_73(
 
         let xs: Vec<Option<f64>> = s.points.iter().map(|p| Some(p.0)).collect();
         let ys: Vec<Option<f64>> = s.points.iter().map(|p| Some(p.1)).collect();
-        ser.children
-            .push(XmlNode::Element(build_val_element("c:xVal", si * 2, &xs, None)));
+        ser.children.push(XmlNode::Element(build_val_element(
+            "c:xVal",
+            si * 2,
+            &xs,
+            None,
+        )));
         ser.children.push(XmlNode::Element(build_val_element(
             "c:yVal",
             si * 2 + 1,
@@ -2045,18 +2057,11 @@ pub fn build_xy_chart_document_73(
         )));
         scat.children.push(XmlNode::Element(ser));
     }
-    scat.children
-        .push(XmlNode::Element(c_val("c:axId", "101")));
-    scat.children
-        .push(XmlNode::Element(c_val("c:axId", "102")));
+    scat.children.push(XmlNode::Element(c_val("c:axId", "101")));
+    scat.children.push(XmlNode::Element(c_val("c:axId", "102")));
     plot_area.children.push(XmlNode::Element(scat));
     plot_area.children.push(XmlNode::Element(build_val_axis_xml(
-        "101",
-        "102",
-        "b",
-        "autoZero",
-        None,
-        false,
+        "101", "102", "b", "autoZero", None, false,
     )));
     plot_area.children.push(XmlNode::Element(build_val_axis_xml(
         "102",
@@ -2095,8 +2100,12 @@ pub fn build_bubble_chart_document_73(
         let xs: Vec<Option<f64>> = s.points.iter().map(|p| Some(p.0)).collect();
         let ys: Vec<Option<f64>> = s.points.iter().map(|p| Some(p.1)).collect();
         let bs: Vec<Option<f64>> = s.points.iter().map(|p| Some(p.2)).collect();
-        ser.children
-            .push(XmlNode::Element(build_val_element("c:xVal", si * 3, &xs, None)));
+        ser.children.push(XmlNode::Element(build_val_element(
+            "c:xVal",
+            si * 3,
+            &xs,
+            None,
+        )));
         ser.children.push(XmlNode::Element(build_val_element(
             "c:yVal",
             si * 3 + 1,
@@ -2115,18 +2124,11 @@ pub fn build_bubble_chart_document_73(
         )));
         bub.children.push(XmlNode::Element(ser));
     }
-    bub.children
-        .push(XmlNode::Element(c_val("c:axId", "101")));
-    bub.children
-        .push(XmlNode::Element(c_val("c:axId", "102")));
+    bub.children.push(XmlNode::Element(c_val("c:axId", "101")));
+    bub.children.push(XmlNode::Element(c_val("c:axId", "102")));
     plot_area.children.push(XmlNode::Element(bub));
     plot_area.children.push(XmlNode::Element(build_val_axis_xml(
-        "101",
-        "102",
-        "b",
-        "autoZero",
-        None,
-        false,
+        "101", "102", "b", "autoZero", None, false,
     )));
     plot_area.children.push(XmlNode::Element(build_val_axis_xml(
         "102",
@@ -2173,16 +2175,20 @@ pub fn build_combo_chart_document(spec: &ComboChartAuthorSpec) -> XmlDocument {
     plot_area.children.push(XmlNode::Element(prim_plot));
     plot_area.children.push(XmlNode::Element(sec_plot));
     if spec.opts.show_data_table {
-        plot_area.children.push(XmlNode::Element(build_dtable_xml()));
+        plot_area
+            .children
+            .push(XmlNode::Element(build_dtable_xml()));
     }
 
-    plot_area.children.push(XmlNode::Element(build_cat_or_date_axis_xml(
-        "101",
-        "102",
-        spec.primary_data.is_date_axis,
-        spec.primary_data.category_number_format.as_deref(),
-        "b",
-    )));
+    plot_area
+        .children
+        .push(XmlNode::Element(build_cat_or_date_axis_xml(
+            "101",
+            "102",
+            spec.primary_data.is_date_axis,
+            spec.primary_data.category_number_format.as_deref(),
+            "b",
+        )));
     plot_area.children.push(XmlNode::Element(build_val_axis_xml(
         "102",
         "101",
@@ -2222,8 +2228,7 @@ fn build_dtable_xml() -> XmlElement {
         .push(XmlNode::Element(c_val("c:showVertBorder", "1")));
     dt.children
         .push(XmlNode::Element(c_val("c:showOutline", "1")));
-    dt.children
-        .push(XmlNode::Element(c_val("c:showKeys", "1")));
+    dt.children.push(XmlNode::Element(c_val("c:showKeys", "1")));
     dt
 }
 
@@ -2484,8 +2489,7 @@ impl PresentationSession {
         let mut tx = PartTransaction::new();
         let chart_num = next_free_chart_number(&self.package, &tx);
         let chart_part_path = format!("ppt/charts/chart{}.xml", chart_num);
-        let xlsx_part_path =
-            format!("ppt/embeddings/Microsoft_Excel_Worksheet{}.xlsx", chart_num);
+        let xlsx_part_path = format!("ppt/embeddings/Microsoft_Excel_Worksheet{}.xlsx", chart_num);
 
         ensure_chart_ct_and_xlsx_default(&self.package, &mut tx, &chart_part_path)?;
         tx.write_part(&self.package, &xlsx_part_path, xlsx_bytes);
@@ -2524,15 +2528,8 @@ impl PresentationSession {
             &chart_part_path,
         )?;
 
-        let gf = build_chart_gf_element(
-            shape_id,
-            &format!("Chart {}", shape_id),
-            &rid,
-            x,
-            y,
-            cx,
-            cy,
-        );
+        let gf =
+            build_chart_gf_element(shape_id, &format!("Chart {}", shape_id), &rid, x, y, cx, cy);
         let mut doc = parse_xml(self.package.get_part_str(&slide_path)?)?;
         {
             let sp_tree = doc

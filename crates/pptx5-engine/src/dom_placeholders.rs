@@ -153,7 +153,11 @@ fn match_inherited_slot<'a>(
     None
 }
 
-fn fallback_bounds_for_kind(kind: PlaceholderKind, slide_w: Emu, slide_h: Emu) -> (Emu, Emu, Emu, Emu) {
+fn fallback_bounds_for_kind(
+    kind: PlaceholderKind,
+    slide_w: Emu,
+    slide_h: Emu,
+) -> (Emu, Emu, Emu, Emu) {
     let mx = Emu((slide_w.0 / 14).max(457_200));
     let uw = Emu((slide_w.0 - mx.0 * 2).max(914_400));
     match kind {
@@ -193,12 +197,7 @@ fn fallback_bounds_for_kind(kind: PlaceholderKind, slide_w: Emu, slide_h: Emu) -
             Emu((uw.0 / 4).max(685_800)),
             Emu(365_760),
         ),
-        PlaceholderKind::Header => (
-            mx,
-            Emu(182_880),
-            Emu((uw.0 / 3).max(914_400)),
-            Emu(365_760),
-        ),
+        PlaceholderKind::Header => (mx, Emu(182_880), Emu((uw.0 / 3).max(914_400)), Emu(365_760)),
         _ => {
             let y0 = (slide_h.0 / 12).max(365_760) + (slide_h.0 / 6).max(822_960) + 182_880;
             let h0 = (slide_h.0 - y0 - (slide_h.0 / 10).max(457_200)).max(914_400);
@@ -402,26 +401,22 @@ impl PresentationSession {
                 Some(n) => n,
                 None => continue,
             };
-            let ph_el = match nv_parent.find_child("nvPr").and_then(|np| np.find_child("ph")) {
+            let ph_el = match nv_parent
+                .find_child("nvPr")
+                .and_then(|np| np.find_child("ph"))
+            {
                 Some(p) => p,
                 None => continue,
             };
             let cnv = nv_parent.find_child("cNvPr");
             let shape_id = cnv.and_then(|c| c.attr_u32("id")).unwrap_or(0);
-            let shape_name = cnv
-                .and_then(|c| c.attr("name"))
-                .unwrap_or("")
-                .to_string();
+            let shape_name = cnv.and_then(|c| c.attr("name")).unwrap_or("").to_string();
             let raw_type = ph_el.attr("type");
             let ph_idx = ph_el.attr_u32("idx").unwrap_or(0);
             let orient = ph_el.attr("orient").map(|s| s.to_string());
             let sz_hint = ph_el.attr("sz").map(|s| s.to_string());
 
-            let lay_match = match_inherited_slot(
-                &layout_slots,
-                raw_type.unwrap_or("obj"),
-                ph_idx,
-            );
+            let lay_match = match_inherited_slot(&layout_slots, raw_type.unwrap_or("obj"), ph_idx);
             let effective_type = raw_type
                 .map(|s| s.to_string())
                 .or_else(|| lay_match.map(|l| l.ph_type.clone()))
@@ -590,7 +585,8 @@ impl PresentationSession {
                 nv.children.push(XmlNode::Element(nv_pr));
                 sp.children.push(XmlNode::Element(nv));
 
-                sp.children.push(XmlNode::Element(XmlElement::new("p:spPr")));
+                sp.children
+                    .push(XmlNode::Element(XmlElement::new("p:spPr")));
                 let mut tx_body = XmlElement::new("p:txBody");
                 tx_body
                     .children
@@ -691,12 +687,9 @@ impl PresentationSession {
         }
 
         let crop = match decode_image_rgba(image_bytes) {
-            Some(dec) => compute_aspect_fill_crop_pct(
-                dec.width,
-                dec.height,
-                ph.resolved_cx,
-                ph.resolved_cy,
-            ),
+            Some(dec) => {
+                compute_aspect_fill_crop_pct(dec.width, dec.height, ph.resolved_cx, ph.resolved_cy)
+            }
             None => CropRectPct::default(),
         };
 
@@ -754,7 +747,11 @@ impl PresentationSession {
         let mut blip = XmlElement::new("a:blip");
         blip.set_attr("r:embed", rid);
         blip_fill.children.push(XmlNode::Element(blip));
-        if crop.left_100k != 0 || crop.top_100k != 0 || crop.right_100k != 0 || crop.bottom_100k != 0 {
+        if crop.left_100k != 0
+            || crop.top_100k != 0
+            || crop.right_100k != 0
+            || crop.bottom_100k != 0
+        {
             let mut src_rect = XmlElement::new("a:srcRect");
             if crop.left_100k != 0 {
                 src_rect.set_attr("l", crop.left_100k.to_string());
@@ -790,7 +787,8 @@ impl PresentationSession {
         sp_pr.children.push(XmlNode::Element(xfrm));
         let mut prst = XmlElement::new("a:prstGeom");
         prst.set_attr("prst", PresetId::RECT.as_str());
-        prst.children.push(XmlNode::Element(XmlElement::new("a:avLst")));
+        prst.children
+            .push(XmlNode::Element(XmlElement::new("a:avLst")));
         sp_pr.children.push(XmlNode::Element(prst));
         pic.children.push(XmlNode::Element(sp_pr));
 
@@ -972,8 +970,10 @@ impl PresentationSession {
                                 if let XmlNode::Element(r) = run_node {
                                     if r.local_name() == "r" {
                                         if r.find_child("rPr").is_none() {
-                                            r.children
-                                                .insert(0, XmlNode::Element(XmlElement::new("a:rPr")));
+                                            r.children.insert(
+                                                0,
+                                                XmlNode::Element(XmlElement::new("a:rPr")),
+                                            );
                                         }
                                         if let Some(rpr) = r.find_child_mut("rPr") {
                                             rpr.set_attr("sz", sz_str.clone());

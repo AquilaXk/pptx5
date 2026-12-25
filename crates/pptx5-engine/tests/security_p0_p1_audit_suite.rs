@@ -23,8 +23,14 @@ impl SharedFontDb for DummySharedFonts {
 fn p0_xml_blocks_doctype_entity_control_chars_and_deep_recursion() {
     let xxe = "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><a:p>&xxe;</a:p>";
     assert!(parse_xml(xxe).is_err(), "DOCTYPE/ENTITY must fail-closed");
-    assert!(parse_xml("<a:p>&#x0007;</a:p>").is_err(), "XML 1.0 control char ref must fail");
-    assert!(parse_xml("<a:p>\u{0001}</a:p>").is_err(), "raw control char must fail");
+    assert!(
+        parse_xml("<a:p>&#x0007;</a:p>").is_err(),
+        "XML 1.0 control char ref must fail"
+    );
+    assert!(
+        parse_xml("<a:p>\u{0001}</a:p>").is_err(),
+        "raw control char must fail"
+    );
 
     let mut deep = String::new();
     for _ in 0..300 {
@@ -40,7 +46,10 @@ fn p0_xml_blocks_doctype_entity_control_chars_and_deep_recursion() {
 fn p0_opc_blocks_path_traversal_stored_budget_bypass_and_forged_zero_bomb() {
     // 1. Forged Stored entry exceeding max_entry_uncompressed_bytes
     let mut pkg = OpcPackage::new_empty();
-    pkg.set_part_stored("mimetype", b"application/vnd.oasis.opendocument.presentation".to_vec());
+    pkg.set_part_stored(
+        "mimetype",
+        b"application/vnd.oasis.opendocument.presentation".to_vec(),
+    );
     pkg.set_part("ppt/presentation.xml", vec![b'A'; 4096]);
     let zip_bytes = pkg.to_bytes().expect("zip serialize");
 
@@ -106,21 +115,29 @@ fn p0_session_is_send_sync_and_slide_lifecycle_undo_redo_rebuilds_paths() {
             Emu(914_400),
             Emu(1_828_800),
             Emu(914_400),
-            Some(RgbColor { r: 0x22, g: 0x66, b: 0xCC }),
+            Some(RgbColor {
+                r: 0x22,
+                g: 0x66,
+                b: 0xCC,
+            }),
             Some("Slide 2 Box"),
         )
         .expect("add shape");
 
     session
-        .set_shape_rotation_flip(s1, shp, ShapeTransformOrient::from_degrees(45.0, true, false))
+        .set_shape_rotation_flip(
+            s1,
+            shp,
+            ShapeTransformOrient::from_degrees(45.0, true, false),
+        )
         .expect("rotate flip");
-    let orient = session.get_shape_rotation_flip(s1, shp).expect("read orient");
+    let orient = session
+        .get_shape_rotation_flip(s1, shp)
+        .expect("read orient");
     assert_eq!(orient.rotation_60k, 2_700_000);
     assert!(orient.flip_h);
 
-    session
-        .reorder_slides(&[1, 0])
-        .expect("reorder slides");
+    session.reorder_slides(&[1, 0]).expect("reorder slides");
     assert!(session.undo(), "undo reorder");
     assert!(session.redo(), "redo reorder");
     assert!(session.undo(), "undo reorder back");
@@ -130,7 +147,9 @@ fn p0_session_is_send_sync_and_slide_lifecycle_undo_redo_rebuilds_paths() {
     assert!(session.undo(), "undo delete_slide must restore slide_paths");
     assert_eq!(session.slide_count(), 2);
     // Rendering slide 1 after undo must NOT hit PartNotFound!
-    let surf = session.render_slide_raster(1, 48.0).expect("render restored slide 1");
+    let surf = session
+        .render_slide_raster(1, 48.0)
+        .expect("render restored slide 1");
     assert!(surf.width > 0 && surf.height > 0);
 
     // Multi-thread Send + Sync concurrent read/render verification
@@ -139,7 +158,9 @@ fn p0_session_is_send_sync_and_slide_lifecycle_undo_redo_rebuilds_paths() {
     for tid in 0..4usize {
         let cloned = Arc::clone(&shared);
         handles.push(thread::spawn(move || {
-            let png = cloned.render_slide_png(tid % 2, 36.0).expect("threaded png");
+            let png = cloned
+                .render_slide_png(tid % 2, 36.0)
+                .expect("threaded png");
             assert!(png.starts_with(&[137, 80, 78, 71]));
         }));
     }
@@ -157,8 +178,22 @@ fn p1_p2_odp_stored_mimetype_vector_pdf_modern_comments_guides_and_gsub_korean()
             s0,
             90.0,
             &[
-                (0, RgbColor { r: 240, g: 246, b: 255 }),
-                (100_000, RgbColor { r: 200, g: 220, b: 250 }),
+                (
+                    0,
+                    RgbColor {
+                        r: 240,
+                        g: 246,
+                        b: 255,
+                    },
+                ),
+                (
+                    100_000,
+                    RgbColor {
+                        r: 200,
+                        g: 220,
+                        b: 250,
+                    },
+                ),
             ],
         )
         .expect("gradient bg");
@@ -170,7 +205,11 @@ fn p1_p2_odp_stored_mimetype_vector_pdf_modern_comments_guides_and_gsub_korean()
             Emu(457_200),
             Emu(3_657_600),
             Emu(1_371_600),
-            Some(RgbColor { r: 30, g: 120, b: 210 }),
+            Some(RgbColor {
+                r: 30,
+                g: 120,
+                b: 210,
+            }),
             Some("한국어 어절 줄바꿈 및 السلام عليكم"),
         )
         .expect("shape");
@@ -198,7 +237,9 @@ fn p1_p2_odp_stored_mimetype_vector_pdf_modern_comments_guides_and_gsub_korean()
             "Confirmed zero-FFI and 1:1 parity",
         )
         .expect("modern reply");
-    let threads = session.slide_modern_comments(s0).expect("read modern comments");
+    let threads = session
+        .slide_modern_comments(s0)
+        .expect("read modern comments");
     assert_eq!(threads.len(), 1);
     assert_eq!(threads[0].replies.len(), 1);
 
@@ -215,7 +256,10 @@ fn p1_p2_odp_stored_mimetype_vector_pdf_modern_comments_guides_and_gsub_korean()
     let odp = session.export_odp_bytes().expect("export odp");
     assert_eq!(&odp[0..4], b"PK\x03\x04");
     let method = u16::from_le_bytes([odp[8], odp[9]]);
-    assert_eq!(method, 0, "OASIS ODF 1.2 requires uncompressed Stored mimetype");
+    assert_eq!(
+        method, 0,
+        "OASIS ODF 1.2 requires uncompressed Stored mimetype"
+    );
     assert_eq!(&odp[30..38], b"mimetype");
     assert_eq!(
         &odp[38..85],
@@ -229,15 +273,29 @@ fn p1_p2_odp_stored_mimetype_vector_pdf_modern_comments_guides_and_gsub_korean()
 
     // Arabic contextual shaping (Lam-Alef ligature + connected forms) & Korean KeepAll vs BreakAll
     let shaped = shape_arabic_contextual_chars("لا سلام");
-    assert_eq!(shaped[0].0, '\u{FEFB}', "Lam + Alef must form mandatory ligature U+FEFB");
+    assert_eq!(
+        shaped[0].0, '\u{FEFB}',
+        "Lam + Alef must form mandatory ligature U+FEFB"
+    );
     let ga = classify_char_break('가');
     let na = classify_char_break('나');
     let sp = classify_char_break(' ');
-    assert!(can_break_between_with_korean(ga, na, KoreanWordBreak::BreakAll));
-    assert!(!can_break_between_with_korean(ga, na, KoreanWordBreak::KeepAll));
-    assert!(can_break_between_with_korean(sp, na, KoreanWordBreak::KeepAll));
+    assert!(can_break_between_with_korean(
+        ga,
+        na,
+        KoreanWordBreak::BreakAll
+    ));
+    assert!(!can_break_between_with_korean(
+        ga,
+        na,
+        KoreanWordBreak::KeepAll
+    ));
+    assert!(can_break_between_with_korean(
+        sp,
+        na,
+        KoreanWordBreak::KeepAll
+    ));
 }
-
 
 #[test]
 fn p0_eot_mtx_truncated_stream_returns_none_without_hang_or_oom() {
@@ -250,7 +308,10 @@ fn p0_eot_mtx_truncated_stream_returns_none_without_hang_or_oom() {
     fake_eot[34..36].copy_from_slice(&[0x4C, 0x50]); // "LP" EOT magic
     fake_eot[88..].fill(0xFF);
     let res = pptx5_layout::eot_mtx::decode_embedded_font_bytes(&fake_eot, "ppt/fonts/font1.eot");
-    assert!(res.is_none(), "truncated EOT/MTX stream must terminate cleanly without hanging");
+    assert!(
+        res.is_none(),
+        "truncated EOT/MTX stream must terminate cleanly without hanging"
+    );
 }
 
 #[test]
@@ -266,5 +327,8 @@ fn p0_opc_forged_zero_uncompressed_size_deflate_bomb_is_blocked() {
         zip_bytes[cd_pos + 24..cd_pos + 28].copy_from_slice(&0u32.to_le_bytes());
     }
     let res = OpcPackage::from_bytes(&zip_bytes, ArchiveLimits::default());
-    assert!(res.is_err(), "forged uncomp_size = 0 on non-empty DEFLATE stream must fail-closed");
+    assert!(
+        res.is_err(),
+        "forged uncomp_size = 0 on non-empty DEFLATE stream must fail-closed"
+    );
 }

@@ -193,20 +193,24 @@ impl Affine2D {
     }
 
     /// Maps group child space `[ch_x..ch_x+ch_cx, ch_y..ch_y+ch_cy]` into parent world space.
-    pub fn from_group_xfrm(
-        xfrm: &Transform2D,
-        ch_off: (Emu, Emu),
-        ch_ext: (Emu, Emu),
-    ) -> Self {
+    pub fn from_group_xfrm(xfrm: &Transform2D, ch_off: (Emu, Emu), ch_ext: (Emu, Emu)) -> Self {
         let gw = xfrm.cx.0 as f64;
         let gh = xfrm.cy.0 as f64;
         let scale_x = if ch_ext.0 .0 <= 0 {
-            if gw == 0.0 { 1.0 } else { 0.0 }
+            if gw == 0.0 {
+                1.0
+            } else {
+                0.0
+            }
         } else {
             gw / (ch_ext.0 .0 as f64)
         };
         let scale_y = if ch_ext.1 .0 <= 0 {
-            if gh == 0.0 { 1.0 } else { 0.0 }
+            if gh == 0.0 {
+                1.0
+            } else {
+                0.0
+            }
         } else {
             gh / (ch_ext.1 .0 as f64)
         };

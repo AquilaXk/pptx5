@@ -287,7 +287,8 @@ fn parse_dict_offsets(dict: &[u8]) -> DictOffsets {
             if pos + 5 > dict.len() {
                 break;
             }
-            let v = i32::from_be_bytes([dict[pos + 1], dict[pos + 2], dict[pos + 3], dict[pos + 4]]);
+            let v =
+                i32::from_be_bytes([dict[pos + 1], dict[pos + 2], dict[pos + 3], dict[pos + 4]]);
             args.push(v);
             pos += 5;
         } else if b0 == 30 {

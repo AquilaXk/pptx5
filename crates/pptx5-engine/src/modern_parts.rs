@@ -380,7 +380,10 @@ impl PresentationSession {
             .values()
             .any(|(rt, tgt)| rt == REL_MODERN_COMMENTS || tgt == &cm_part)
         {
-            let rel_target = format!("../comments/{}", cm_part.trim_start_matches("ppt/comments/"));
+            let rel_target = format!(
+                "../comments/{}",
+                cm_part.trim_start_matches("ppt/comments/")
+            );
             let _ = append_slide_relationship(
                 &self.package,
                 &mut tx,
@@ -594,7 +597,11 @@ impl PresentationSession {
         let xfrm = shape
             .find_child("spPr")
             .and_then(|sp| sp.find_child("xfrm"))
-            .or_else(|| shape.find_child("grpSpPr").and_then(|gp| gp.find_child("xfrm")))
+            .or_else(|| {
+                shape
+                    .find_child("grpSpPr")
+                    .and_then(|gp| gp.find_child("xfrm"))
+            })
             .or_else(|| shape.find_child("xfrm"));
 
         if let Some(xf) = xfrm {
@@ -657,10 +664,12 @@ impl PresentationSession {
                 shape.find_child_mut("xfrm")
             } else {
                 if shape.find_child(container_name).is_none() {
-                    shape.children.push(XmlNode::Element(XmlElement::new(format!(
-                        "p:{}",
-                        container_name
-                    ))));
+                    shape
+                        .children
+                        .push(XmlNode::Element(XmlElement::new(format!(
+                            "p:{}",
+                            container_name
+                        ))));
                 }
                 shape.find_child_mut(container_name).and_then(|c| {
                     if c.find_child("xfrm").is_none() {

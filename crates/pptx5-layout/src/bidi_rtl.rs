@@ -27,7 +27,10 @@ fn classify_bidi_char(ch: char) -> BidiClass {
     if is_rtl_codepoint(ch) {
         return BidiClass::R;
     }
-    if ch.is_ascii_digit() || ('\u{0660}'..='\u{0669}').contains(&ch) || ('\u{06F0}'..='\u{06F9}').contains(&ch) {
+    if ch.is_ascii_digit()
+        || ('\u{0660}'..='\u{0669}').contains(&ch)
+        || ('\u{06F0}'..='\u{06F9}').contains(&ch)
+    {
         return BidiClass::En;
     }
     if matches!(ch, '+' | '-' | '/' | '.' | ',' | ':' | '%') {
@@ -93,8 +96,16 @@ pub fn compute_visual_bidi_order(chars: &[char], base_rtl: bool) -> Vec<(usize, 
 
     for i in 0..n {
         if classes[i] == BidiClass::EsEt {
-            let prev = if i > 0 { classes[i - 1] } else { BidiClass::Neutral };
-            let next = if i + 1 < n { classes[i + 1] } else { BidiClass::Neutral };
+            let prev = if i > 0 {
+                classes[i - 1]
+            } else {
+                BidiClass::Neutral
+            };
+            let next = if i + 1 < n {
+                classes[i + 1]
+            } else {
+                BidiClass::Neutral
+            };
             if prev == BidiClass::En && next == BidiClass::En {
                 classes[i] = BidiClass::En;
             } else if (prev == BidiClass::L || prev == BidiClass::En)
@@ -145,7 +156,11 @@ pub fn compute_visual_bidi_order(chars: &[char], base_rtl: bool) -> Vec<(usize, 
                     _ => base_dir,
                 }
             };
-            let resolved = if left_dir == right_dir { left_dir } else { base_dir };
+            let resolved = if left_dir == right_dir {
+                left_dir
+            } else {
+                base_dir
+            };
             for slot in &mut classes[start..i] {
                 *slot = resolved;
             }
@@ -217,7 +232,13 @@ mod tests {
         let ord = compute_visual_bidi_order(&src, true);
         let visual: String = ord
             .into_iter()
-            .map(|(i, mir)| if mir { mirror_rtl_bracket(src[i]) } else { src[i] })
+            .map(|(i, mir)| {
+                if mir {
+                    mirror_rtl_bracket(src[i])
+                } else {
+                    src[i]
+                }
+            })
             .collect();
         assert_eq!(visual, "!םלוע 123 םולש");
 

@@ -632,11 +632,17 @@ pub fn synthesize_predefined_table_style(
     color_map: &BTreeMap<String, String>,
 ) -> TableStyleDef {
     let norm = guid.trim().to_ascii_uppercase();
-    let dk1 = theme.resolve_slot("dk1", color_map).unwrap_or(RgbColor::BLACK);
-    let lt1 = theme.resolve_slot("lt1", color_map).unwrap_or(RgbColor::WHITE);
-    let dk2 = theme
-        .resolve_slot("dk2", color_map)
-        .unwrap_or(RgbColor { r: 31, g: 73, b: 125 });
+    let dk1 = theme
+        .resolve_slot("dk1", color_map)
+        .unwrap_or(RgbColor::BLACK);
+    let lt1 = theme
+        .resolve_slot("lt1", color_map)
+        .unwrap_or(RgbColor::WHITE);
+    let dk2 = theme.resolve_slot("dk2", color_map).unwrap_or(RgbColor {
+        r: 31,
+        g: 73,
+        b: 125,
+    });
 
     let meta = lookup_builtin_table_style_meta(&norm);
     let family = meta
@@ -778,7 +784,7 @@ pub fn synthesize_predefined_table_style(
 
             let mut frow = TablePartStyle::default();
             frow.fill = Some(FillStyle::None);
-            frow.text_color = Some(acc);
+            frow.text_color = Some(dk1);
             frow.bold = Some(true);
             frow.borders.set_slot(BorderMask::BOTTOM, Some(bdr));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
@@ -923,7 +929,11 @@ pub fn synthesize_predefined_table_style(
             let acc = primary_base.unwrap_or_else(|| {
                 theme
                     .resolve_slot("accent1", color_map)
-                    .unwrap_or(RgbColor { r: 68, g: 114, b: 196 })
+                    .unwrap_or(RgbColor {
+                        r: 68,
+                        g: 114,
+                        b: 196,
+                    })
             });
             let w_st = stroke_solid(lt1, 12_700);
             let mut whole = TablePartStyle::default();
@@ -1057,27 +1067,27 @@ pub fn synthesize_predefined_table_style(
         BuiltinTableFamily::DarkStyle1 => {
             let base = primary_base.unwrap_or(dk1);
             let mut whole = TablePartStyle::default();
-            whole.fill = Some(FillStyle::solid_opaque(base.apply_tint(20_000)));
+            whole.fill = Some(FillStyle::solid_opaque(base.apply_tint(25_000)));
             whole.text_color = Some(dk1);
             set_all_six_borders(&mut whole.borders, None);
             def.parts[TableRegion::WholeTbl as usize] = Some(whole);
 
             let mut b1h = TablePartStyle::default();
-            b1h.fill = Some(FillStyle::solid_opaque(base.apply_tint(40_000)));
+            b1h.fill = Some(FillStyle::solid_opaque(base.apply_tint(45_000)));
             def.parts[TableRegion::Band1H as usize] = Some(b1h);
 
             let mut b1v = TablePartStyle::default();
-            b1v.fill = Some(FillStyle::solid_opaque(base.apply_tint(40_000)));
+            b1v.fill = Some(FillStyle::solid_opaque(base.apply_tint(45_000)));
             def.parts[TableRegion::Band1V as usize] = Some(b1v);
 
             let mut fcol = TablePartStyle::default();
-            fcol.fill = Some(FillStyle::solid_opaque(base.apply_tint(60_000)));
+            fcol.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
             fcol.text_color = Some(dk1);
             fcol.bold = Some(true);
             def.parts[TableRegion::FirstCol as usize] = Some(fcol);
 
             let mut lcol = TablePartStyle::default();
-            lcol.fill = Some(FillStyle::solid_opaque(base.apply_tint(60_000)));
+            lcol.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
             lcol.text_color = Some(dk1);
             lcol.bold = Some(true);
             def.parts[TableRegion::LastCol as usize] = Some(lcol);
@@ -1087,18 +1097,18 @@ pub fn synthesize_predefined_table_style(
             frow.text_color = Some(lt1);
             frow.bold = Some(true);
             frow.borders
-                .set_slot(BorderMask::BOTTOM, Some(stroke_solid(lt1, 38_100)));
+                .set_slot(BorderMask::BOTTOM, Some(stroke_solid(lt1, 19_050)));
             def.parts[TableRegion::FirstRow as usize] = Some(frow);
 
             let mut nw = TablePartStyle::default();
-            nw.fill = Some(FillStyle::solid_opaque(base.apply_tint(60_000)));
-            nw.text_color = Some(dk1);
+            nw.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
+            nw.text_color = Some(lt1);
             nw.bold = Some(true);
             def.parts[TableRegion::NwCell as usize] = Some(nw);
 
             let mut ne = TablePartStyle::default();
-            ne.fill = Some(FillStyle::solid_opaque(base.apply_tint(60_000)));
-            ne.text_color = Some(dk1);
+            ne.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
+            ne.text_color = Some(lt1);
             ne.bold = Some(true);
             def.parts[TableRegion::NeCell as usize] = Some(ne);
 
@@ -1107,17 +1117,17 @@ pub fn synthesize_predefined_table_style(
             lrow.text_color = Some(lt1);
             lrow.bold = Some(true);
             lrow.borders
-                .set_slot(BorderMask::TOP, Some(stroke_solid(lt1, 38_100)));
+                .set_slot(BorderMask::TOP, Some(stroke_solid(lt1, 19_050)));
             def.parts[TableRegion::LastRow as usize] = Some(lrow);
 
             let mut sw = TablePartStyle::default();
-            sw.fill = Some(FillStyle::solid_opaque(base.apply_tint(60_000)));
+            sw.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
             sw.text_color = Some(dk1);
             sw.bold = Some(true);
             def.parts[TableRegion::SwCell as usize] = Some(sw);
 
             let mut se = TablePartStyle::default();
-            se.fill = Some(FillStyle::solid_opaque(base.apply_tint(60_000)));
+            se.fill = Some(FillStyle::solid_opaque(base.apply_tint(62_000)));
             se.text_color = Some(dk1);
             se.bold = Some(true);
             def.parts[TableRegion::SeCell as usize] = Some(se);
@@ -1179,14 +1189,26 @@ fn make_xml_el(name: &str, attrs: Vec<(&str, String)>, children: Vec<XmlElement>
 
 fn serialize_srgb_fill_xml(fill: &FillStyle) -> Option<XmlElement> {
     match fill {
-        FillStyle::None => Some(make_xml_el("a:fill", Vec::new(), vec![make_xml_el("a:noFill", Vec::new(), Vec::new())])),
+        FillStyle::None => Some(make_xml_el(
+            "a:fill",
+            Vec::new(),
+            vec![make_xml_el("a:noFill", Vec::new(), Vec::new())],
+        )),
         FillStyle::Solid { color, alpha } => {
             let mut srgb_children = Vec::new();
             if *alpha < 255 {
                 let pct = ((*alpha as i64) * 100_000) / 255;
-                srgb_children.push(make_xml_el("a:alpha", vec![("val", pct.to_string())], Vec::new()));
+                srgb_children.push(make_xml_el(
+                    "a:alpha",
+                    vec![("val", pct.to_string())],
+                    Vec::new(),
+                ));
             }
-            let srgb = make_xml_el("a:srgbClr", vec![("val", color.to_hex_upper())], srgb_children);
+            let srgb = make_xml_el(
+                "a:srgbClr",
+                vec![("val", color.to_hex_upper())],
+                srgb_children,
+            );
             let solid = make_xml_el("a:solidFill", Vec::new(), vec![srgb]);
             Some(make_xml_el("a:fill", Vec::new(), vec![solid]))
         }
@@ -1197,9 +1219,17 @@ fn serialize_srgb_fill_xml(fill: &FillStyle) -> Option<XmlElement> {
 fn serialize_border_slot_xml(tag: &str, slot: Option<Option<StrokeStyle>>) -> Option<XmlElement> {
     let inner = slot?;
     let ln = match inner {
-        None => make_xml_el("a:ln", Vec::new(), vec![make_xml_el("a:noFill", Vec::new(), Vec::new())]),
+        None => make_xml_el(
+            "a:ln",
+            Vec::new(),
+            vec![make_xml_el("a:noFill", Vec::new(), Vec::new())],
+        ),
         Some(st) => {
-            let srgb = make_xml_el("a:srgbClr", vec![("val", st.color.to_hex_upper())], Vec::new());
+            let srgb = make_xml_el(
+                "a:srgbClr",
+                vec![("val", st.color.to_hex_upper())],
+                Vec::new(),
+            );
             let solid = make_xml_el("a:solidFill", Vec::new(), vec![srgb]);
             make_xml_el(
                 "a:ln",
@@ -1224,10 +1254,18 @@ fn serialize_table_part_xml(tag: &str, part: &TablePartStyle) -> XmlElement {
         let mut tx_children = vec![make_xml_el(
             "a:fontRef",
             vec![("idx", "minor".to_string())],
-            vec![make_xml_el("a:schemeClr", vec![("val", "tx1".to_string())], Vec::new())],
+            vec![make_xml_el(
+                "a:schemeClr",
+                vec![("val", "tx1".to_string())],
+                Vec::new(),
+            )],
         )];
         if let Some(c) = part.text_color {
-            tx_children.push(make_xml_el("a:srgbClr", vec![("val", c.to_hex_upper())], Vec::new()));
+            tx_children.push(make_xml_el(
+                "a:srgbClr",
+                vec![("val", c.to_hex_upper())],
+                Vec::new(),
+            ));
         }
         children.push(make_xml_el("a:tcTxStyle", attrs, tx_children));
     }
@@ -1369,14 +1407,25 @@ mod tests {
 
     #[test]
     fn preset_colors_190_and_54_patterns_are_sorted_and_complete() {
-        use crate::{lookup_preset_color, pattern_bitboard_8x8, ALL_54_PRESET_PATTERNS, PRESET_COLOR_TABLE};
+        use crate::{
+            lookup_preset_color, pattern_bitboard_8x8, ALL_54_PRESET_PATTERNS, PRESET_COLOR_TABLE,
+        };
         assert!(PRESET_COLOR_TABLE.len() >= 190);
         for w in PRESET_COLOR_TABLE.windows(2) {
-            assert!(w[0].0 < w[1].0, "unsorted preset color: {} >= {}", w[0].0, w[1].0);
+            assert!(
+                w[0].0 < w[1].0,
+                "unsorted preset color: {} >= {}",
+                w[0].0,
+                w[1].0
+            );
         }
         assert_eq!(
             lookup_preset_color("cornflowerBlue"),
-            Some(RgbColor { r: 100, g: 149, b: 237 })
+            Some(RgbColor {
+                r: 100,
+                g: 149,
+                b: 237
+            })
         );
         assert_eq!(ALL_54_PRESET_PATTERNS.len(), 54);
         for &p in &ALL_54_PRESET_PATTERNS {

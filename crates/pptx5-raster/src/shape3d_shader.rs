@@ -13,8 +13,7 @@ pub fn build_camera_projector_for_shape(
     local_h_px: f64,
     emu_to_px: f64,
 ) -> CameraProjector3D {
-    let (lat_deg, lon_deg, rev_deg, fov_deg, (ob_x, ob_y)) =
-        props.camera.resolved_angles_and_fov();
+    let (lat_deg, lon_deg, rev_deg, fov_deg, (ob_x, ob_y)) = props.camera.resolved_angles_and_fov();
     let zoom = if props.camera.zoom_100k <= 0 {
         1.0
     } else {
@@ -107,7 +106,9 @@ pub fn evaluate_blinn_phong_rgb(
     let out_r = (acc_r * 255.0).round().clamp(0.0, 255.0) as u8;
     let out_g = (acc_g * 255.0).round().clamp(0.0, 255.0) as u8;
     let out_b = (acc_b * 255.0).round().clamp(0.0, 255.0) as u8;
-    let out_a = ((base.a() as f64) * mat.opacity_mul).round().clamp(0.0, 255.0) as u8;
+    let out_a = ((base.a() as f64) * mat.opacity_mul)
+        .round()
+        .clamp(0.0, 255.0) as u8;
     PackedRgba::new(out_r, out_g, out_b, out_a)
 }
 
@@ -194,12 +195,8 @@ pub(crate) fn render_3d_shape_subpath(
     let mat = props.material.coefficients();
     let rig = props.light_rig.evaluate();
 
-    let mesh = build_projected_extrusion_mesh(
-        local_contours,
-        &proj,
-        ext_px,
-        mat.opacity_mul >= 0.99,
-    );
+    let mesh =
+        build_projected_extrusion_mesh(local_contours, &proj, ext_px, mat.opacity_mul >= 0.99);
 
     let ext_base_color = match props.extrusion_color {
         Some((c, a)) => PackedRgba::from_rgb(c, a),
@@ -382,10 +379,26 @@ fn shade_beveled_front_face(
                     let (_, slope_profile) = bevel_prst.eval_height_and_slope(d_norm);
                     let dz_dd = slope_profile * (bevel_h_px / bevel_w_px.max(0.5));
 
-                    let dl = if lx > 0 { dist_grid[ly * rw + lx - 1] as f64 } else { 0.0 };
-                    let dr = if lx + 1 < rw { dist_grid[ly * rw + lx + 1] as f64 } else { 0.0 };
-                    let du = if ly > 0 { dist_grid[(ly - 1) * rw + lx] as f64 } else { 0.0 };
-                    let dd = if ly + 1 < rh { dist_grid[(ly + 1) * rw + lx] as f64 } else { 0.0 };
+                    let dl = if lx > 0 {
+                        dist_grid[ly * rw + lx - 1] as f64
+                    } else {
+                        0.0
+                    };
+                    let dr = if lx + 1 < rw {
+                        dist_grid[ly * rw + lx + 1] as f64
+                    } else {
+                        0.0
+                    };
+                    let du = if ly > 0 {
+                        dist_grid[(ly - 1) * rw + lx] as f64
+                    } else {
+                        0.0
+                    };
+                    let dd = if ly + 1 < rh {
+                        dist_grid[(ly + 1) * rw + lx] as f64
+                    } else {
+                        0.0
+                    };
 
                     let gx = 0.5 * (dr - dl);
                     let gy = 0.5 * (dd - du);
@@ -485,10 +498,21 @@ mod tests {
             z_anchor: Emu(0),
             material: PresetMaterialType::Plastic,
             extrusion_color: None,
-            contour_color: Some((RgbColor { r: 20, g: 40, b: 90 }, 255)),
+            contour_color: Some((
+                RgbColor {
+                    r: 20,
+                    g: 40,
+                    b: 90,
+                },
+                255,
+            )),
         };
         let aff = Affine2D::translation(40.0, 35.0);
-        let base_c = RgbColor { r: 68, g: 114, b: 196 };
+        let base_c = RgbColor {
+            r: 68,
+            g: 114,
+            b: 196,
+        };
         let shader = PaintShader::Solid(PackedRgba::from_rgb(base_c, 255));
         let (_, mesh) = render_3d_shape_subpath(
             &mut surface,

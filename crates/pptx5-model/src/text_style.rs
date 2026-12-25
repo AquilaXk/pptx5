@@ -1,7 +1,10 @@
 //! Phase 3 Bit-Packed 9-Level Rich Text Style Cascade, Bullets & Auto-Numbering,
 //! Paragraph Spacing/Indents, Wingdings/Symbol PUA Mapping, and Body Autofit Properties.
 
-use crate::{parse_fill_from_container, parse_stroke_element, resolve_color_container, Angle60k, Emu, FillStyle, RgbColor, StrokeStyle, ThemePalette};
+use crate::{
+    parse_fill_from_container, parse_stroke_element, resolve_color_container, Angle60k, Emu,
+    FillStyle, RgbColor, StrokeStyle, ThemePalette,
+};
 use pptx5_geom::{TextWarpPreset, TextWarpSpec};
 use pptx5_xml::XmlElement;
 use std::collections::BTreeMap;
@@ -178,9 +181,7 @@ pub enum TextSpacing {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BulletMode {
     None,
-    Picture {
-        rel_id: String,
-    },
+    Picture { rel_id: String },
     Char(char),
     AutoNum { scheme: String, start_at: u32 },
 }
@@ -266,12 +267,15 @@ impl TextWarpKind {
         match prst {
             "" | "textNoShape" => Self::None,
             "textPlain" => Self::Plain,
-            "textArchUp" | "textArchUpPour" | "textButton" | "textButtonPour" | "textCurveUp" | "textCanUp" => Self::ArchUp,
+            "textArchUp" | "textArchUpPour" | "textButton" | "textButtonPour" | "textCurveUp"
+            | "textCanUp" => Self::ArchUp,
             "textArchDown" | "textArchDownPour" | "textCurveDown" | "textCanDown" => Self::ArchDown,
             "textCircle" | "textCirclePour" | "textRingInside" | "textRingOutside" => Self::Circle,
             "textWave1" | "textWave2" | "textWave4" | "textDoubleWave1" => Self::Wave,
             "textInflate" | "textInflateBottom" | "textInflateTop" | "textStop" => Self::Inflate,
-            "textDeflate" | "textDeflateBottom" | "textDeflateTop" | "textDeflateInflate" => Self::Deflate,
+            "textDeflate" | "textDeflateBottom" | "textDeflateTop" | "textDeflateInflate" => {
+                Self::Deflate
+            }
             "textSlantUp" => Self::SlantUp,
             "textSlantDown" => Self::SlantDown,
             "textTriangle" | "textTriangleInverted" => Self::Triangle,
@@ -377,7 +381,10 @@ impl TextBodyProps {
         }
         if let Some(naf) = bp.find_child("normAutofit") {
             out.autofit = AutofitMode::Normal {
-                font_scale_100k: naf.attr_i32("fontScale").unwrap_or(100_000).clamp(10_000, 100_000),
+                font_scale_100k: naf
+                    .attr_i32("fontScale")
+                    .unwrap_or(100_000)
+                    .clamp(10_000, 100_000),
                 ln_spc_reduction_100k: naf.attr_i32("lnSpcReduction").unwrap_or(0).clamp(0, 90_000),
             };
         } else if bp.find_child("spAutoFit").is_some() {
@@ -524,7 +531,10 @@ impl RunStylePatch {
             p.mask.set(RunPropMask::SYM_FONT);
         }
         if let Some(hc) = r_pr.find_child("hlinkClick") {
-            p.hyperlink_rel_id = hc.attr("r:id").or_else(|| hc.attr("id")).map(|s| s.to_string());
+            p.hyperlink_rel_id = hc
+                .attr("r:id")
+                .or_else(|| hc.attr("id"))
+                .map(|s| s.to_string());
             p.hyperlink_action = hc.attr("action").map(|s| s.to_string());
             if !p.mask.has(RunPropMask::UNDERLINE) {
                 p.underline = UnderlineKind::Single;
@@ -606,7 +616,10 @@ pub fn resolve_theme_font_alias(typeface: &str, theme: &ThemePalette) -> String 
 }
 
 fn parse_text_spacing(container: &XmlElement) -> Option<TextSpacing> {
-    if let Some(pct) = container.find_child("spcPct").and_then(|e| e.attr_i32("val")) {
+    if let Some(pct) = container
+        .find_child("spcPct")
+        .and_then(|e| e.attr_i32("val"))
+    {
         Some(TextSpacing::Percent100k(pct))
     } else {
         container
@@ -815,8 +828,8 @@ impl NineLevelStyleSheet {
             }
         }
         const TAGS: [&str; 9] = [
-            "lvl1pPr", "lvl2pPr", "lvl3pPr", "lvl4pPr", "lvl5pPr", "lvl6pPr", "lvl7pPr",
-            "lvl8pPr", "lvl9pPr",
+            "lvl1pPr", "lvl2pPr", "lvl3pPr", "lvl4pPr", "lvl5pPr", "lvl6pPr", "lvl7pPr", "lvl8pPr",
+            "lvl9pPr",
         ];
         for (idx, tag) in TAGS.iter().enumerate() {
             if let Some(lp) = el.find_child(tag) {
@@ -868,7 +881,11 @@ impl MasterTextStyles {
         }
     }
 
-    pub fn select_for_placeholder(&self, ph_type: Option<&str>, is_placeholder: bool) -> &NineLevelStyleSheet {
+    pub fn select_for_placeholder(
+        &self,
+        ph_type: Option<&str>,
+        is_placeholder: bool,
+    ) -> &NineLevelStyleSheet {
         if !is_placeholder {
             return &self.other_style;
         }

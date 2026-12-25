@@ -7,8 +7,8 @@ use pptx5_geom::{ArenaPathRef, PathArena};
 use pptx5_layout::GlyphCacheKey;
 use pptx5_model::{
     ArrowEndKind, Bar3DShape, BarGrouping, ChartPlotGroup, ChartSpaceModel, DashPreset, Emu,
-    FillStyle, NumFmtFormatter, OfPieKind, OfPieSplitType, RgbColor, SeriesFlags,
-    StrokeStyle, TextAlign, TextAnchor, TextVerticalMode, View3DSpec,
+    FillStyle, NumFmtFormatter, OfPieKind, OfPieSplitType, RgbColor, SeriesFlags, StrokeStyle,
+    TextAlign, TextAnchor, TextVerticalMode, View3DSpec,
 };
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -43,7 +43,8 @@ impl ChartIsometricProjector {
     pub fn from_view3d(v: View3DSpec, plot_w: f64, plot_h: f64) -> Self {
         let rot_y = (v.rot_y_deg as f64).clamp(-90.0, 90.0) * (PI / 180.0);
         let rot_x = (v.rot_x_deg as f64).clamp(-90.0, 90.0) * (PI / 180.0);
-        let base_depth = (plot_w.min(plot_h) * 0.085) * ((v.depth_pct as f64) / 100.0).clamp(0.25, 3.0);
+        let base_depth =
+            (plot_w.min(plot_h) * 0.085) * ((v.depth_pct as f64) / 100.0).clamp(0.25, 3.0);
         let dx = rot_y.sin().clamp(-0.85, 0.85);
         let dy = -rot_x.sin().clamp(-0.85, 0.85);
         Self {
@@ -310,12 +311,12 @@ pub fn render_pie_3d(
     }
 
     let tilt_deg = (view3d.rot_x_deg as f64).clamp(12.0, 75.0);
-    let y_squash = (tilt_deg * (PI / 180.0)).sin().clamp(0.32, 0.88);
-    let rx = (pw * 0.40).min((ph * 0.42) / y_squash).max(95_250.0);
+    let y_squash = (tilt_deg * (PI / 180.0)).sin().clamp(0.35, 0.88);
+    let rx = (pw * 0.378).min((ph * 0.405) / y_squash).max(95_250.0);
     let ry = rx * y_squash;
-    let thickness = (rx * 0.16 * (1.0 - y_squash * 0.45)).clamp(25_400.0, 220_000.0);
+    let thickness = (rx * 0.195 * (1.0 - y_squash * 0.36)).clamp(32_000.0, 260_000.0);
     let cx = px0 + pw * 0.5;
-    let cy = py0 + ph * 0.48 - thickness * 0.35;
+    let cy = py0 + ph * 0.515 - thickness * 0.25;
 
     let mut slices: Vec<(usize, f64, f64, RgbColor, f64)> = Vec::new();
     let mut cur_ang = (first_slice_deg - 90.0) * (PI / 180.0);
@@ -364,7 +365,12 @@ pub fn render_pie_3d(
                 let shade = (0.58 + 0.22 * tm.cos()).clamp(0.42, 0.85);
                 rim_quads.push((
                     tm.sin(),
-                    [(x0, y0), (x1, y1), (x1, y1 + thickness), (x0, y0 + thickness)],
+                    [
+                        (x0, y0),
+                        (x1, y1),
+                        (x1, y1 + thickness),
+                        (x0, y0 + thickness),
+                    ],
                     shade_rgb(clr, shade),
                 ));
             }
@@ -376,7 +382,12 @@ pub fn render_pie_3d(
             let wy = ocy + ry * ang.sin();
             rim_quads.push((
                 wall_depth - 0.02,
-                [(ocx, ocy), (wx, wy), (wx, wy + thickness), (ocx, ocy + thickness)],
+                [
+                    (ocx, ocy),
+                    (wx, wy),
+                    (wx, wy + thickness),
+                    (ocx, ocy + thickness),
+                ],
                 shade_rgb(clr, 0.64),
             ));
         }
@@ -453,7 +464,10 @@ pub fn render_pie_3d(
                 }
             }
             if ser.flags.has(SeriesFlags::SHOW_VAL) {
-                parts.push(NumFmtFormatter::format_value(vals[orig_i], ser.dlbl_num_fmt.as_deref(), false).text);
+                parts.push(
+                    NumFmtFormatter::format_value(vals[orig_i], ser.dlbl_num_fmt.as_deref(), false)
+                        .text,
+                );
             }
             if ser.flags.has(SeriesFlags::SHOW_PERCENT) {
                 parts.push(format!("{:.0}%", (vals[orig_i] / total) * 100.0));
@@ -461,17 +475,17 @@ pub fn render_pie_3d(
             if !parts.is_empty() {
                 let sep = ser.dlbl_separator.as_deref().unwrap_or(", ");
                 let lbl = parts.join(sep);
-                let lx = ocx + rx * 0.72 * mid.cos() - 280_000.0;
-                let ly = ocy + ry * 0.72 * mid.sin() - 95_000.0;
+                let lx = ocx + rx * 0.56 * mid.cos() - 300_000.0;
+                let ly = ocy + ry * 0.56 * mid.sin() - 110_000.0;
                 emit_chart_label(
                     prims,
                     &lbl,
                     lx as i64,
                     ly as i64,
-                    560_000,
-                    190_000,
-                    850,
-                    true,
+                    600_000,
+                    220_000,
+                    1_100,
+                    false,
                     dk1,
                     TextAlign::Center,
                     TextAnchor::Middle,
@@ -523,7 +537,9 @@ pub fn render_of_pie_chart(
 
     let n = vals.len();
     let split_count = match split_type {
-        OfPieSplitType::Position => (split_pos.round() as usize).clamp(1, n.saturating_sub(1).max(1)),
+        OfPieSplitType::Position => {
+            (split_pos.round() as usize).clamp(1, n.saturating_sub(1).max(1))
+        }
         _ => 2.min(n.saturating_sub(1).max(1)),
     };
 
@@ -586,7 +602,17 @@ pub fn render_of_pie_chart(
         *points_compiled += 1;
         let sw = (*val / total) * 2.0 * PI;
         if need_fill_stroke {
-            emit_pie_sector_2d(prims, arena, cx1, cy1, r1, cur_ang, cur_ang + sw, *clr, Some(sep_st));
+            emit_pie_sector_2d(
+                prims,
+                arena,
+                cx1,
+                cy1,
+                r1,
+                cur_ang,
+                cur_ang + sw,
+                *clr,
+                Some(sep_st),
+            );
         }
         cur_ang += sw;
     }
@@ -600,13 +626,21 @@ pub fn render_of_pie_chart(
             r1,
             -other_sweep * 0.5,
             other_sweep * 0.5,
-            RgbColor { r: 165, g: 165, b: 165 },
+            RgbColor {
+                r: 165,
+                g: 165,
+                b: 165,
+            },
             Some(sep_st),
         );
     }
 
     let conn_st = StrokeStyle {
-        color: RgbColor { r: 130, g: 130, b: 130 },
+        color: RgbColor {
+            r: 130,
+            g: 130,
+            b: 130,
+        },
         alpha: 220,
         width: Emu(12_700),
         dash: DashPreset::Solid,
@@ -614,8 +648,14 @@ pub fn render_of_pie_chart(
         tail_end: ArrowEndKind::None,
     };
 
-    let p_top = (cx1 + r1 * (-other_sweep * 0.5).cos(), cy1 + r1 * (-other_sweep * 0.5).sin());
-    let p_bot = (cx1 + r1 * (other_sweep * 0.5).cos(), cy1 + r1 * (other_sweep * 0.5).sin());
+    let p_top = (
+        cx1 + r1 * (-other_sweep * 0.5).cos(),
+        cy1 + r1 * (-other_sweep * 0.5).sin(),
+    );
+    let p_bot = (
+        cx1 + r1 * (other_sweep * 0.5).cos(),
+        cy1 + r1 * (other_sweep * 0.5).sin(),
+    );
 
     match sub_kind {
         OfPieKind::PieOfPie => {
@@ -626,9 +666,23 @@ pub fn render_of_pie_chart(
             let mut sa = -PI * 0.5;
             for (_, sval, sclr) in &secondary_items {
                 *points_compiled += 1;
-                let sw = if sec_sum > 0.0 { (*sval / sec_sum) * 2.0 * PI } else { 0.0 };
+                let sw = if sec_sum > 0.0 {
+                    (*sval / sec_sum) * 2.0 * PI
+                } else {
+                    0.0
+                };
                 if need_fill_stroke {
-                    emit_pie_sector_2d(prims, arena, cx2, cy2, r2, sa, sa + sw, *sclr, Some(sep_st));
+                    emit_pie_sector_2d(
+                        prims,
+                        arena,
+                        cx2,
+                        cy2,
+                        r2,
+                        sa,
+                        sa + sw,
+                        *sclr,
+                        Some(sep_st),
+                    );
                 }
                 sa += sw;
             }
@@ -640,12 +694,24 @@ pub fn render_of_pie_chart(
             let by0 = cy2 - bh_total * 0.5;
             if need_fill_stroke {
                 emit_line_segment_primitive(prims, arena, p_top.0, p_top.1, bx, by0, conn_st);
-                emit_line_segment_primitive(prims, arena, p_bot.0, p_bot.1, bx, by0 + bh_total, conn_st);
+                emit_line_segment_primitive(
+                    prims,
+                    arena,
+                    p_bot.0,
+                    p_bot.1,
+                    bx,
+                    by0 + bh_total,
+                    conn_st,
+                );
             }
             let mut cur_y = by0;
             for (sname, sval, sclr) in &secondary_items {
                 *points_compiled += 1;
-                let sh = if sec_sum > 0.0 { (*sval / sec_sum) * bh_total } else { 0.0 };
+                let sh = if sec_sum > 0.0 {
+                    (*sval / sec_sum) * bh_total
+                } else {
+                    0.0
+                };
                 if need_fill_stroke {
                     emit_rect_primitive(
                         prims,
@@ -780,7 +846,11 @@ pub fn render_surface_3d_chart(
     };
 
     let mesh_st = StrokeStyle {
-        color: RgbColor { r: 70, g: 70, b: 70 },
+        color: RgbColor {
+            r: 70,
+            g: 70,
+            b: 70,
+        },
         alpha: 200,
         width: Emu(9_525),
         dash: DashPreset::Solid,
@@ -905,7 +975,8 @@ mod tests {
     fn isometric_projector_and_bar3d_emit_non_empty_shaded_faces() {
         let mut arena = PathArena::default();
         let mut prims = Vec::new();
-        let proj = ChartIsometricProjector::from_view3d(View3DSpec::default(), 4_000_000.0, 3_000_000.0);
+        let proj =
+            ChartIsometricProjector::from_view3d(View3DSpec::default(), 4_000_000.0, 3_000_000.0);
         for shape in [
             Bar3DShape::Box,
             Bar3DShape::Cylinder,
@@ -923,7 +994,11 @@ mod tests {
                 250_000.0,
                 800_000.0,
                 false,
-                RgbColor { r: 68, g: 114, b: 196 },
+                RgbColor {
+                    r: 68,
+                    g: 114,
+                    b: 196,
+                },
             );
             assert!(prims.len() > before);
         }

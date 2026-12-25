@@ -368,7 +368,8 @@ pub fn try_compile_arrow_family(
             let end_r = end_a * std::f64::consts::PI / 180.0;
             sb.move_to(cx + ro * st_r.cos(), cy + ro * st_r.sin())
                 .dml_arc_to(ro, ro, st, sw);
-            let tip_a = (end_a + if sw > 0.0 { 28.0 } else { -28.0 }) * std::f64::consts::PI / 180.0;
+            let tip_a =
+                (end_a + if sw > 0.0 { 28.0 } else { -28.0 }) * std::f64::consts::PI / 180.0;
             let r_mid = (ro + ri) * 0.5;
             let r_fl_o = ro + (ro - ri) * 0.45;
             let r_fl_i = (ri - (ro - ri) * 0.45).max(1.0);

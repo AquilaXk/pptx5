@@ -51,10 +51,8 @@ pub fn compile_custom_geometry(
                 1.0
             };
 
-            let flags = SubpathFlags::from_dml_attrs(
-                path_el.attr("fill"),
-                path_el.attr_bool("stroke"),
-            );
+            let flags =
+                SubpathFlags::from_dml_attrs(path_el.attr("fill"), path_el.attr_bool("stroke"));
             let mut sb = arena.begin_subpath(flags);
 
             for cmd_el in path_el.child_elements() {
@@ -78,9 +76,7 @@ pub fn compile_custom_geometry(
                     "cubicBezTo" => {
                         let pts = read_all_pts(cmd_el, &env, sx, sy);
                         if pts.len() >= 3 {
-                            sb.cubic_to(
-                                pts[0].0, pts[0].1, pts[1].0, pts[1].1, pts[2].0, pts[2].1,
-                            );
+                            sb.cubic_to(pts[0].0, pts[0].1, pts[1].0, pts[1].1, pts[2].0, pts[2].1);
                         }
                     }
                     "arcTo" => {

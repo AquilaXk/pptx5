@@ -8,9 +8,7 @@ use crate::{
     build_directed_edges, extrude_stroke_edges, FlattenedContour, PaintShader, RasterSurface,
 };
 use pptx5_geom::{ArenaPathRef, PathArena, SubpathBuilder, SubpathFlags, SubpathShade};
-use pptx5_model::{
-    Affine2D, ArrowEndKind, DashPreset, Emu, PackedRgba, RgbColor, StrokeStyle,
-};
+use pptx5_model::{Affine2D, ArrowEndKind, DashPreset, Emu, PackedRgba, RgbColor, StrokeStyle};
 use pptx5_xml::{parse_xml, XmlElement};
 use std::f64::consts::PI;
 
@@ -237,15 +235,47 @@ fn parse_svg_color(raw: &str) -> Option<Option<RgbColor>> {
         "green" => RgbColor { r: 0, g: 128, b: 0 },
         "lime" => RgbColor { r: 0, g: 255, b: 0 },
         "blue" => RgbColor { r: 0, g: 0, b: 255 },
-        "yellow" => RgbColor { r: 255, g: 255, b: 0 },
-        "orange" => RgbColor { r: 255, g: 165, b: 0 },
-        "purple" => RgbColor { r: 128, g: 0, b: 128 },
-        "cyan" | "aqua" => RgbColor { r: 0, g: 255, b: 255 },
-        "magenta" | "fuchsia" => RgbColor { r: 255, g: 0, b: 255 },
-        "gray" | "grey" => RgbColor { r: 128, g: 128, b: 128 },
-        "silver" => RgbColor { r: 192, g: 192, b: 192 },
+        "yellow" => RgbColor {
+            r: 255,
+            g: 255,
+            b: 0,
+        },
+        "orange" => RgbColor {
+            r: 255,
+            g: 165,
+            b: 0,
+        },
+        "purple" => RgbColor {
+            r: 128,
+            g: 0,
+            b: 128,
+        },
+        "cyan" | "aqua" => RgbColor {
+            r: 0,
+            g: 255,
+            b: 255,
+        },
+        "magenta" | "fuchsia" => RgbColor {
+            r: 255,
+            g: 0,
+            b: 255,
+        },
+        "gray" | "grey" => RgbColor {
+            r: 128,
+            g: 128,
+            b: 128,
+        },
+        "silver" => RgbColor {
+            r: 192,
+            g: 192,
+            b: 192,
+        },
         "navy" => RgbColor { r: 0, g: 0, b: 128 },
-        "teal" => RgbColor { r: 0, g: 128, b: 128 },
+        "teal" => RgbColor {
+            r: 0,
+            g: 128,
+            b: 128,
+        },
         "maroon" => RgbColor { r: 128, g: 0, b: 0 },
         _ => return None,
     };
@@ -376,13 +406,21 @@ fn apply_svg_element_style(el: &XmlElement, st: &mut SvgStyleState) {
 
 const MAX_SVG_DEPTH: usize = 64;
 
-fn render_svg_children(parent: &XmlElement, parent_state: SvgStyleState, surface: &mut RasterSurface, depth: usize) {
+fn render_svg_children(
+    parent: &XmlElement,
+    parent_state: SvgStyleState,
+    surface: &mut RasterSurface,
+    depth: usize,
+) {
     if depth >= MAX_SVG_DEPTH {
         return;
     }
     for el in parent.child_elements() {
         let tag = el.local_name();
-        if matches!(tag, "defs" | "clipPath" | "mask" | "style" | "title" | "desc" | "metadata") {
+        if matches!(
+            tag,
+            "defs" | "clipPath" | "mask" | "style" | "title" | "desc" | "metadata"
+        ) {
             continue;
         }
         if el.attr("display") == Some("none") || el.attr("visibility") == Some("hidden") {
@@ -402,7 +440,9 @@ fn render_svg_children(parent: &XmlElement, parent_state: SvgStyleState, surface
             SubpathFlags::norm()
         };
         let pref_opt = match tag {
-            "path" => el.attr("d").map(|d| compile_svg_path_d(d, flags, &mut arena)),
+            "path" => el
+                .attr("d")
+                .map(|d| compile_svg_path_d(d, flags, &mut arena)),
             "rect" => {
                 let x = el.attr("x").and_then(parse_svg_len).unwrap_or(0.0);
                 let y = el.attr("y").and_then(parse_svg_len).unwrap_or(0.0);
@@ -457,7 +497,11 @@ fn render_svg_children(parent: &XmlElement, parent_state: SvgStyleState, surface
                     if nums.len() >= 4 {
                         let is_poly = tag == "polygon";
                         let start = arena.mark_shape_start();
-                        let pf = if is_poly { flags } else { SubpathFlags::stroke_only() };
+                        let pf = if is_poly {
+                            flags
+                        } else {
+                            SubpathFlags::stroke_only()
+                        };
                         let mut b = arena.begin_subpath(pf);
                         b.move_to(nums[0], nums[1]);
                         let mut k = 2usize;
@@ -887,7 +931,11 @@ enum MetaGdiObj {
     Empty,
     Brush(Option<RgbColor>),
     Pen(Option<(RgbColor, f64)>),
-    Font { height_log: f64, angle_deg: f64, bold: bool },
+    Font {
+        height_log: f64,
+        angle_deg: f64,
+        bold: bool,
+    },
     Other,
 }
 
@@ -974,13 +1022,19 @@ pub fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
             }
         } else if func == 0x0626 && words >= 20 {
             let esc_rec = &data[scan_p + 6..scan_p + words * 2];
-            if esc_rec.len() >= 38 && rd_u16_le(esc_rec, 0) == Some(0x000F) && &esc_rec[4..8] == b"WMFC" && rd_u32_le(esc_rec, 8) == Some(1) {
+            if esc_rec.len() >= 38
+                && rd_u16_le(esc_rec, 0) == Some(0x000F)
+                && &esc_rec[4..8] == b"WMFC"
+                && rd_u32_le(esc_rec, 8) == Some(1)
+            {
                 let total_emf_bytes = rd_u32_le(esc_rec, 22).unwrap_or(0) as usize;
                 let chunk_bytes = rd_u32_le(esc_rec, 26).unwrap_or(0) as usize;
                 let rem_bytes = rd_u32_le(esc_rec, 30).unwrap_or(0) as usize;
                 if esc_rec.len() >= 38 + chunk_bytes && chunk_bytes > 0 {
                     wmfc_expected_total = wmfc_expected_total.max(total_emf_bytes);
-                    let ord = total_emf_bytes.saturating_sub(rem_bytes).saturating_sub(chunk_bytes) as u32;
+                    let ord = total_emf_bytes
+                        .saturating_sub(rem_bytes)
+                        .saturating_sub(chunk_bytes) as u32;
                     wmfc_chunks.push((ord, esc_rec[38..38 + chunk_bytes].to_vec()));
                 }
             }
@@ -1084,11 +1138,14 @@ pub fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 let fh = (rd_i16_le(rec, 0)?.abs() as f64).max(6.0);
                 let esc = (rd_i16_le(rec, 4)? as f64) * 0.1;
                 let wt = rd_i16_le(rec, 8)?;
-                alloc_gdi(&mut gdi_table, MetaGdiObj::Font {
-                    height_log: fh,
-                    angle_deg: esc,
-                    bold: wt >= 600,
-                });
+                alloc_gdi(
+                    &mut gdi_table,
+                    MetaGdiObj::Font {
+                        height_log: fh,
+                        angle_deg: esc,
+                        bold: wt >= 600,
+                    },
+                );
             }
             0x02FB | 0x00F7 | 0x0142 | 0x06FF => {
                 alloc_gdi(&mut gdi_table, MetaGdiObj::Other);
@@ -1099,7 +1156,11 @@ pub fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                     match obj {
                         MetaGdiObj::Brush(b) => cur_brush = b,
                         MetaGdiObj::Pen(p) => cur_pen = p,
-                        MetaGdiObj::Font { height_log, angle_deg, bold } => {
+                        MetaGdiObj::Font {
+                            height_log,
+                            angle_deg,
+                            bold,
+                        } => {
                             wmf_font_h = height_log;
                             wmf_font_ang = angle_deg;
                             wmf_font_bold = bold;
@@ -1162,7 +1223,12 @@ pub fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 let l0 = rd_i16_le(rec, 6)? as f64;
                 let (x0, y0) = map_xy(l0, t0, win_x, win_y, win_w, win_h);
                 let (x1, y1) = map_xy(r0, b0, win_x, win_y, win_w, win_h);
-                let pts = sample_ellipse_points((x0 + x1) * 0.5, (y0 + y1) * 0.5, (x1 - x0).abs() * 0.5, (y1 - y0).abs() * 0.5);
+                let pts = sample_ellipse_points(
+                    (x0 + x1) * 0.5,
+                    (y0 + y1) * 0.5,
+                    (x1 - x0).abs() * 0.5,
+                    (y1 - y0).abs() * 0.5,
+                );
                 draw_meta_contours(
                     &mut surface,
                     &[FlattenedContour {
@@ -1199,7 +1265,11 @@ pub fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 }
             }
             0x0209 if rec.len() >= 4 => {
-                wmf_text_color = RgbColor { r: rec[0], g: rec[1], b: rec[2] };
+                wmf_text_color = RgbColor {
+                    r: rec[0],
+                    g: rec[1],
+                    b: rec[2],
+                };
             }
             0x0521 if rec.len() >= 6 => {
                 let slen = rd_u16_le(rec, 0)? as usize;
@@ -1209,8 +1279,18 @@ pub fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                     let ty = rd_i16_le(rec, 2 + pad_len)? as f64;
                     let tx = rd_i16_le(rec, 4 + pad_len)? as f64;
                     let (px, py) = map_xy(tx, ty, win_x, win_y, win_w, win_h);
-                    let h_px = (wmf_font_h * ((out_h as f64) / win_h.abs().max(1.0))).clamp(6.0, 96.0);
-                    draw_meta_vector_text(&mut surface, &txt, px, py, h_px, wmf_font_ang, wmf_font_bold, wmf_text_color);
+                    let h_px =
+                        (wmf_font_h * ((out_h as f64) / win_h.abs().max(1.0))).clamp(6.0, 96.0);
+                    draw_meta_vector_text(
+                        &mut surface,
+                        &txt,
+                        px,
+                        py,
+                        h_px,
+                        wmf_font_ang,
+                        wmf_font_bold,
+                        wmf_text_color,
+                    );
                 }
             }
             0x0A32 if rec.len() >= 8 => {
@@ -1218,12 +1298,26 @@ pub fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 let tx = rd_i16_le(rec, 2)? as f64;
                 let slen = rd_u16_le(rec, 4)? as usize;
                 let opts = rd_u16_le(rec, 6)?;
-                let str_off = if (opts & 0x0006) != 0 { 16usize } else { 8usize };
+                let str_off = if (opts & 0x0006) != 0 {
+                    16usize
+                } else {
+                    8usize
+                };
                 if rec.len() >= str_off + slen && slen > 0 {
                     let txt = String::from_utf8_lossy(&rec[str_off..str_off + slen]).into_owned();
                     let (px, py) = map_xy(tx, ty, win_x, win_y, win_w, win_h);
-                    let h_px = (wmf_font_h * ((out_h as f64) / win_h.abs().max(1.0))).clamp(6.0, 96.0);
-                    draw_meta_vector_text(&mut surface, &txt, px, py, h_px, wmf_font_ang, wmf_font_bold, wmf_text_color);
+                    let h_px =
+                        (wmf_font_h * ((out_h as f64) / win_h.abs().max(1.0))).clamp(6.0, 96.0);
+                    draw_meta_vector_text(
+                        &mut surface,
+                        &txt,
+                        px,
+                        py,
+                        h_px,
+                        wmf_font_ang,
+                        wmf_font_bold,
+                        wmf_text_color,
+                    );
                 }
             }
             0x0F43 if rec.len() >= 22 => {
@@ -1432,7 +1526,11 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                     g: rec[25],
                     b: rec[26],
                 };
-                let pen = if (style & 0x0F) == 5 { None } else { Some((c, w)) };
+                let pen = if (style & 0x0F) == 5 {
+                    None
+                } else {
+                    Some((c, w))
+                };
                 set_handle(&mut handles, ih, MetaGdiObj::Pen(pen));
             }
             95 if rec.len() >= 52 => {
@@ -1444,7 +1542,11 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                     g: rec[41],
                     b: rec[42],
                 };
-                let pen = if (style & 0x0F) == 5 { None } else { Some((c, w)) };
+                let pen = if (style & 0x0F) == 5 {
+                    None
+                } else {
+                    Some((c, w))
+                };
                 set_handle(&mut handles, ih, MetaGdiObj::Pen(pen));
             }
             39 if rec.len() >= 24 => {
@@ -1463,8 +1565,20 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 if (ih & 0x8000_0000) != 0 {
                     match ih & 0x7FFF_FFFF {
                         0 => cur_brush = Some(RgbColor::WHITE),
-                        1 => cur_brush = Some(RgbColor { r: 192, g: 192, b: 192 }),
-                        2 | 3 => cur_brush = Some(RgbColor { r: 128, g: 128, b: 128 }),
+                        1 => {
+                            cur_brush = Some(RgbColor {
+                                r: 192,
+                                g: 192,
+                                b: 192,
+                            })
+                        }
+                        2 | 3 => {
+                            cur_brush = Some(RgbColor {
+                                r: 128,
+                                g: 128,
+                                b: 128,
+                            })
+                        }
                         4 => cur_brush = Some(RgbColor::BLACK),
                         5 => cur_brush = None,
                         6 => cur_pen = Some((RgbColor::WHITE, 1.0)),
@@ -1476,7 +1590,11 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                     match obj {
                         MetaGdiObj::Brush(b) => cur_brush = b,
                         MetaGdiObj::Pen(p) => cur_pen = p,
-                        MetaGdiObj::Font { height_log, angle_deg, bold } => {
+                        MetaGdiObj::Font {
+                            height_log,
+                            angle_deg,
+                            bold,
+                        } => {
                             emf_font_h = height_log;
                             emf_font_ang = angle_deg;
                             emf_font_bold = bold;
@@ -1716,7 +1834,8 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 let cb_bmi = rd_u32_le(rec, 60)? as usize;
                 let off_bits = rd_u32_le(rec, 64)? as usize;
                 let cb_bits = rd_u32_le(rec, 68)? as usize;
-                if off_bmi + cb_bmi <= rec.len() && off_bits + cb_bits <= rec.len() && cb_bmi >= 40 {
+                if off_bmi + cb_bmi <= rec.len() && off_bits + cb_bits <= rec.len() && cb_bmi >= 40
+                {
                     let mut bmp = Vec::with_capacity(14 + cb_bmi + cb_bits);
                     let total_sz = (14 + cb_bmi + cb_bits) as u32;
                     let pix_off = (14 + cb_bmi) as u32;
@@ -1758,7 +1877,8 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 let cb_bmi = rd_u32_le(rec, 88)? as usize;
                 let off_bits = rd_u32_le(rec, 92)? as usize;
                 let cb_bits = rd_u32_le(rec, 96)? as usize;
-                if off_bmi + cb_bmi <= rec.len() && off_bits + cb_bits <= rec.len() && cb_bmi >= 40 {
+                if off_bmi + cb_bmi <= rec.len() && off_bits + cb_bits <= rec.len() && cb_bmi >= 40
+                {
                     let mut bmp = Vec::with_capacity(14 + cb_bmi + cb_bits);
                     let total_sz = (14 + cb_bmi + cb_bits) as u32;
                     let pix_off = (14 + cb_bmi) as u32;
@@ -1774,8 +1894,18 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                             vp_ext, ref_x, ref_y, ref_w, ref_h,
                         );
                         let (p1x, p1y) = map_pt(
-                            x_dest + cx_dest, y_dest + cy_dest, &world_xf, has_win_vp, win_org,
-                            win_ext, vp_org, vp_ext, ref_x, ref_y, ref_w, ref_h,
+                            x_dest + cx_dest,
+                            y_dest + cy_dest,
+                            &world_xf,
+                            has_win_vp,
+                            win_org,
+                            win_ext,
+                            vp_org,
+                            vp_ext,
+                            ref_x,
+                            ref_y,
+                            ref_w,
+                            ref_h,
                         );
                         blit_decoded_rect(&mut surface, &sub_img, p0x, p0y, p1x, p1y);
                     }
@@ -1787,7 +1917,10 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 let ul_mode = rd_u32_le(rec, 32)?;
                 let ver_base = 36usize;
                 let rect_base = ver_base + n_ver * 16;
-                if (ul_mode == 0 || ul_mode == 1) && rec.len() >= rect_base + n_tri * 8 && n_ver >= 2 {
+                if (ul_mode == 0 || ul_mode == 1)
+                    && rec.len() >= rect_base + n_tri * 8
+                    && n_ver >= 2
+                {
                     for ri in 0..n_tri {
                         let ul_idx = rd_u32_le(rec, rect_base + ri * 8)? as usize;
                         let lr_idx = rd_u32_le(rec, rect_base + ri * 8 + 4)? as usize;
@@ -1795,20 +1928,54 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                             let vo0 = ver_base + ul_idx * 16;
                             let vo1 = ver_base + lr_idx * 16;
                             let (x0, y0) = map_pt(
-                                rd_i32_le(rec, vo0)? as f64, rd_i32_le(rec, vo0 + 4)? as f64,
-                                &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y, ref_w, ref_h,
+                                rd_i32_le(rec, vo0)? as f64,
+                                rd_i32_le(rec, vo0 + 4)? as f64,
+                                &world_xf,
+                                has_win_vp,
+                                win_org,
+                                win_ext,
+                                vp_org,
+                                vp_ext,
+                                ref_x,
+                                ref_y,
+                                ref_w,
+                                ref_h,
                             );
                             let (x1, y1) = map_pt(
-                                rd_i32_le(rec, vo1)? as f64, rd_i32_le(rec, vo1 + 4)? as f64,
-                                &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y, ref_w, ref_h,
+                                rd_i32_le(rec, vo1)? as f64,
+                                rd_i32_le(rec, vo1 + 4)? as f64,
+                                &world_xf,
+                                has_win_vp,
+                                win_org,
+                                win_ext,
+                                vp_org,
+                                vp_ext,
+                                ref_x,
+                                ref_y,
+                                ref_w,
+                                ref_h,
                             );
-                            let c0 = PackedRgba::new((rd_u16_le(rec, vo0 + 8)? >> 8) as u8, (rd_u16_le(rec, vo0 + 10)? >> 8) as u8, (rd_u16_le(rec, vo0 + 12)? >> 8) as u8, 255);
-                            let c1 = PackedRgba::new((rd_u16_le(rec, vo1 + 8)? >> 8) as u8, (rd_u16_le(rec, vo1 + 10)? >> 8) as u8, (rd_u16_le(rec, vo1 + 12)? >> 8) as u8, 255);
+                            let c0 = PackedRgba::new(
+                                (rd_u16_le(rec, vo0 + 8)? >> 8) as u8,
+                                (rd_u16_le(rec, vo0 + 10)? >> 8) as u8,
+                                (rd_u16_le(rec, vo0 + 12)? >> 8) as u8,
+                                255,
+                            );
+                            let c1 = PackedRgba::new(
+                                (rd_u16_le(rec, vo1 + 8)? >> 8) as u8,
+                                (rd_u16_le(rec, vo1 + 10)? >> 8) as u8,
+                                (rd_u16_le(rec, vo1 + 12)? >> 8) as u8,
+                                255,
+                            );
                             let rx0 = x0.min(x1).floor().max(0.0) as u32;
                             let rx1 = x0.max(x1).ceil().min(surface.width as f64) as u32;
                             let ry0 = y0.min(y1).floor().max(0.0) as u32;
                             let ry1 = y0.max(y1).ceil().min(surface.height as f64) as u32;
-                            let span = if ul_mode == 0 { (x1 - x0).abs().max(1.0) } else { (y1 - y0).abs().max(1.0) };
+                            let span = if ul_mode == 0 {
+                                (x1 - x0).abs().max(1.0)
+                            } else {
+                                (y1 - y0).abs().max(1.0)
+                            };
                             let stride = surface.width as usize;
                             for py in ry0..ry1 {
                                 for px in rx0..rx1 {
@@ -1817,7 +1984,8 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                                     } else {
                                         (((py as f64) - y0.min(y1)) / span).clamp(0.0, 1.0)
                                     };
-                                    let col = PackedRgba::lerp_q8(c0, c1, (t_f * 256.0).round() as u32);
+                                    let col =
+                                        PackedRgba::lerp_q8(c0, c1, (t_f * 256.0).round() as u32);
                                     surface.pixels[(py as usize) * stride + (px as usize)] = col;
                                 }
                             }
@@ -1826,18 +1994,26 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 }
             }
             24 if rec.len() >= 12 => {
-                emf_text_color = RgbColor { r: rec[8], g: rec[9], b: rec[10] };
+                emf_text_color = RgbColor {
+                    r: rec[8],
+                    g: rec[9],
+                    b: rec[10],
+                };
             }
             82 if rec.len() >= 52 => {
                 let ih = rd_u32_le(rec, 8)? as usize;
                 let fh = (rd_i32_le(rec, 12)?.abs() as f64).max(6.0);
                 let esc = (rd_i32_le(rec, 20)? as f64) * 0.1;
                 let wt = rd_i32_le(rec, 28)?;
-                set_handle(&mut handles, ih, MetaGdiObj::Font {
-                    height_log: fh,
-                    angle_deg: esc,
-                    bold: wt >= 600,
-                });
+                set_handle(
+                    &mut handles,
+                    ih,
+                    MetaGdiObj::Font {
+                        height_log: fh,
+                        angle_deg: esc,
+                        bold: wt >= 600,
+                    },
+                );
             }
             83 | 84 if rec.len() >= 76 => {
                 let ref_pt_x = rd_i32_le(rec, 36)? as f64;
@@ -1866,7 +2042,16 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                             vp_ext, ref_x, ref_y, ref_w, ref_h,
                         );
                         let h_px = (emf_font_h * unit_scale).clamp(6.0, 96.0);
-                        draw_meta_vector_text(&mut surface, &txt, px, py, h_px, emf_font_ang, emf_font_bold, emf_text_color);
+                        draw_meta_vector_text(
+                            &mut surface,
+                            &txt,
+                            px,
+                            py,
+                            h_px,
+                            emf_font_ang,
+                            emf_font_bold,
+                            emf_text_color,
+                        );
                     }
                 }
             }
@@ -1875,11 +2060,20 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 let t0 = rd_i32_le(rec, 12)? as f64;
                 let r0 = rd_i32_le(rec, 16)? as f64;
                 let b0 = rd_i32_le(rec, 20)? as f64;
-                let (x0, y0) = map_pt(l0, t0, &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y, ref_w, ref_h);
-                let (x1, y1) = map_pt(r0, b0, &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y, ref_w, ref_h);
+                let (x0, y0) = map_pt(
+                    l0, t0, &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y,
+                    ref_w, ref_h,
+                );
+                let (x1, y1) = map_pt(
+                    r0, b0, &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y,
+                    ref_w, ref_h,
+                );
                 draw_meta_contours(
                     &mut surface,
-                    &[FlattenedContour { points: vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)], closed: true }],
+                    &[FlattenedContour {
+                        points: vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+                        closed: true,
+                    }],
                     cur_brush,
                     cur_pen,
                     unit_scale,
@@ -1891,8 +2085,14 @@ pub fn decode_emf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedI
                 let t0 = rd_i32_le(rec, 12)? as f64;
                 let r0 = rd_i32_le(rec, 16)? as f64;
                 let b0 = rd_i32_le(rec, 20)? as f64;
-                let (x0, y0) = map_pt(l0, t0, &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y, ref_w, ref_h);
-                let (x1, y1) = map_pt(r0, b0, &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y, ref_w, ref_h);
+                let (x0, y0) = map_pt(
+                    l0, t0, &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y,
+                    ref_w, ref_h,
+                );
+                let (x1, y1) = map_pt(
+                    r0, b0, &world_xf, has_win_vp, win_org, win_ext, vp_org, vp_ext, ref_x, ref_y,
+                    ref_w, ref_h,
+                );
                 let clip = pptx5_model::PixelScissor {
                     min_x: x0.min(x1).floor().max(0.0) as u32,
                     min_y: y0.min(y1).floor().max(0.0) as u32,
@@ -1987,46 +2187,218 @@ fn blit_decoded_rect(
 
 fn vector_glyph_strokes(ch: char) -> &'static [&'static [(f64, f64)]] {
     match ch.to_ascii_uppercase() {
-        'A' => &[&[(0.0, 1.0), (0.5, 0.0), (1.0, 1.0)], &[(0.2, 0.65), (0.8, 0.65)]],
-        'B' => &[&[(0.0, 0.0), (0.0, 1.0), (0.75, 1.0), (0.9, 0.75), (0.7, 0.5), (0.0, 0.5)], &[(0.0, 0.0), (0.7, 0.0), (0.85, 0.25), (0.7, 0.5)]],
-        'C' => &[&[(0.95, 0.18), (0.65, 0.0), (0.25, 0.0), (0.0, 0.25), (0.0, 0.75), (0.25, 1.0), (0.65, 1.0), (0.95, 0.82)]],
-        'D' => &[&[(0.0, 0.0), (0.0, 1.0), (0.65, 1.0), (0.95, 0.7), (0.95, 0.3), (0.65, 0.0), (0.0, 0.0)]],
-        'E' => &[&[(0.9, 0.0), (0.0, 0.0), (0.0, 1.0), (0.9, 1.0)], &[(0.0, 0.5), (0.75, 0.5)]],
-        'F' => &[&[(0.9, 0.0), (0.0, 0.0), (0.0, 1.0)], &[(0.0, 0.5), (0.75, 0.5)]],
-        'G' => &[&[(0.95, 0.18), (0.65, 0.0), (0.25, 0.0), (0.0, 0.25), (0.0, 0.75), (0.25, 1.0), (0.85, 1.0), (0.85, 0.55), (0.5, 0.55)]],
-        'H' => &[&[(0.0, 0.0), (0.0, 1.0)], &[(1.0, 0.0), (1.0, 1.0)], &[(0.0, 0.5), (1.0, 0.5)]],
-        'I' => &[&[(0.2, 0.0), (0.8, 0.0)], &[(0.5, 0.0), (0.5, 1.0)], &[(0.2, 1.0), (0.8, 1.0)]],
+        'A' => &[
+            &[(0.0, 1.0), (0.5, 0.0), (1.0, 1.0)],
+            &[(0.2, 0.65), (0.8, 0.65)],
+        ],
+        'B' => &[
+            &[
+                (0.0, 0.0),
+                (0.0, 1.0),
+                (0.75, 1.0),
+                (0.9, 0.75),
+                (0.7, 0.5),
+                (0.0, 0.5),
+            ],
+            &[(0.0, 0.0), (0.7, 0.0), (0.85, 0.25), (0.7, 0.5)],
+        ],
+        'C' => &[&[
+            (0.95, 0.18),
+            (0.65, 0.0),
+            (0.25, 0.0),
+            (0.0, 0.25),
+            (0.0, 0.75),
+            (0.25, 1.0),
+            (0.65, 1.0),
+            (0.95, 0.82),
+        ]],
+        'D' => &[&[
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (0.65, 1.0),
+            (0.95, 0.7),
+            (0.95, 0.3),
+            (0.65, 0.0),
+            (0.0, 0.0),
+        ]],
+        'E' => &[
+            &[(0.9, 0.0), (0.0, 0.0), (0.0, 1.0), (0.9, 1.0)],
+            &[(0.0, 0.5), (0.75, 0.5)],
+        ],
+        'F' => &[
+            &[(0.9, 0.0), (0.0, 0.0), (0.0, 1.0)],
+            &[(0.0, 0.5), (0.75, 0.5)],
+        ],
+        'G' => &[&[
+            (0.95, 0.18),
+            (0.65, 0.0),
+            (0.25, 0.0),
+            (0.0, 0.25),
+            (0.0, 0.75),
+            (0.25, 1.0),
+            (0.85, 1.0),
+            (0.85, 0.55),
+            (0.5, 0.55),
+        ]],
+        'H' => &[
+            &[(0.0, 0.0), (0.0, 1.0)],
+            &[(1.0, 0.0), (1.0, 1.0)],
+            &[(0.0, 0.5), (1.0, 0.5)],
+        ],
+        'I' => &[
+            &[(0.2, 0.0), (0.8, 0.0)],
+            &[(0.5, 0.0), (0.5, 1.0)],
+            &[(0.2, 1.0), (0.8, 1.0)],
+        ],
         'J' => &[&[(0.8, 0.0), (0.8, 0.8), (0.55, 1.0), (0.2, 1.0), (0.05, 0.8)]],
-        'K' => &[&[(0.0, 0.0), (0.0, 1.0)], &[(0.9, 0.0), (0.0, 0.55), (0.95, 1.0)]],
+        'K' => &[
+            &[(0.0, 0.0), (0.0, 1.0)],
+            &[(0.9, 0.0), (0.0, 0.55), (0.95, 1.0)],
+        ],
         'L' => &[&[(0.0, 0.0), (0.0, 1.0), (0.9, 1.0)]],
         'M' => &[&[(0.0, 1.0), (0.0, 0.0), (0.5, 0.6), (1.0, 0.0), (1.0, 1.0)]],
         'N' => &[&[(0.0, 1.0), (0.0, 0.0), (1.0, 1.0), (1.0, 0.0)]],
-        'O' | '0' => &[&[(0.25, 0.0), (0.75, 0.0), (1.0, 0.25), (1.0, 0.75), (0.75, 1.0), (0.25, 1.0), (0.0, 0.75), (0.0, 0.25), (0.25, 0.0)]],
-        'P' => &[&[(0.0, 1.0), (0.0, 0.0), (0.75, 0.0), (0.95, 0.25), (0.75, 0.5), (0.0, 0.5)]],
-        'Q' => &[&[(0.25, 0.0), (0.75, 0.0), (1.0, 0.25), (1.0, 0.75), (0.75, 1.0), (0.25, 1.0), (0.0, 0.75), (0.0, 0.25), (0.25, 0.0)], &[(0.6, 0.65), (1.05, 1.05)]],
-        'R' => &[&[(0.0, 1.0), (0.0, 0.0), (0.75, 0.0), (0.95, 0.25), (0.75, 0.5), (0.0, 0.5)], &[(0.55, 0.5), (0.95, 1.0)]],
-        'S' | '5' => &[&[(0.9, 0.15), (0.65, 0.0), (0.2, 0.0), (0.05, 0.22), (0.2, 0.48), (0.8, 0.55), (0.95, 0.78), (0.75, 1.0), (0.2, 1.0), (0.05, 0.85)]],
+        'O' | '0' => &[&[
+            (0.25, 0.0),
+            (0.75, 0.0),
+            (1.0, 0.25),
+            (1.0, 0.75),
+            (0.75, 1.0),
+            (0.25, 1.0),
+            (0.0, 0.75),
+            (0.0, 0.25),
+            (0.25, 0.0),
+        ]],
+        'P' => &[&[
+            (0.0, 1.0),
+            (0.0, 0.0),
+            (0.75, 0.0),
+            (0.95, 0.25),
+            (0.75, 0.5),
+            (0.0, 0.5),
+        ]],
+        'Q' => &[
+            &[
+                (0.25, 0.0),
+                (0.75, 0.0),
+                (1.0, 0.25),
+                (1.0, 0.75),
+                (0.75, 1.0),
+                (0.25, 1.0),
+                (0.0, 0.75),
+                (0.0, 0.25),
+                (0.25, 0.0),
+            ],
+            &[(0.6, 0.65), (1.05, 1.05)],
+        ],
+        'R' => &[
+            &[
+                (0.0, 1.0),
+                (0.0, 0.0),
+                (0.75, 0.0),
+                (0.95, 0.25),
+                (0.75, 0.5),
+                (0.0, 0.5),
+            ],
+            &[(0.55, 0.5), (0.95, 1.0)],
+        ],
+        'S' | '5' => &[&[
+            (0.9, 0.15),
+            (0.65, 0.0),
+            (0.2, 0.0),
+            (0.05, 0.22),
+            (0.2, 0.48),
+            (0.8, 0.55),
+            (0.95, 0.78),
+            (0.75, 1.0),
+            (0.2, 1.0),
+            (0.05, 0.85),
+        ]],
         'T' => &[&[(0.0, 0.0), (1.0, 0.0)], &[(0.5, 0.0), (0.5, 1.0)]],
-        'U' => &[&[(0.0, 0.0), (0.0, 0.78), (0.25, 1.0), (0.75, 1.0), (1.0, 0.78), (1.0, 0.0)]],
+        'U' => &[&[
+            (0.0, 0.0),
+            (0.0, 0.78),
+            (0.25, 1.0),
+            (0.75, 1.0),
+            (1.0, 0.78),
+            (1.0, 0.0),
+        ]],
         'V' => &[&[(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)]],
         'W' => &[&[(0.0, 0.0), (0.25, 1.0), (0.5, 0.4), (0.75, 1.0), (1.0, 0.0)]],
         'X' => &[&[(0.0, 0.0), (1.0, 1.0)], &[(1.0, 0.0), (0.0, 1.0)]],
-        'Y' => &[&[(0.0, 0.0), (0.5, 0.5), (1.0, 0.0)], &[(0.5, 0.5), (0.5, 1.0)]],
+        'Y' => &[
+            &[(0.0, 0.0), (0.5, 0.5), (1.0, 0.0)],
+            &[(0.5, 0.5), (0.5, 1.0)],
+        ],
         'Z' | '2' => &[&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]],
-        '1' => &[&[(0.25, 0.2), (0.5, 0.0), (0.5, 1.0)], &[(0.2, 1.0), (0.8, 1.0)]],
-        '3' => &[&[(0.1, 0.0), (0.85, 0.0), (0.5, 0.45), (0.9, 0.65), (0.8, 1.0), (0.1, 1.0)]],
+        '1' => &[
+            &[(0.25, 0.2), (0.5, 0.0), (0.5, 1.0)],
+            &[(0.2, 1.0), (0.8, 1.0)],
+        ],
+        '3' => &[&[
+            (0.1, 0.0),
+            (0.85, 0.0),
+            (0.5, 0.45),
+            (0.9, 0.65),
+            (0.8, 1.0),
+            (0.1, 1.0),
+        ]],
         '4' => &[&[(0.75, 1.0), (0.75, 0.0), (0.05, 0.68), (0.95, 0.68)]],
-        '6' => &[&[(0.85, 0.0), (0.2, 0.0), (0.0, 0.35), (0.0, 0.8), (0.25, 1.0), (0.75, 1.0), (0.95, 0.75), (0.75, 0.5), (0.0, 0.5)]],
+        '6' => &[&[
+            (0.85, 0.0),
+            (0.2, 0.0),
+            (0.0, 0.35),
+            (0.0, 0.8),
+            (0.25, 1.0),
+            (0.75, 1.0),
+            (0.95, 0.75),
+            (0.75, 0.5),
+            (0.0, 0.5),
+        ]],
         '7' => &[&[(0.05, 0.0), (0.95, 0.0), (0.35, 1.0)]],
-        '8' => &[&[(0.2, 0.0), (0.8, 0.0), (0.95, 0.25), (0.2, 0.55), (0.05, 0.8), (0.2, 1.0), (0.8, 1.0), (0.95, 0.8), (0.8, 0.55), (0.05, 0.25), (0.2, 0.0)]],
-        '9' => &[&[(0.95, 0.5), (0.25, 0.5), (0.05, 0.25), (0.25, 0.0), (0.75, 0.0), (0.95, 0.25), (0.95, 0.85), (0.65, 1.0), (0.15, 1.0)]],
+        '8' => &[&[
+            (0.2, 0.0),
+            (0.8, 0.0),
+            (0.95, 0.25),
+            (0.2, 0.55),
+            (0.05, 0.8),
+            (0.2, 1.0),
+            (0.8, 1.0),
+            (0.95, 0.8),
+            (0.8, 0.55),
+            (0.05, 0.25),
+            (0.2, 0.0),
+        ]],
+        '9' => &[&[
+            (0.95, 0.5),
+            (0.25, 0.5),
+            (0.05, 0.25),
+            (0.25, 0.0),
+            (0.75, 0.0),
+            (0.95, 0.25),
+            (0.95, 0.85),
+            (0.65, 1.0),
+            (0.15, 1.0),
+        ]],
         '-' => &[&[(0.15, 0.5), (0.85, 0.5)]],
         '+' => &[&[(0.15, 0.5), (0.85, 0.5)], &[(0.5, 0.2), (0.5, 0.8)]],
-        '.' => &[&[(0.45, 0.9), (0.55, 0.9), (0.55, 1.0), (0.45, 1.0), (0.45, 0.9)]],
+        '.' => &[&[
+            (0.45, 0.9),
+            (0.55, 0.9),
+            (0.55, 1.0),
+            (0.45, 1.0),
+            (0.45, 0.9),
+        ]],
         ':' => &[&[(0.45, 0.3), (0.55, 0.3)], &[(0.45, 0.8), (0.55, 0.8)]],
         '/' => &[&[(0.1, 1.0), (0.9, 0.0)]],
         ' ' => &[],
-        _ => &[&[(0.15, 0.15), (0.85, 0.15), (0.85, 0.85), (0.15, 0.85), (0.15, 0.15)]],
+        _ => &[&[
+            (0.15, 0.15),
+            (0.85, 0.15),
+            (0.85, 0.85),
+            (0.15, 0.85),
+            (0.15, 0.15),
+        ]],
     }
 }
 
@@ -2065,7 +2437,10 @@ fn draw_meta_vector_text(
                 pts.push((rx, ry));
             }
             if pts.len() >= 2 {
-                contours.push(FlattenedContour { points: pts, closed: false });
+                contours.push(FlattenedContour {
+                    points: pts,
+                    closed: false,
+                });
             }
         }
         cursor += adv_w;

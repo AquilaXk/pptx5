@@ -279,22 +279,40 @@ impl PresetCameraType {
     pub fn default_angles_deg_and_fov(self) -> (f64, f64, f64, f64, (f64, f64)) {
         match self {
             Self::OrthographicFront | Self::LegacyObliqueFront => (0.0, 0.0, 0.0, 0.0, (0.0, 0.0)),
-            Self::LegacyObliqueTopLeft | Self::ObliqueTopLeft => (0.0, 0.0, 0.0, 0.0, (-0.35, -0.35)),
+            Self::LegacyObliqueTopLeft | Self::ObliqueTopLeft => {
+                (0.0, 0.0, 0.0, 0.0, (-0.35, -0.35))
+            }
             Self::LegacyObliqueTop | Self::ObliqueTop => (0.0, 0.0, 0.0, 0.0, (0.0, -0.45)),
-            Self::LegacyObliqueTopRight | Self::ObliqueTopRight => (0.0, 0.0, 0.0, 0.0, (0.35, -0.35)),
+            Self::LegacyObliqueTopRight | Self::ObliqueTopRight => {
+                (0.0, 0.0, 0.0, 0.0, (0.35, -0.35))
+            }
             Self::LegacyObliqueLeft | Self::ObliqueLeft => (0.0, 0.0, 0.0, 0.0, (-0.45, 0.0)),
             Self::LegacyObliqueRight | Self::ObliqueRight => (0.0, 0.0, 0.0, 0.0, (0.45, 0.0)),
-            Self::LegacyObliqueBottomLeft | Self::ObliqueBottomLeft => (0.0, 0.0, 0.0, 0.0, (-0.35, 0.35)),
+            Self::LegacyObliqueBottomLeft | Self::ObliqueBottomLeft => {
+                (0.0, 0.0, 0.0, 0.0, (-0.35, 0.35))
+            }
             Self::LegacyObliqueBottom | Self::ObliqueBottom => (0.0, 0.0, 0.0, 0.0, (0.0, 0.45)),
-            Self::LegacyObliqueBottomRight | Self::ObliqueBottomRight => (0.0, 0.0, 0.0, 0.0, (0.35, 0.35)),
-            Self::LegacyPerspectiveFront | Self::PerspectiveFront => (0.0, 0.0, 0.0, 45.0, (0.0, 0.0)),
+            Self::LegacyObliqueBottomRight | Self::ObliqueBottomRight => {
+                (0.0, 0.0, 0.0, 0.0, (0.35, 0.35))
+            }
+            Self::LegacyPerspectiveFront | Self::PerspectiveFront => {
+                (0.0, 0.0, 0.0, 45.0, (0.0, 0.0))
+            }
             Self::LegacyPerspectiveTopLeft => (-20.0, 20.0, 0.0, 45.0, (0.0, 0.0)),
-            Self::LegacyPerspectiveTop | Self::PerspectiveAbove => (-20.0, 0.0, 0.0, 45.0, (0.0, 0.0)),
+            Self::LegacyPerspectiveTop | Self::PerspectiveAbove => {
+                (-20.0, 0.0, 0.0, 45.0, (0.0, 0.0))
+            }
             Self::LegacyPerspectiveTopRight => (-20.0, -20.0, 0.0, 45.0, (0.0, 0.0)),
-            Self::LegacyPerspectiveLeft | Self::PerspectiveLeft => (0.0, 20.0, 0.0, 45.0, (0.0, 0.0)),
-            Self::LegacyPerspectiveRight | Self::PerspectiveRight => (0.0, -20.0, 0.0, 45.0, (0.0, 0.0)),
+            Self::LegacyPerspectiveLeft | Self::PerspectiveLeft => {
+                (0.0, 20.0, 0.0, 45.0, (0.0, 0.0))
+            }
+            Self::LegacyPerspectiveRight | Self::PerspectiveRight => {
+                (0.0, -20.0, 0.0, 45.0, (0.0, 0.0))
+            }
             Self::LegacyPerspectiveBottomLeft => (20.0, 20.0, 0.0, 45.0, (0.0, 0.0)),
-            Self::LegacyPerspectiveBottom | Self::PerspectiveBelow => (20.0, 0.0, 0.0, 45.0, (0.0, 0.0)),
+            Self::LegacyPerspectiveBottom | Self::PerspectiveBelow => {
+                (20.0, 0.0, 0.0, 45.0, (0.0, 0.0))
+            }
             Self::LegacyPerspectiveBottomRight => (20.0, -20.0, 0.0, 45.0, (0.0, 0.0)),
             Self::IsometricTopUp => (-35.264, 45.0, 0.0, 0.0, (0.0, 0.0)),
             Self::IsometricTopDown => (-35.264, -45.0, 0.0, 0.0, (0.0, 0.0)),
@@ -689,7 +707,9 @@ impl LightRigSpec {
             | LightRigType::LegacyFlat1
             | LightRigType::LegacyFlat2
             | LightRigType::LegacyFlat3
-            | LightRigType::LegacyFlat4 => (0.68, 0.36, 0.14, 0.0, [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]),
+            | LightRigType::LegacyFlat4 => {
+                (0.68, 0.36, 0.14, 0.0, [1.0, 1.0, 1.0], [1.0, 1.0, 1.0])
+            }
             LightRigType::Soft => (0.50, 0.52, 0.26, 0.12, [1.0, 1.0, 1.0], [0.96, 0.98, 1.0]),
             LightRigType::Harsh
             | LightRigType::LegacyHarsh1
@@ -705,9 +725,14 @@ impl LightRigSpec {
             LightRigType::Morning | LightRigType::Sunrise => {
                 (0.36, 0.78, 0.28, 0.16, [1.0, 0.94, 0.84], [0.88, 0.93, 1.0])
             }
-            LightRigType::Sunset => {
-                (0.32, 0.82, 0.24, 0.18, [1.0, 0.86, 0.72], [0.82, 0.86, 0.98])
-            }
+            LightRigType::Sunset => (
+                0.32,
+                0.82,
+                0.24,
+                0.18,
+                [1.0, 0.86, 0.72],
+                [0.82, 0.86, 0.98],
+            ),
             LightRigType::Chilly | LightRigType::Freezing => {
                 (0.38, 0.76, 0.30, 0.16, [0.90, 0.96, 1.0], [0.82, 0.90, 1.0])
             }
@@ -1203,13 +1228,22 @@ impl OverlayBlendMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlipFilter {
-    AlphaModFix { amt_100k: i32 },
-    AlphaBiLevel { thresh_100k: i32 },
+    AlphaModFix {
+        amt_100k: i32,
+    },
+    AlphaBiLevel {
+        thresh_100k: i32,
+    },
     AlphaCeiling,
     AlphaFloor,
     AlphaInv,
-    BiLevel { thresh_100k: i32 },
-    Blur { rad_emu: i64, grow: bool },
+    BiLevel {
+        thresh_100k: i32,
+    },
+    Blur {
+        rad_emu: i64,
+        grow: bool,
+    },
     ClrChange {
         from_rgb: RgbColor,
         from_alpha: u8,
@@ -1217,8 +1251,14 @@ pub enum BlipFilter {
         to_alpha: u8,
         use_alpha: bool,
     },
-    ClrRepl { rgb: RgbColor, alpha: u8 },
-    Duotone { dark: RgbColor, light: RgbColor },
+    ClrRepl {
+        rgb: RgbColor,
+        alpha: u8,
+    },
+    Duotone {
+        dark: RgbColor,
+        light: RgbColor,
+    },
     FillOverlay {
         rgb: RgbColor,
         alpha: u8,
@@ -1255,14 +1295,18 @@ pub fn parse_blip_filter_chain(
             }
             "alphaBiLevel" => {
                 let thresh = child.attr_i32("thresh").unwrap_or(50_000).clamp(0, 100_000);
-                chain.push(BlipFilter::AlphaBiLevel { thresh_100k: thresh });
+                chain.push(BlipFilter::AlphaBiLevel {
+                    thresh_100k: thresh,
+                });
             }
             "alphaCeiling" => chain.push(BlipFilter::AlphaCeiling),
             "alphaFloor" => chain.push(BlipFilter::AlphaFloor),
             "alphaInv" => chain.push(BlipFilter::AlphaInv),
             "biLevel" => {
                 let thresh = child.attr_i32("thresh").unwrap_or(50_000).clamp(0, 100_000);
-                chain.push(BlipFilter::BiLevel { thresh_100k: thresh });
+                chain.push(BlipFilter::BiLevel {
+                    thresh_100k: thresh,
+                });
             }
             "blur" => {
                 let rad = child.attr_i64("rad").unwrap_or(0).max(0);
@@ -1290,7 +1334,8 @@ pub fn parse_blip_filter_chain(
                 }
             }
             "clrRepl" => {
-                if let Some((rgb, alpha)) = resolve_color_with_ph(child, theme, color_map, ph_color) {
+                if let Some((rgb, alpha)) = resolve_color_with_ph(child, theme, color_map, ph_color)
+                {
                     chain.push(BlipFilter::ClrRepl { rgb, alpha });
                 }
             }
@@ -1331,8 +1376,14 @@ pub fn parse_blip_filter_chain(
                 });
             }
             "lum" => {
-                let b = child.attr_i32("bright").unwrap_or(0).clamp(-100_000, 100_000);
-                let c = child.attr_i32("contrast").unwrap_or(0).clamp(-100_000, 100_000);
+                let b = child
+                    .attr_i32("bright")
+                    .unwrap_or(0)
+                    .clamp(-100_000, 100_000);
+                let c = child
+                    .attr_i32("contrast")
+                    .unwrap_or(0)
+                    .clamp(-100_000, 100_000);
                 if b != 0 || c != 0 {
                     chain.push(BlipFilter::Luminance {
                         bright_100k: b,

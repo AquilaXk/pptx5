@@ -170,7 +170,15 @@ impl<'a> SubpathBuilder<'a> {
     }
 
     #[inline]
-    pub fn cubic_to(&mut self, c1x: f64, c1y: f64, c2x: f64, c2y: f64, x: f64, y: f64) -> &mut Self {
+    pub fn cubic_to(
+        &mut self,
+        c1x: f64,
+        c1y: f64,
+        c2x: f64,
+        c2y: f64,
+        x: f64,
+        y: f64,
+    ) -> &mut Self {
         let off = self.arena.push_coords(&[c1x, c1y, c2x, c2y, x, y]);
         self.arena.cmds.push(PackedCmd {
             opcode: CmdOpcode::CubicTo,
@@ -192,9 +200,9 @@ impl<'a> SubpathBuilder<'a> {
         let cy = self.pen_y - ry * st_rad.sin();
         let nx = cx + rx * end_rad.cos();
         let ny = cy + ry * end_rad.sin();
-        let off = self
-            .arena
-            .push_coords(&[rx.abs(), ry.abs(), start_deg, swing_deg, cx, cy, nx, ny]);
+        let off =
+            self.arena
+                .push_coords(&[rx.abs(), ry.abs(), start_deg, swing_deg, cx, cy, nx, ny]);
         self.arena.cmds.push(PackedCmd {
             opcode: CmdOpcode::DmlArcTo,
             coord_offset: off,
@@ -204,7 +212,14 @@ impl<'a> SubpathBuilder<'a> {
         self
     }
 
-    pub fn ellipse_loop(&mut self, cx: f64, cy: f64, rx: f64, ry: f64, clockwise: bool) -> &mut Self {
+    pub fn ellipse_loop(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+        clockwise: bool,
+    ) -> &mut Self {
         self.move_to(cx + rx, cy);
         let sw = if clockwise { 180.0 } else { -180.0 };
         self.dml_arc_to(rx, ry, 0.0, sw);

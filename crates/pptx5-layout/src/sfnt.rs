@@ -196,19 +196,18 @@ impl SfntFont {
 
         let hmtx_range = find_tbl(b"hmtx")?;
 
-        let outlines = if let (Some(loca_range), Some(glyf_range)) =
-            (find_tbl(b"loca"), find_tbl(b"glyf"))
-        {
-            OutlineBackend::TrueType {
-                loca_is_long,
-                loca_range,
-                glyf_range,
-            }
-        } else if let Some((cff_off, cff_len)) = find_tbl(b"CFF ") {
-            OutlineBackend::Cff(CffTableMeta::parse(&raw, cff_off, cff_len)?)
-        } else {
-            return None;
-        };
+        let outlines =
+            if let (Some(loca_range), Some(glyf_range)) = (find_tbl(b"loca"), find_tbl(b"glyf")) {
+                OutlineBackend::TrueType {
+                    loca_is_long,
+                    loca_range,
+                    glyf_range,
+                }
+            } else if let Some((cff_off, cff_len)) = find_tbl(b"CFF ") {
+                OutlineBackend::Cff(CffTableMeta::parse(&raw, cff_off, cff_len)?)
+            } else {
+                return None;
+            };
 
         let mut ascender = hhea_asc;
         let mut descender = hhea_desc;
@@ -257,11 +256,7 @@ impl SfntFont {
             None => (None, None),
         };
 
-        let kerning = KerningEngine::parse(
-            Arc::clone(&raw),
-            find_tbl(b"kern"),
-            find_tbl(b"GPOS"),
-        );
+        let kerning = KerningEngine::parse(Arc::clone(&raw), find_tbl(b"kern"), find_tbl(b"GPOS"));
         let gsub = GsubEngine::parse(Arc::clone(&raw), find_tbl(b"GSUB"));
 
         Some(Self {
@@ -794,7 +789,10 @@ fn parse_cmap_directory(
                     };
                     if is_sym {
                         best_f4_sym = Some(sub);
-                    } else if platform == 0 || (platform == 3 && encoding == 1) || best_f4_uni.is_none() {
+                    } else if platform == 0
+                        || (platform == 3 && encoding == 1)
+                        || best_f4_uni.is_none()
+                    {
                         best_f4_uni = Some(sub);
                     }
                 }
@@ -895,4 +893,3 @@ fn lookup_format4_bmp(raw: &[u8], offset: usize, seg_count: usize, cp: u16) -> u
         }
     }
 }
-

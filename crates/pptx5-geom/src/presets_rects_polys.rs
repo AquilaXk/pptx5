@@ -148,36 +148,99 @@ pub fn try_compile_rect_poly_family(
         }
         "round1Rect" => {
             let a = (adj_pinned(env, "adj", 16_667, 0, 50_000) as f64) / 100_000.0;
-            emit_corners_rect(arena, w, h, ss, (true, 0.0), (true, a), (true, 0.0), (true, 0.0));
+            emit_corners_rect(
+                arena,
+                w,
+                h,
+                ss,
+                (true, 0.0),
+                (true, a),
+                (true, 0.0),
+                (true, 0.0),
+            );
         }
         "round2SameRect" => {
             let a1 = (adj_pinned(env, "adj1", 16_667, 0, 50_000) as f64) / 100_000.0;
             let a2 = (adj_pinned(env, "adj2", 0, 0, 50_000) as f64) / 100_000.0;
-            emit_corners_rect(arena, w, h, ss, (true, a1), (true, a1), (true, a2), (true, a2));
+            emit_corners_rect(
+                arena,
+                w,
+                h,
+                ss,
+                (true, a1),
+                (true, a1),
+                (true, a2),
+                (true, a2),
+            );
         }
         "round2DiagRect" => {
             let a1 = (adj_pinned(env, "adj1", 16_667, 0, 50_000) as f64) / 100_000.0;
             let a2 = (adj_pinned(env, "adj2", 0, 0, 50_000) as f64) / 100_000.0;
-            emit_corners_rect(arena, w, h, ss, (true, a1), (true, a2), (true, a1), (true, a2));
+            emit_corners_rect(
+                arena,
+                w,
+                h,
+                ss,
+                (true, a1),
+                (true, a2),
+                (true, a1),
+                (true, a2),
+            );
         }
         "snip1Rect" => {
             let a = (adj_pinned(env, "adj", 16_667, 0, 50_000) as f64) / 100_000.0;
-            emit_corners_rect(arena, w, h, ss, (false, 0.0), (false, a), (false, 0.0), (false, 0.0));
+            emit_corners_rect(
+                arena,
+                w,
+                h,
+                ss,
+                (false, 0.0),
+                (false, a),
+                (false, 0.0),
+                (false, 0.0),
+            );
         }
         "snip2SameRect" => {
             let a1 = (adj_pinned(env, "adj1", 16_667, 0, 50_000) as f64) / 100_000.0;
             let a2 = (adj_pinned(env, "adj2", 0, 0, 50_000) as f64) / 100_000.0;
-            emit_corners_rect(arena, w, h, ss, (false, a1), (false, a1), (false, a2), (false, a2));
+            emit_corners_rect(
+                arena,
+                w,
+                h,
+                ss,
+                (false, a1),
+                (false, a1),
+                (false, a2),
+                (false, a2),
+            );
         }
         "snip2DiagRect" => {
             let a1 = (adj_pinned(env, "adj1", 0, 0, 50_000) as f64) / 100_000.0;
             let a2 = (adj_pinned(env, "adj2", 16_667, 0, 50_000) as f64) / 100_000.0;
-            emit_corners_rect(arena, w, h, ss, (false, a1), (false, a2), (false, a1), (false, a2));
+            emit_corners_rect(
+                arena,
+                w,
+                h,
+                ss,
+                (false, a1),
+                (false, a2),
+                (false, a1),
+                (false, a2),
+            );
         }
         "snipRoundRect" => {
             let a1 = (adj_pinned(env, "adj1", 16_667, 0, 50_000) as f64) / 100_000.0;
             let a2 = (adj_pinned(env, "adj2", 16_667, 0, 50_000) as f64) / 100_000.0;
-            emit_corners_rect(arena, w, h, ss, (true, a1), (false, a2), (true, 0.0), (true, 0.0));
+            emit_corners_rect(
+                arena,
+                w,
+                h,
+                ss,
+                (true, a1),
+                (false, a2),
+                (true, 0.0),
+                (true, 0.0),
+            );
         }
         "plaque" => {
             let a = (adj_pinned(env, "adj", 16_667, 0, 50_000) as f64) / 100_000.0;
@@ -299,18 +362,12 @@ pub fn try_compile_rect_poly_family(
         "triangle" => {
             let a = (adj_pinned(env, "adj", 50_000, 0, 100_000) as f64) / 100_000.0;
             let mut sb = arena.begin_subpath(SubpathFlags::norm());
-            sb.move_to(w * a, 0.0)
-                .line_to(w, h)
-                .line_to(0.0, h)
-                .close();
+            sb.move_to(w * a, 0.0).line_to(w, h).line_to(0.0, h).close();
             sb.finish();
         }
         "rtTriangle" => {
             let mut sb = arena.begin_subpath(SubpathFlags::norm());
-            sb.move_to(0.0, 0.0)
-                .line_to(w, h)
-                .line_to(0.0, h)
-                .close();
+            sb.move_to(0.0, 0.0).line_to(w, h).line_to(0.0, h).close();
             sb.finish();
         }
         "diamond" => {
@@ -431,12 +488,30 @@ pub fn try_compile_rect_poly_family(
         }
         "irregularSeal1" => {
             let pts: [(f64, f64); 24] = [
-                (0.50, 0.21), (0.63, 0.04), (0.62, 0.26), (0.78, 0.14),
-                (0.72, 0.30), (0.95, 0.28), (0.76, 0.42), (0.98, 0.51),
-                (0.75, 0.57), (0.92, 0.76), (0.70, 0.67), (0.74, 0.92),
-                (0.57, 0.72), (0.48, 1.00), (0.43, 0.74), (0.27, 0.90),
-                (0.32, 0.68), (0.06, 0.74), (0.26, 0.56), (0.02, 0.44),
-                (0.27, 0.40), (0.10, 0.17), (0.37, 0.29), (0.39, 0.02),
+                (0.50, 0.21),
+                (0.63, 0.04),
+                (0.62, 0.26),
+                (0.78, 0.14),
+                (0.72, 0.30),
+                (0.95, 0.28),
+                (0.76, 0.42),
+                (0.98, 0.51),
+                (0.75, 0.57),
+                (0.92, 0.76),
+                (0.70, 0.67),
+                (0.74, 0.92),
+                (0.57, 0.72),
+                (0.48, 1.00),
+                (0.43, 0.74),
+                (0.27, 0.90),
+                (0.32, 0.68),
+                (0.06, 0.74),
+                (0.26, 0.56),
+                (0.02, 0.44),
+                (0.27, 0.40),
+                (0.10, 0.17),
+                (0.37, 0.29),
+                (0.39, 0.02),
             ];
             let mut sb = arena.begin_subpath(SubpathFlags::norm());
             for (i, &(px, py)) in pts.iter().enumerate() {
@@ -451,13 +526,34 @@ pub fn try_compile_rect_poly_family(
         }
         "irregularSeal2" => {
             let pts: [(f64, f64); 28] = [
-                (0.53, 0.18), (0.64, 0.00), (0.66, 0.22), (0.83, 0.08),
-                (0.77, 0.27), (1.00, 0.24), (0.81, 0.39), (0.99, 0.47),
-                (0.80, 0.55), (0.97, 0.71), (0.75, 0.66), (0.82, 0.89),
-                (0.64, 0.73), (0.60, 0.98), (0.50, 0.76), (0.37, 1.00),
-                (0.36, 0.74), (0.17, 0.91), (0.26, 0.67), (0.03, 0.73),
-                (0.21, 0.55), (0.00, 0.46), (0.21, 0.39), (0.05, 0.21),
-                (0.28, 0.29), (0.22, 0.06), (0.41, 0.23), (0.44, 0.03),
+                (0.53, 0.18),
+                (0.64, 0.00),
+                (0.66, 0.22),
+                (0.83, 0.08),
+                (0.77, 0.27),
+                (1.00, 0.24),
+                (0.81, 0.39),
+                (0.99, 0.47),
+                (0.80, 0.55),
+                (0.97, 0.71),
+                (0.75, 0.66),
+                (0.82, 0.89),
+                (0.64, 0.73),
+                (0.60, 0.98),
+                (0.50, 0.76),
+                (0.37, 1.00),
+                (0.36, 0.74),
+                (0.17, 0.91),
+                (0.26, 0.67),
+                (0.03, 0.73),
+                (0.21, 0.55),
+                (0.00, 0.46),
+                (0.21, 0.39),
+                (0.05, 0.21),
+                (0.28, 0.29),
+                (0.22, 0.06),
+                (0.41, 0.23),
+                (0.44, 0.03),
             ];
             let mut sb = arena.begin_subpath(SubpathFlags::norm());
             for (i, &(px, py)) in pts.iter().enumerate() {

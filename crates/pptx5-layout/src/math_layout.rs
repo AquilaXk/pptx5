@@ -760,8 +760,7 @@ fn layout_single_node(
                         );
                         cx += rule_t * 2.0 + 0.12 * sz_emu;
                     } else {
-                        let sm =
-                            fonts.resolve_char(*sep_chr, math_font, None, None, false, false);
+                        let sm = fonts.resolve_char(*sep_chr, math_font, None, None, false, false);
                         let sw = (sm.advance_norm * sz_emu).max(0.20 * sz_emu);
                         out.ops.push(MathDrawOp::Glyph {
                             ch: *sep_chr,
@@ -1025,7 +1024,15 @@ fn layout_single_node(
         }
         MathNode::GroupChar { chr, pos_top, base } => {
             *prev_was_op_or_start = false;
-            let mut base_b = layout_math_seq(base, sz_emu, root_sz_emu, default_color, font_scale, depth, fonts);
+            let mut base_b = layout_math_seq(
+                base,
+                sz_emu,
+                root_sz_emu,
+                default_color,
+                font_scale,
+                depth,
+                fonts,
+            );
             let w = base_b.width_emu.max(0.45 * sz_emu);
             let rule_t = (0.048 * sz_emu).max(9_525.0);
             let brace_h = 0.18 * sz_emu;
@@ -1034,7 +1041,10 @@ fn layout_single_node(
                 let y_base = -base_b.ascent_emu - 0.08 * sz_emu;
                 let y_tip = y_base - brace_h;
                 let cmds = if *chr == '_' || *chr == '\u{203E}' {
-                    vec![('M', [0.0, y_base, 0.0, 0.0, 0.0, 0.0]), ('L', [w, y_base, 0.0, 0.0, 0.0, 0.0])]
+                    vec![
+                        ('M', [0.0, y_base, 0.0, 0.0, 0.0, 0.0]),
+                        ('L', [w, y_base, 0.0, 0.0, 0.0, 0.0]),
+                    ]
                 } else {
                     vec![
                         ('M', [0.0, y_base, 0.0, 0.0, 0.0, 0.0]),
@@ -1042,13 +1052,20 @@ fn layout_single_node(
                         ('C', [mid_x * 1.15, y_base, w, y_tip, w, y_base]),
                     ]
                 };
-                base_b.ops.push(MathDrawOp::VectorStroke { cmds, stroke_width_emu: rule_t, color: default_color });
+                base_b.ops.push(MathDrawOp::VectorStroke {
+                    cmds,
+                    stroke_width_emu: rule_t,
+                    color: default_color,
+                });
                 base_b.ascent_emu = (-y_tip + rule_t).max(base_b.ascent_emu);
             } else {
                 let y_base = base_b.descent_emu + 0.08 * sz_emu;
                 let y_tip = y_base + brace_h;
                 let cmds = if *chr == '_' {
-                    vec![('M', [0.0, y_base, 0.0, 0.0, 0.0, 0.0]), ('L', [w, y_base, 0.0, 0.0, 0.0, 0.0])]
+                    vec![
+                        ('M', [0.0, y_base, 0.0, 0.0, 0.0, 0.0]),
+                        ('L', [w, y_base, 0.0, 0.0, 0.0, 0.0]),
+                    ]
                 } else {
                     vec![
                         ('M', [0.0, y_base, 0.0, 0.0, 0.0, 0.0]),
@@ -1056,7 +1073,11 @@ fn layout_single_node(
                         ('C', [mid_x * 1.15, y_base, w, y_tip, w, y_base]),
                     ]
                 };
-                base_b.ops.push(MathDrawOp::VectorStroke { cmds, stroke_width_emu: rule_t, color: default_color });
+                base_b.ops.push(MathDrawOp::VectorStroke {
+                    cmds,
+                    stroke_width_emu: rule_t,
+                    color: default_color,
+                });
                 base_b.descent_emu = (y_tip + rule_t).max(base_b.descent_emu);
             }
             base_b
@@ -1069,7 +1090,15 @@ fn layout_single_node(
             strike_v,
         } => {
             *prev_was_op_or_start = false;
-            let inner = layout_math_seq(base, sz_emu, root_sz_emu, default_color, font_scale, depth, fonts);
+            let inner = layout_math_seq(
+                base,
+                sz_emu,
+                root_sz_emu,
+                default_color,
+                font_scale,
+                depth,
+                fonts,
+            );
             let pad = 0.14 * sz_emu;
             let rule_t = (0.045 * sz_emu).max(9_525.0);
             let total_w = inner.width_emu + 2.0 * pad;
@@ -1095,14 +1124,20 @@ fn layout_single_node(
             });
             if *strike_bltr {
                 out.ops.push(MathDrawOp::VectorStroke {
-                    cmds: vec![('M', [0.0, bot_y, 0.0, 0.0, 0.0, 0.0]), ('L', [total_w, top_y, 0.0, 0.0, 0.0, 0.0])],
+                    cmds: vec![
+                        ('M', [0.0, bot_y, 0.0, 0.0, 0.0, 0.0]),
+                        ('L', [total_w, top_y, 0.0, 0.0, 0.0, 0.0]),
+                    ],
                     stroke_width_emu: rule_t,
                     color: default_color,
                 });
             }
             if *strike_tlbr {
                 out.ops.push(MathDrawOp::VectorStroke {
-                    cmds: vec![('M', [0.0, top_y, 0.0, 0.0, 0.0, 0.0]), ('L', [total_w, bot_y, 0.0, 0.0, 0.0, 0.0])],
+                    cmds: vec![
+                        ('M', [0.0, top_y, 0.0, 0.0, 0.0, 0.0]),
+                        ('L', [total_w, bot_y, 0.0, 0.0, 0.0, 0.0]),
+                    ],
                     stroke_width_emu: rule_t,
                     color: default_color,
                 });
@@ -1110,7 +1145,10 @@ fn layout_single_node(
             if *strike_h {
                 let my = 0.5 * (top_y + bot_y);
                 out.ops.push(MathDrawOp::VectorStroke {
-                    cmds: vec![('M', [0.0, my, 0.0, 0.0, 0.0, 0.0]), ('L', [total_w, my, 0.0, 0.0, 0.0, 0.0])],
+                    cmds: vec![
+                        ('M', [0.0, my, 0.0, 0.0, 0.0, 0.0]),
+                        ('L', [total_w, my, 0.0, 0.0, 0.0, 0.0]),
+                    ],
                     stroke_width_emu: rule_t,
                     color: default_color,
                 });
@@ -1118,7 +1156,10 @@ fn layout_single_node(
             if *strike_v {
                 let mx = total_w * 0.5;
                 out.ops.push(MathDrawOp::VectorStroke {
-                    cmds: vec![('M', [mx, top_y, 0.0, 0.0, 0.0, 0.0]), ('L', [mx, bot_y, 0.0, 0.0, 0.0, 0.0])],
+                    cmds: vec![
+                        ('M', [mx, top_y, 0.0, 0.0, 0.0, 0.0]),
+                        ('L', [mx, bot_y, 0.0, 0.0, 0.0, 0.0]),
+                    ],
                     stroke_width_emu: rule_t,
                     color: default_color,
                 });
@@ -1133,7 +1174,15 @@ fn layout_single_node(
             zero_desc,
         } => {
             *prev_was_op_or_start = false;
-            let mut b = layout_math_seq(base, sz_emu, root_sz_emu, default_color, font_scale, depth, fonts);
+            let mut b = layout_math_seq(
+                base,
+                sz_emu,
+                root_sz_emu,
+                default_color,
+                font_scale,
+                depth,
+                fonts,
+            );
             if !*show {
                 b.ops.clear();
             }
@@ -1202,14 +1251,7 @@ fn append_stretchy_delimiter(
                 ),
                 (
                     'C',
-                    [
-                        spine_x,
-                        mid_y - h * 0.06,
-                        spine_x,
-                        mid_y,
-                        beak_x,
-                        mid_y,
-                    ],
+                    [spine_x, mid_y - h * 0.06, spine_x, mid_y, beak_x, mid_y],
                 ),
                 (
                     'C',
@@ -1224,14 +1266,7 @@ fn append_stretchy_delimiter(
                 ),
                 (
                     'C',
-                    [
-                        spine_x,
-                        bot_y - h * 0.15,
-                        spine_x,
-                        bot_y,
-                        tip_x,
-                        bot_y,
-                    ],
+                    [spine_x, bot_y - h * 0.15, spine_x, bot_y, tip_x, bot_y],
                 ),
             ]
         }

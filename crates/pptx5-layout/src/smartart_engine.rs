@@ -3,8 +3,7 @@ use pptx5_model::{
     parse_paragraphs, resolve_color_with_ph, Angle60k, ArrowEndKind, AutofitMode, DashPreset, Emu,
     ExtraShapeEffects, FillStyle, GeometrySource, NineLevelStyleSheet, ParagraphModel, PropMask,
     RawGroupNode, RawSceneNode, RawShapeStyle, RgbColor, RunPropMask, RunStylePatch, ShapeFlags,
-    StrokeStyle, TextAlign, TextAnchor, TextBodyProps, TextLevelStyle, TextRunModel,
-    Transform2D,
+    StrokeStyle, TextAlign, TextAnchor, TextBodyProps, TextLevelStyle, TextRunModel, Transform2D,
 };
 use pptx5_xml::XmlElement;
 use std::collections::{BTreeMap, HashMap};
@@ -62,7 +61,7 @@ pub struct DiagramDataGraph {
 impl DiagramDataGraph {
     pub fn from_data_model_xml(
         data_root: &XmlElement,
-        theme: & pptx5_model::ThemePalette,
+        theme: &pptx5_model::ThemePalette,
         color_map: &BTreeMap<String, String>,
     ) -> Option<Self> {
         let pt_lst = data_root.find_child("ptLst")?;
@@ -124,7 +123,10 @@ impl DiagramDataGraph {
             edges.sort_by_key(|&(si, _, ord)| (si, ord));
             for (si, di, _) in edges {
                 let dst_kind = points[di].kind;
-                if matches!(dst_kind, DiagramPointKind::Node | DiagramPointKind::Assistant) {
+                if matches!(
+                    dst_kind,
+                    DiagramPointKind::Node | DiagramPointKind::Assistant
+                ) {
                     points[di].parent = Some(si);
                     if dst_kind == DiagramPointKind::Assistant {
                         points[si].assistants.push(di);
@@ -294,13 +296,21 @@ fn map_diagram_shape_preset(stype: &str) -> Option<PresetId> {
         "rect" => Some(PresetId::RECT),
         "roundRect" => Some(PresetId::from_name("roundRect").unwrap_or(PresetId::RECT)),
         "ellipse" => Some(PresetId::from_name("ellipse").unwrap_or(PresetId::RECT)),
-        "chevron" => Some(PresetId::from_name("chevron").unwrap_or(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT))),
+        "chevron" => Some(
+            PresetId::from_name("chevron")
+                .unwrap_or(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT)),
+        ),
         "homePlate" => Some(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT)),
         "trapezoid" => Some(PresetId::from_name("trapezoid").unwrap_or(PresetId::RECT)),
         "triangle" => Some(PresetId::from_name("triangle").unwrap_or(PresetId::RECT)),
         "diamond" => Some(PresetId::from_name("diamond").unwrap_or(PresetId::RECT)),
-        "hexagon" => Some(PresetId::from_name("hexagon").unwrap_or(PresetId::from_name("roundRect").unwrap_or(PresetId::RECT))),
-        "Snip1Rect" | "snip1Rect" => Some(PresetId::from_name("snip1Rect").unwrap_or(PresetId::RECT)),
+        "hexagon" => Some(
+            PresetId::from_name("hexagon")
+                .unwrap_or(PresetId::from_name("roundRect").unwrap_or(PresetId::RECT)),
+        ),
+        "Snip1Rect" | "snip1Rect" => {
+            Some(PresetId::from_name("snip1Rect").unwrap_or(PresetId::RECT))
+        }
         _ => None,
     }
 }
@@ -501,12 +511,16 @@ impl SmartArtLayoutSpec {
                 spec.node_preset = PresetId::from_name("ellipse").unwrap_or(PresetId::RECT);
             } else if uid_low.contains("matrix") || cat_low.contains("matrix") {
                 spec.family = SmartArtAlgorithmFamily::MatrixGrid;
-            } else if alg_counts.contains_key("snake") || uid_low.contains("snake") || uid_low.contains("bending") {
+            } else if alg_counts.contains_key("snake")
+                || uid_low.contains("snake")
+                || uid_low.contains("bending")
+            {
                 spec.family = SmartArtAlgorithmFamily::SnakeFlow;
                 spec.snake_cols = if flat_count <= 4 { 2 } else { 3 };
             } else if uid_low.contains("chevron") {
                 spec.family = SmartArtAlgorithmFamily::ChevronSteps;
-                spec.node_preset = PresetId::from_name("chevron").unwrap_or(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT));
+                spec.node_preset = PresetId::from_name("chevron")
+                    .unwrap_or(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT));
             } else {
                 spec.family = SmartArtAlgorithmFamily::LinearProcess;
             }
@@ -584,10 +598,14 @@ pub fn parse_diagram_colors_palette(
         }
     }
     if palette.is_empty() {
-        for slot in ["accent1", "accent2", "accent3", "accent4", "accent5", "accent6"] {
-            let c = theme
-                .resolve_slot(slot, color_map)
-                .unwrap_or(RgbColor { r: 68, g: 114, b: 196 });
+        for slot in [
+            "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
+        ] {
+            let c = theme.resolve_slot(slot, color_map).unwrap_or(RgbColor {
+                r: 68,
+                g: 114,
+                b: 196,
+            });
             palette.push((c, 255));
         }
     }
@@ -610,7 +628,9 @@ pub fn compile_smartart_diagram(
     let spec = SmartArtLayoutSpec::from_layout_def_and_graph(layout_root, &graph);
     let solved = spec.solve_constraints();
     let palette = parse_diagram_colors_palette(colors_root, theme, color_map);
-    let text_fg = theme.resolve_slot("lt1", color_map).unwrap_or(RgbColor::WHITE);
+    let text_fg = theme
+        .resolve_slot("lt1", color_map)
+        .unwrap_or(RgbColor::WHITE);
 
     let total_w = gf_xfrm.cx.0.max(914_400);
     let total_h = gf_xfrm.cy.0.max(457_200);
@@ -1017,7 +1037,8 @@ fn layout_chevron_steps(
     let chev_w = ((step_w as f64) * 1.06).round() as i64;
     let chev_h = ((total_h as f64) * 0.64).round() as i64;
     let chev_y = (total_h - chev_h) / 2;
-    let preset = PresetId::from_name("chevron").unwrap_or(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT));
+    let preset = PresetId::from_name("chevron")
+        .unwrap_or(PresetId::from_name("homePlate").unwrap_or(PresetId::RECT));
 
     for (i, &pt_idx) in nodes.iter().enumerate() {
         let (clr, alpha) = palette[i % palette.len()];
@@ -1064,8 +1085,8 @@ fn layout_snake_flow(
     let gap_x = (total_w as f64 * 0.04) as i64;
     let gap_y = (total_h as f64 * 0.08) as i64;
     let box_w = ((total_w - 2 * pad_x - gap_x * ((cols - 1) as i64)) / (cols as i64)).max(152_400);
-    let box_h =
-        ((total_h - 2 * pad_y - gap_y * ((rows.saturating_sub(1)) as i64)) / (rows as i64)).max(127_000);
+    let box_h = ((total_h - 2 * pad_y - gap_y * ((rows.saturating_sub(1)) as i64)) / (rows as i64))
+        .max(127_000);
 
     let mut centers: Vec<(i64, i64, i64, i64, RgbColor)> = Vec::with_capacity(n);
     for (i, &pt_idx) in nodes.iter().enumerate() {
@@ -1103,12 +1124,36 @@ fn layout_snake_flow(
         *next_id += 1;
         if y0 == y1 {
             if x1 > x0 {
-                out.push(build_connector_arrow(cid, x0 + bw, y0 + bh / 2, x1, y1 + bh / 2, clr, true));
+                out.push(build_connector_arrow(
+                    cid,
+                    x0 + bw,
+                    y0 + bh / 2,
+                    x1,
+                    y1 + bh / 2,
+                    clr,
+                    true,
+                ));
             } else {
-                out.push(build_connector_arrow(cid, x0, y0 + bh / 2, x1 + bw, y1 + bh / 2, clr, true));
+                out.push(build_connector_arrow(
+                    cid,
+                    x0,
+                    y0 + bh / 2,
+                    x1 + bw,
+                    y1 + bh / 2,
+                    clr,
+                    true,
+                ));
             }
         } else {
-            out.push(build_connector_arrow(cid, x0 + bw / 2, y0 + bh, x1 + bw / 2, y1, clr, true));
+            out.push(build_connector_arrow(
+                cid,
+                x0 + bw / 2,
+                y0 + bh,
+                x1 + bw / 2,
+                y1,
+                clr,
+                true,
+            ));
         }
     }
 }
@@ -1185,7 +1230,10 @@ fn measure_subtree_leaves(graph: &DiagramDataGraph, u: usize) -> usize {
     if ch.is_empty() {
         return 1;
     }
-    ch.iter().map(|&c| measure_subtree_leaves(graph, c)).sum::<usize>().max(1)
+    ch.iter()
+        .map(|&c| measure_subtree_leaves(graph, c))
+        .sum::<usize>()
+        .max(1)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1206,7 +1254,9 @@ fn layout_hierarchy_org_chart(
     let usable_w = (total_w - 2 * pad_x).max(457_200);
     let usable_h = (total_h - 2 * pad_y).max(457_200);
     let level_pitch = usable_h / (levels as i64);
-    let box_h = ((level_pitch as f64) * 0.58).round().clamp(114_300.0, 762_000.0) as i64;
+    let box_h = ((level_pitch as f64) * 0.58)
+        .round()
+        .clamp(114_300.0, 762_000.0) as i64;
 
     let total_leaves: usize = graph
         .root_indices
@@ -1216,7 +1266,9 @@ fn layout_hierarchy_org_chart(
         .max(1);
 
     let leaf_slot_w = usable_w / (total_leaves as i64);
-    let box_w = ((leaf_slot_w as f64) * 0.80).round().clamp(152_400.0, 1_828_800.0) as i64;
+    let box_w = ((leaf_slot_w as f64) * 0.80)
+        .round()
+        .clamp(152_400.0, 1_828_800.0) as i64;
 
     let mut cur_leaf_x = pad_x;
     for &root_idx in &graph.root_indices {
@@ -1310,7 +1362,15 @@ fn emit_hierarchy_subtree(
         ));
         let cid = *next_id;
         *next_id += 1;
-        out.push(build_connector_arrow(cid, p_mid_x, p_bot_y, ax, ay + box_h * 3 / 8, clr, false));
+        out.push(build_connector_arrow(
+            cid,
+            p_mid_x,
+            p_bot_y,
+            ax,
+            ay + box_h * 3 / 8,
+            clr,
+            false,
+        ));
     }
 
     let children = &graph.points[u].children;
@@ -1326,7 +1386,9 @@ fn emit_hierarchy_subtree(
     let bus_y = by + box_h + (level_pitch - box_h) / 2;
     let stem_id = *next_id;
     *next_id += 1;
-    out.push(build_connector_arrow(stem_id, p_mid_x, p_bot_y, p_mid_x, bus_y, clr, false));
+    out.push(build_connector_arrow(
+        stem_id, p_mid_x, p_bot_y, p_mid_x, bus_y, clr, false,
+    ));
 
     let mut ch_x = span_x;
     let mut first_mid = p_mid_x;
@@ -1344,7 +1406,15 @@ fn emit_hierarchy_subtree(
 
         let drop_id = *next_id;
         *next_id += 1;
-        out.push(build_connector_arrow(drop_id, ch_mid, bus_y, ch_mid, child_top_y, clr, false));
+        out.push(build_connector_arrow(
+            drop_id,
+            ch_mid,
+            bus_y,
+            ch_mid,
+            child_top_y,
+            clr,
+            false,
+        ));
 
         emit_hierarchy_subtree(
             graph,
@@ -1369,7 +1439,9 @@ fn emit_hierarchy_subtree(
     if children.len() >= 2 && last_mid > first_mid {
         let bus_id = *next_id;
         *next_id += 1;
-        out.push(build_connector_arrow(bus_id, first_mid, bus_y, last_mid, bus_y, clr, false));
+        out.push(build_connector_arrow(
+            bus_id, first_mid, bus_y, last_mid, bus_y, clr, false,
+        ));
     }
 }
 
@@ -1388,7 +1460,8 @@ fn layout_pyramid_stack(
     let n = nodes.len();
     let pad_y = (total_h as f64 * 0.05) as i64;
     let gap_y = 25_400i64;
-    let tier_h = ((total_h - 2 * pad_y - gap_y * ((n.saturating_sub(1)) as i64)) / (n as i64)).max(114_300);
+    let tier_h =
+        ((total_h - 2 * pad_y - gap_y * ((n.saturating_sub(1)) as i64)) / (n as i64)).max(114_300);
     let max_w = ((total_w as f64) * 0.86).round() as i64;
     let preset = PresetId::from_name("trapezoid").unwrap_or(PresetId::RECT);
 
@@ -1439,8 +1512,8 @@ fn layout_matrix_grid(
     let pad_y = (total_h as f64 * 0.06) as i64;
     let gap = 76_200i64;
     let cell_w = ((total_w - 2 * pad_x - gap * ((cols - 1) as i64)) / (cols as i64)).max(152_400);
-    let cell_h =
-        ((total_h - 2 * pad_y - gap * ((rows.saturating_sub(1)) as i64)) / (rows as i64)).max(152_400);
+    let cell_h = ((total_h - 2 * pad_y - gap * ((rows.saturating_sub(1)) as i64)) / (rows as i64))
+        .max(152_400);
 
     for (i, &pt_idx) in nodes.iter().enumerate() {
         let r = i / cols;

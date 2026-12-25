@@ -35,15 +35,30 @@
 pub mod chart_3d;
 pub mod chart_analytics;
 pub mod chart_compile;
+pub mod chart_layout;
+pub mod cost_optimizer;
+pub mod spatial_exec;
 pub mod table_compile;
+
+pub use spatial_exec::{SpatialQueryExecution, SpatialSlideIndex};
 pub mod text_search;
 
 pub use chart_compile::{compile_chart_node, ChartPrimitive, CompiledChart};
-pub use text_search::{
-    IndexedTextSpanRecord, SearchSourceKind, TextSearchIndex, TextSearchMatch, TextSearchOptions,
+pub use chart_layout::{
+    compute_adaptive_tick_stride, compute_box_whisker_stats, compute_squarified_treemap,
+    compute_sunburst_arcs, fit_trendline, resolve_data_label_collisions, BoxWhiskerStats,
+    FittedTrendline, LabelRect, SunburstArc, SunburstNode, TreemapTile, TrendlineModelKind,
+};
+pub use cost_optimizer::{
+    CandidatePlanCost, CostBasedQueryOptimizer, CostExplainPlan, CostModel, DependencyKind,
+    FlatRTree, MortonRangeIndex, OptimizationProfile, ShapeDependencyDag, SpatialLeafEntry,
+    SpatialPlanKind, UniformSpatialGrid,
 };
 pub use table_compile::{
     compile_table_node, CompiledTable, CompiledTableBorderSegment, CompiledTableCell,
+};
+pub use text_search::{
+    IndexedTextSpanRecord, SearchSourceKind, TextSearchIndex, TextSearchMatch, TextSearchOptions,
 };
 
 use pptx5_geom::{
@@ -55,10 +70,10 @@ use pptx5_layout::{
     TextStyleCascade,
 };
 use pptx5_model::{
-    match_placeholder, AabbEmu, Affine2D, Emu, FillStyle, GeometrySource, MasterTextStyles,
-    ExtraShapeEffects, NineLevelStyleSheet, OuterShadowSpec, ParagraphModel, PropMask, RawGroupNode, RawSceneNode,
-    ChartSpaceModel, RawShapeStyle, RawTableStylesXml, ShapeFlags, StrokeStyle, TextBodyProps, ThemePalette,
-    Transform2D,
+    match_placeholder, AabbEmu, Affine2D, ChartSpaceModel, Emu, ExtraShapeEffects, FillStyle,
+    GeometrySource, MasterTextStyles, NineLevelStyleSheet, OuterShadowSpec, ParagraphModel,
+    PropMask, RawGroupNode, RawSceneNode, RawShapeStyle, RawTableStylesXml, ShapeFlags,
+    StrokeStyle, TextBodyProps, ThemePalette, Transform2D,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -77,10 +92,16 @@ impl Projection {
     pub const CHARTS: u8 = 1 << 6;
 
     pub const BOUNDS_ONLY: Self = Self(Self::BOUNDS);
-    pub const HIT_TEST: Self = Self(Self::BOUNDS | Self::GEOMETRY | Self::FILL_STROKE | Self::TABLES | Self::CHARTS);
+    pub const HIT_TEST: Self =
+        Self(Self::BOUNDS | Self::GEOMETRY | Self::FILL_STROKE | Self::TABLES | Self::CHARTS);
     pub const WIREFRAME: Self = Self(Self::BOUNDS | Self::GEOMETRY);
     pub const SHAPES_NO_TEXT: Self = Self(
-        Self::BOUNDS | Self::GEOMETRY | Self::FILL_STROKE | Self::MEDIA_BLIPS | Self::TABLES | Self::CHARTS,
+        Self::BOUNDS
+            | Self::GEOMETRY
+            | Self::FILL_STROKE
+            | Self::MEDIA_BLIPS
+            | Self::TABLES
+            | Self::CHARTS,
     );
     pub const FULL_RENDER: Self = Self(
         Self::BOUNDS
@@ -295,7 +316,10 @@ fn count_subtree_leaves(nodes: &[RawSceneNode]) -> usize {
     let mut c = 0;
     for n in nodes {
         match n {
-            RawSceneNode::Leaf(_) | RawSceneNode::Table(_) | RawSceneNode::SmartArt(_) | RawSceneNode::Chart(_) => c += 1,
+            RawSceneNode::Leaf(_)
+            | RawSceneNode::Table(_)
+            | RawSceneNode::SmartArt(_)
+            | RawSceneNode::Chart(_) => c += 1,
             RawSceneNode::Group(g) => c += count_subtree_leaves(&g.children),
         }
     }
@@ -341,8 +365,7 @@ pub fn execute_hierarchical_query_with_text(
         PathArena::with_capacity(total_candidates * 16 + 64, total_candidates * 48 + 128);
     let mut cse_cache: HashMap<u64, ArenaPathRef> = HashMap::with_capacity(total_candidates);
     let mut glyph_cse: HashMap<GlyphCacheKey, ArenaPathRef> = HashMap::with_capacity(128);
-    let mut nodes =
-        Vec::with_capacity((total_candidates as f64 * selectivity).ceil() as usize + 4);
+    let mut nodes = Vec::with_capacity((total_candidates as f64 * selectivity).ceil() as usize + 4);
     let mut z_counter: u32 = 0;
 
     let mut explain = ExplainPlan {
@@ -463,7 +486,10 @@ fn eval_node_list<'g>(
                 let local_affine = Affine2D::from_shape_xfrm(&local_xfrm);
                 let world_affine = parent_affine.compose(&local_affine);
                 let est_aabb = world_affine
-                    .world_aabb(local_xfrm.cx.0, local_xfrm.cy.0.max(228_600 * (tbl.rows as i64)))
+                    .world_aabb(
+                        local_xfrm.cx.0,
+                        local_xfrm.cy.0.max(228_600 * (tbl.rows as i64)),
+                    )
                     .expand(114_300);
 
                 if let Some(ref vp) = query.viewport {
@@ -669,10 +695,9 @@ fn eval_node_list<'g>(
 
                 let missing = raw.prop_mask.missing_from(required_props);
                 let need_ph_for_text = need_text && !raw.paragraphs.is_empty();
-                let (layout_parent, master_parent) =
-                    if (missing != 0 || need_ph_for_text) && raw.placeholder.is_some() {
+                let (layout_parent, master_parent) = if missing != 0 || need_ph_for_text {
+                    if let Some(ref ph) = raw.placeholder {
                         explain.inheritance_parent_lookups += 1;
-                        let ph = raw.placeholder.as_ref().unwrap();
                         (
                             match_placeholder(ph, layout_shapes),
                             match_placeholder(ph, master_shapes),
@@ -680,7 +705,11 @@ fn eval_node_list<'g>(
                     } else {
                         explain.inheritance_short_circuits += 1;
                         (None, None)
-                    };
+                    }
+                } else {
+                    explain.inheritance_short_circuits += 1;
+                    (None, None)
+                };
 
                 let mut local_xfrm = raw
                     .xfrm
@@ -690,15 +719,8 @@ fn eval_node_list<'g>(
 
                 let local_affine = Affine2D::from_shape_xfrm(&local_xfrm);
                 let world_affine = parent_affine.compose(&local_affine);
-                let stroke_margin = raw
-                    .stroke
-                    .as_ref()
-                    .map(|s| s.width.0 * 2)
-                    .unwrap_or(25_400);
-                let shdw_margin = raw
-                    .shadow
-                    .map(|s| s.blur_rad.0 + s.dist.0)
-                    .unwrap_or(0)
+                let stroke_margin = raw.stroke.as_ref().map(|s| s.width.0 * 2).unwrap_or(25_400);
+                let shdw_margin = raw.shadow.map(|s| s.blur_rad.0 + s.dist.0).unwrap_or(0)
                     + raw.extra_effects.halo_margin_emu();
                 let mut world_aabb = world_affine
                     .world_aabb(local_xfrm.cx.0, local_xfrm.cy.0)
@@ -881,7 +903,9 @@ fn eval_node_list<'g>(
                                             .geom
                                             .as_ref()
                                             .or_else(|| layout_parent.and_then(|p| p.geom.as_ref()))
-                                            .or_else(|| master_parent.and_then(|p| p.geom.as_ref()));
+                                            .or_else(|| {
+                                                master_parent.and_then(|p| p.geom.as_ref())
+                                            });
                                         path_ref = match geom_src {
                                             Some(GeometrySource::Custom(cust_xml)) => {
                                                 compile_custom_geometry(
@@ -892,15 +916,16 @@ fn eval_node_list<'g>(
                                                 )
                                                 .ok()
                                             }
-                                            Some(GeometrySource::Preset { preset, adjustments }) => {
-                                                Some(compile_preset_into_arena(
-                                                    *preset,
-                                                    local_xfrm.cx.0,
-                                                    local_xfrm.cy.0,
-                                                    adjustments,
-                                                    arena,
-                                                ))
-                                            }
+                                            Some(GeometrySource::Preset {
+                                                preset,
+                                                adjustments,
+                                            }) => Some(compile_preset_into_arena(
+                                                *preset,
+                                                local_xfrm.cx.0,
+                                                local_xfrm.cy.0,
+                                                adjustments,
+                                                arena,
+                                            )),
                                             None => Some(compile_preset_into_arena(
                                                 PresetId::RECT,
                                                 local_xfrm.cx.0,
@@ -1255,8 +1280,7 @@ mod tests {
             fonts: &mut fonts,
         };
 
-        let query =
-            SceneQuery::full_render().in_viewport(AabbEmu::new(0, 0, 3_000_000, 2_000_000));
+        let query = SceneQuery::full_render().in_viewport(AabbEmu::new(0, 0, 3_000_000, 2_000_000));
         let out = execute_hierarchical_query_with_text(
             (Emu(9_144_000), Emu(6_858_000)),
             &tree,
@@ -1377,8 +1401,7 @@ mod tests {
             fonts: &mut fonts,
         };
 
-        let tile_q =
-            SceneQuery::full_render().in_viewport(AabbEmu::new(0, 0, 1_100_000, 550_000));
+        let tile_q = SceneQuery::full_render().in_viewport(AabbEmu::new(0, 0, 1_100_000, 550_000));
         let out = execute_hierarchical_query_with_text(
             (Emu(9_144_000), Emu(6_858_000)),
             &tree,

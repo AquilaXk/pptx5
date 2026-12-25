@@ -33,6 +33,13 @@
 pub mod arena;
 pub mod custom_geom;
 pub mod extrusion3d;
+pub mod mesh3d_pipeline;
+pub mod path_ops;
+
+pub use mesh3d_pipeline::{
+    build_regular_polygon, extrude_and_shade_polygon_3d, triangulate_polygon_ear_clipping, Mat4,
+    Material3D, ProjectedShadedTriangle, Vec3,
+};
 pub mod preset_id;
 pub mod presets_3d_arcs_callouts;
 pub mod presets_arrows;
@@ -45,13 +52,22 @@ pub use arena::{
     SubpathShade, SubpathSpan,
 };
 pub use custom_geom::compile_custom_geometry;
-pub use extrusion3d::{build_projected_extrusion_mesh, CameraProjector3D, ExtrudedSideWall2D, ProjectedExtrusionMesh};
+pub use extrusion3d::{
+    build_projected_extrusion_mesh, CameraProjector3D, ExtrudedSideWall2D, ProjectedExtrusionMesh,
+};
+pub use path_ops::{
+    clip_polygon_to_rect, cubic_bezier_arc_length, eval_cubic_bezier, eval_quad_bezier,
+    expand_polyline_stroke, flatten_cubic_adaptive, flatten_quad_adaptive,
+    measure_arena_path_metrics, point_in_polygon_evenodd, point_in_polygon_nonzero,
+    point_to_segment_distance, polygon_signed_area, polygon_winding_number, simplify_polyline_dp,
+    split_cubic_de_casteljau, PathGeometryMetrics, StrokeCapStyle, StrokeJoinStyle, Vec2,
+};
 pub use preset_id::{compute_geom_cse_key, PresetId, PRESET_COUNT, PRESET_NAMES};
 pub use text_warps::{
-    compile_custom_mapped_path_into_arena, compile_warped_path_into_arena,
-    evaluate_dual_envelope, evaluate_multiline_band_point, evaluate_polar_warp_point,
-    evaluate_warp_point, TextWarpPreset, TextWarpSpec, TextWarpTopology, WarpBoundingSummary,
-    WarpFrame2D, WarpGuideConstraint, WarpGuideLut, ALL_41_TEXT_WARP_PRESETS,
+    compile_custom_mapped_path_into_arena, compile_warped_path_into_arena, evaluate_dual_envelope,
+    evaluate_multiline_band_point, evaluate_polar_warp_point, evaluate_warp_point, TextWarpPreset,
+    TextWarpSpec, TextWarpTopology, WarpBoundingSummary, WarpFrame2D, WarpGuideConstraint,
+    WarpGuideLut, ALL_41_TEXT_WARP_PRESETS,
 };
 
 use std::collections::BTreeMap;
@@ -161,8 +177,7 @@ impl GuideTable {
             self.resolve(tok)
         };
         let to_rad = |ang60k: i64| -> f64 { ((ang60k as f64) / UNITS_PER_DEGREE) * (PI / 180.0) };
-        let from_rad =
-            |rad: f64| -> i64 { ((rad * 180.0 / PI) * UNITS_PER_DEGREE).round() as i64 };
+        let from_rad = |rad: f64| -> i64 { ((rad * 180.0 / PI) * UNITS_PER_DEGREE).round() as i64 };
 
         match parts[0] {
             "val" => arg(1),

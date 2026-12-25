@@ -90,10 +90,7 @@ impl SlideBackgroundShader {
                 let bg_p = PackedRgba::from_rgb(bg, 255);
                 shade_pattern_rect(surface, sc, bitboard_8x8, fg_p, bg_p, dpi);
             }
-            FillStyle::Gradient {
-                ref stops,
-                kind,
-            } => {
+            FillStyle::Gradient { ref stops, kind } => {
                 shade_gradient_rect(surface, sc, base_px, stops, kind);
             }
             FillStyle::Blip(ref spec) => {
@@ -196,9 +193,14 @@ pub fn evaluate_gradient_t(
     kind: GradientKind,
 ) -> f64 {
     match kind {
-        GradientKind::Linear { angle_60k, scaled } => {
-            eval_linear_uv(u_raw.clamp(0.0, 1.0), v_raw.clamp(0.0, 1.0), local_w, local_h, angle_60k, scaled)
-        }
+        GradientKind::Linear { angle_60k, scaled } => eval_linear_uv(
+            u_raw.clamp(0.0, 1.0),
+            v_raw.clamp(0.0, 1.0),
+            local_w,
+            local_h,
+            angle_60k,
+            scaled,
+        ),
         GradientKind::TiledLinear {
             angle_60k,
             scaled,
@@ -439,7 +441,11 @@ mod tests {
             },
             GradientStop {
                 pos_100k: 52_000,
-                color: RgbColor { r: 224, g: 237, b: 236 },
+                color: RgbColor {
+                    r: 224,
+                    g: 237,
+                    b: 236,
+                },
                 alpha: 255,
             },
         ];
@@ -465,12 +471,7 @@ mod tests {
             Emu(6_858_000),
         );
         let mut surf = RasterSurface::new(96, 72, PackedRgba::BLACK);
-        shader.shade_surface(
-            &mut surf,
-            PixelScissor::full(96, 72),
-            &HashMap::new(),
-            96.0,
-        );
+        shader.shade_surface(&mut surf, PixelScissor::full(96, 72), &HashMap::new(), 96.0);
         let br = surf.pixels[71 * 96 + 95];
         let tl = surf.pixels[0];
         assert_eq!((br.r(), br.g(), br.b()), (255, 255, 255));

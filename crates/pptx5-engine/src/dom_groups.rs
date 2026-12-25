@@ -492,7 +492,9 @@ fn materialize_group_child_xml(
                     .push(XmlNode::Element(XmlElement::new("a:noFill"))),
             }
             if let Some(ref st) = stroke {
-                sp_pr.children.push(XmlNode::Element(build_stroke_ln_xml(st)));
+                sp_pr
+                    .children
+                    .push(XmlNode::Element(build_stroke_ln_xml(st)));
             }
             sp.children.push(XmlNode::Element(sp_pr));
 
@@ -631,7 +633,11 @@ fn materialize_group_child_xml(
             let mut blip = XmlElement::new("a:blip");
             blip.set_attr("r:embed", rid);
             bf.children.push(XmlNode::Element(blip));
-            if crop.left_100k != 0 || crop.top_100k != 0 || crop.right_100k != 0 || crop.bottom_100k != 0 {
+            if crop.left_100k != 0
+                || crop.top_100k != 0
+                || crop.right_100k != 0
+                || crop.bottom_100k != 0
+            {
                 let mut sr = XmlElement::new("a:srcRect");
                 if crop.left_100k != 0 {
                     sr.set_attr("l", crop.left_100k.to_string());
@@ -1054,11 +1060,12 @@ impl PresentationSession {
                 .children
                 .iter()
                 .position(|n| match n {
-                    XmlNode::Element(el) if el.local_name() == "grpSp" => el
-                        .find_child("nvGrpSpPr")
-                        .and_then(|nv| nv.find_child("cNvPr"))
-                        .and_then(|c| c.attr_u32("id"))
-                        == Some(group_shape_id),
+                    XmlNode::Element(el) if el.local_name() == "grpSp" => {
+                        el.find_child("nvGrpSpPr")
+                            .and_then(|nv| nv.find_child("cNvPr"))
+                            .and_then(|c| c.attr_u32("id"))
+                            == Some(group_shape_id)
+                    }
                     _ => false,
                 })
                 .ok_or(EngineError::ShapeNotFound(group_shape_id))?;
@@ -1158,7 +1165,11 @@ impl PresentationSession {
                     XmlNode::Element(e) => e.local_name() != "srcRect",
                     XmlNode::Text(_) => true,
                 });
-                if crop.left_100k != 0 || crop.top_100k != 0 || crop.right_100k != 0 || crop.bottom_100k != 0 {
+                if crop.left_100k != 0
+                    || crop.top_100k != 0
+                    || crop.right_100k != 0
+                    || crop.bottom_100k != 0
+                {
                     let mut sr = XmlElement::new("a:srcRect");
                     if crop.left_100k != 0 {
                         sr.set_attr("l", crop.left_100k.to_string());
@@ -1191,9 +1202,7 @@ impl PresentationSession {
             if let Some(preset) = mask_preset {
                 if let Some(sp_pr) = pic.find_child_mut("spPr") {
                     sp_pr.children.retain(|n| match n {
-                        XmlNode::Element(e) => {
-                            !matches!(e.local_name(), "prstGeom" | "custGeom")
-                        }
+                        XmlNode::Element(e) => !matches!(e.local_name(), "prstGeom" | "custGeom"),
                         XmlNode::Text(_) => true,
                     });
                     let mut prst = XmlElement::new("a:prstGeom");
@@ -1320,11 +1329,8 @@ impl PresentationSession {
         let poster_bytes: &[u8] = match poster_png_override {
             Some(p) => p,
             None => {
-                let icon_rgba = synthesize_ole_icon_rgba(
-                    spec.kind,
-                    spec.icon_width_px,
-                    spec.icon_height_px,
-                );
+                let icon_rgba =
+                    synthesize_ole_icon_rgba(spec.kind, spec.icon_width_px, spec.icon_height_px);
                 let packed: Vec<PackedRgba> = icon_rgba
                     .into_iter()
                     .map(|p| PackedRgba::new(p[0], p[1], p[2], p[3]))
@@ -1334,7 +1340,8 @@ impl PresentationSession {
                 &synthesized_png
             }
         };
-        let poster_media_path = store_group_media_dedup(&self.package, &mut tx, poster_bytes, "png")?;
+        let poster_media_path =
+            store_group_media_dedup(&self.package, &mut tx, poster_bytes, "png")?;
         let poster_fname = poster_media_path.rsplit('/').next().unwrap_or("image1.png");
         let img_rid = append_slide_relationship(
             &self.package,
@@ -1501,14 +1508,12 @@ impl PresentationSession {
                 Some(gd) => gd,
                 None => continue,
             };
-            let ole_el = match gdata
-                .find_child("oleObj")
-                .or_else(|| {
-                    gdata
-                        .effective_children()
-                        .into_iter()
-                        .find(|c| c.local_name() == "oleObj")
-                }) {
+            let ole_el = match gdata.find_child("oleObj").or_else(|| {
+                gdata
+                    .effective_children()
+                    .into_iter()
+                    .find(|c| c.local_name() == "oleObj")
+            }) {
                 Some(o) => o,
                 None => continue,
             };
@@ -1544,8 +1549,6 @@ impl PresentationSession {
         Ok(list)
     }
 }
-
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZOrderMoveKind {
@@ -1637,7 +1640,11 @@ mod tests {
     fn masters_layouts_placeholders_groups_ole_and_fit_text_roundtrip() {
         let mut sess = PresentationSession::new_widescreen_16x9().expect("new widescreen");
         let two_col = sess
-            .create_standard_slide_layout(0, crate::StandardSlideLayoutKind::TwoContent, Some("Dual Pane"))
+            .create_standard_slide_layout(
+                0,
+                crate::StandardSlideLayoutKind::TwoContent,
+                Some("Dual Pane"),
+            )
             .expect("create layout");
         assert_eq!(two_col.placeholders.len(), 3);
         let found = sess.layout_by_name("Dual Pane").expect("find layout");
@@ -1664,7 +1671,9 @@ mod tests {
         let pic_ph_id = sess
             .insert_placeholder_picture(s_idx, 2, &one_px_png, "png")
             .expect("pic ph");
-        let (crop, _) = sess.get_picture_crop_and_mask(s_idx, pic_ph_id).expect("get crop");
+        let (crop, _) = sess
+            .get_picture_crop_and_mask(s_idx, pic_ph_id)
+            .expect("get crop");
         assert!(crop.left_100k > 0 && crop.right_100k > 0);
 
         let sub_grp = GroupShapeBuilder::new("InnerBadge").add_preset_shape(
@@ -1673,7 +1682,11 @@ mod tests {
             Emu(1_000_000),
             Emu(457_200),
             Emu(457_200),
-            Some(RgbColor { r: 0x10, g: 0xB9, b: 0x81 }),
+            Some(RgbColor {
+                r: 0x10,
+                g: 0xB9,
+                b: 0x81,
+            }),
             None,
             Some("OK".to_string()),
         );
@@ -1684,7 +1697,11 @@ mod tests {
                 Emu(914_400),
                 Emu(1_828_800),
                 Emu(914_400),
-                Some(RgbColor { r: 0x1E, g: 0x29, b: 0x3B }),
+                Some(RgbColor {
+                    r: 0x1E,
+                    g: 0x29,
+                    b: 0x3B,
+                }),
                 None,
                 None,
             )

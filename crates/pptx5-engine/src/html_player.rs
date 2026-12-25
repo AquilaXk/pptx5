@@ -1,6 +1,4 @@
-use crate::{
-    EngineError, PresentationSession, SceneQuery, ShapeFlags, SmilBehaviorOp,
-};
+use crate::{EngineError, PresentationSession, SceneQuery, ShapeFlags, SmilBehaviorOp};
 use pptx5_query::{SearchSourceKind, TextSearchIndex, TextSearchMatch, TextSearchOptions};
 
 #[derive(Debug, Clone, Copy)]
@@ -208,10 +206,7 @@ impl PresentationSession {
                 .advance_after_ms
                 .or(opts.default_auto_advance_ms)
                 .unwrap_or(0);
-            let sec_title = section_by_slide
-                .get(&idx)
-                .cloned()
-                .unwrap_or_default();
+            let sec_title = section_by_slide.get(&idx).cloned().unwrap_or_default();
             let active_cls = if visible_idx == 0 {
                 "slide-frame active"
             } else {
@@ -449,9 +444,21 @@ body.grid-mode .grid-card-badge{{display:block}}
             sh = sh.0.max(1),
             slides = slides_markup,
             total = total_visible,
-            grid_disp = if opts.enable_grid_overview { "inline-block" } else { "none" },
-            notes_disp = if opts.enable_notes_drawer { "inline-block" } else { "none" },
-            search_disp = if opts.enable_search_bar { "inline-block" } else { "none" },
+            grid_disp = if opts.enable_grid_overview {
+                "inline-block"
+            } else {
+                "none"
+            },
+            notes_disp = if opts.enable_notes_drawer {
+                "inline-block"
+            } else {
+                "none"
+            },
+            search_disp = if opts.enable_search_bar {
+                "inline-block"
+            } else {
+                "none"
+            },
             search_json = search_index_json,
         );
         Ok(html)
@@ -462,7 +469,9 @@ body.grid-mode .grid-card-badge{{display:block}}
 mod tests {
     use super::*;
     use crate::odp_exporter::OdpExportOptions;
-    use crate::{Emu, PresetId, RgbColor, SlideTransition52Spec, TransitionDir, TransitionPreset52};
+    use crate::{
+        Emu, PresetId, RgbColor, SlideTransition52Spec, TransitionDir, TransitionPreset52,
+    };
     use pptx5_opc::{ArchiveLimits, OpcPackage};
 
     #[test]
@@ -476,7 +485,11 @@ mod tests {
                 Emu(914_400),
                 Emu(2_286_000),
                 Emu(1_828_800),
-                Some(RgbColor { r: 0x25, g: 0x63, b: 0xEB }),
+                Some(RgbColor {
+                    r: 0x25,
+                    g: 0x63,
+                    b: 0xEB,
+                }),
                 Some("HyperScale Engine 2026"),
             )
             .expect("star shape");
@@ -512,7 +525,8 @@ mod tests {
         let odp_bytes = sess
             .export_odp_with_options(OdpExportOptions::default())
             .expect("export odp");
-        let odp_pkg = OpcPackage::from_bytes(&odp_bytes, ArchiveLimits::default()).expect("open odp");
+        let odp_pkg =
+            OpcPackage::from_bytes(&odp_bytes, ArchiveLimits::default()).expect("open odp");
         let content_xml = odp_pkg.get_part_str("content.xml").expect("content.xml");
         assert!(content_xml.contains("<draw:path "));
         assert!(content_xml.contains("HyperScale Engine 2026"));

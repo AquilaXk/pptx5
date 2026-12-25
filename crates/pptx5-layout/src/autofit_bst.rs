@@ -344,7 +344,11 @@ fn evaluate_pre_resolved_at_size(
                 token_accum_w = 0.0;
             }
 
-            let avail = if is_first_line { first_avail } else { cont_avail };
+            let avail = if is_first_line {
+                first_avail
+            } else {
+                cont_avail
+            };
             let candidate_w = cur_line_w + adv_emu;
 
             if spec.word_wrap && !is_ws && idx > line_start_idx && candidate_w > avail + 0.5 {
@@ -360,7 +364,8 @@ fn evaluate_pre_resolved_at_size(
                         last_break_idx = None;
                         token_accum_w = 0.0;
                         idx = brk_at;
-                        while idx < para.chars.len() && para.chars[idx].brk.has(BreakClassBits::SPACE)
+                        while idx < para.chars.len()
+                            && para.chars[idx].brk.has(BreakClassBits::SPACE)
                         {
                             idx += 1;
                         }
@@ -392,7 +397,8 @@ fn evaluate_pre_resolved_at_size(
         max_unbroken_token_w = max_unbroken_token_w.max(token_accum_w);
         total_lines += 1;
         max_line_w = max_line_w.max(cur_line_non_space_w);
-        total_h += cur_line_max_metric_norm * font_emu * para.line_spacing_ratio + para.space_after_emu;
+        total_h +=
+            cur_line_max_metric_norm * font_emu * para.line_spacing_ratio + para.space_after_emu;
     }
 
     let horiz_limit = inner_w + 1.0;
@@ -511,7 +517,8 @@ mod tests {
     #[test]
     fn binary_search_fit_text_shrinks_monotonically_with_text_length() {
         let mut reg = FontRegistry::new();
-        let spec = FitTextSpec::new("Calibri", Emu(2_743_200), Emu(914_400)).font_bounds_pt(6.0, 48.0);
+        let spec =
+            FitTextSpec::new("Calibri", Emu(2_743_200), Emu(914_400)).font_bounds_pt(6.0, 48.0);
         let short_res = fit_text_font_size_hundredths_pt("Q4 Summary", &spec, &mut reg);
         let long_res = fit_text_font_size_hundredths_pt(
             "Quarterly revenue expanded across North America, EMEA, and APAC enterprise segments while gross margin improved by 340 bps.",

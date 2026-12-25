@@ -115,7 +115,9 @@ impl<'a> BitReader<'a> {
         }
         self.ensure(n);
         if self.cnt < n {
-            return Err(OpcError::CodecFailure("unexpected eof in deflate bitstream"));
+            return Err(OpcError::CodecFailure(
+                "unexpected eof in deflate bitstream",
+            ));
         }
         let val = (self.buf & ((1u64 << n) - 1)) as u32;
         self.buf >>= n;
@@ -252,7 +254,9 @@ impl HuffTable {
             if br.cnt == 0 {
                 br.ensure(1);
                 if br.cnt == 0 {
-                    return Err(OpcError::CodecFailure("unexpected eof decoding huffman symbol"));
+                    return Err(OpcError::CodecFailure(
+                        "unexpected eof decoding huffman symbol",
+                    ));
                 }
             }
             code = (code << 1) | ((br.buf & 1) as u32);
@@ -285,7 +289,10 @@ fn build_fixed_tables() -> Result<(HuffTable, HuffTable), OpcError> {
         *l = 8;
     }
     let dist = [5u8; 32];
-    Ok((HuffTable::from_lengths(&lit)?, HuffTable::from_lengths(&dist)?))
+    Ok((
+        HuffTable::from_lengths(&lit)?,
+        HuffTable::from_lengths(&dist)?,
+    ))
 }
 
 fn build_dynamic_tables(br: &mut BitReader<'_>) -> Result<(HuffTable, HuffTable), OpcError> {
@@ -293,7 +300,9 @@ fn build_dynamic_tables(br: &mut BitReader<'_>) -> Result<(HuffTable, HuffTable)
     let hdist = (br.read_bits(5)? as usize) + 1;
     let hclen = (br.read_bits(4)? as usize) + 4;
     if hlit > 286 || hdist > 30 {
-        return Err(OpcError::CodecFailure("invalid dynamic huffman header counts"));
+        return Err(OpcError::CodecFailure(
+            "invalid dynamic huffman header counts",
+        ));
     }
 
     let mut cl_lens = [0u8; 19];
@@ -309,9 +318,9 @@ fn build_dynamic_tables(br: &mut BitReader<'_>) -> Result<(HuffTable, HuffTable)
         match sym {
             0..=15 => combined.push(sym as u8),
             16 => {
-                let prev = *combined
-                    .last()
-                    .ok_or(OpcError::CodecFailure("repeat code 16 with no previous length"))?;
+                let prev = *combined.last().ok_or(OpcError::CodecFailure(
+                    "repeat code 16 with no previous length",
+                ))?;
                 let rep = (br.read_bits(2)? as usize) + 3;
                 if combined.len() + rep > total {
                     return Err(OpcError::CodecFailure("huffman length run overflow"));
@@ -365,7 +374,9 @@ fn inflate_raw_with_consumed(
                 }
                 let lu = len as usize;
                 if out.len() + lu > expected_limit {
-                    return Err(OpcError::LimitExceeded("entry uncompressed size exceeds limit"));
+                    return Err(OpcError::LimitExceeded(
+                        "entry uncompressed size exceeds limit",
+                    ));
                 }
                 let payload = br.read_aligned_bytes(lu)?;
                 out.extend_from_slice(payload);
@@ -395,36 +406,38 @@ fn inflate_raw_with_consumed(
                         }
                         std::cmp::Ordering::Equal => break,
                         std::cmp::Ordering::Greater => {
-                        let l_idx = (sym as usize) - 257;
-                        if l_idx >= LEN_BASE.len() {
-                            return Err(OpcError::CodecFailure("invalid length symbol"));
-                        }
-                        let copy_len = (LEN_BASE[l_idx] as usize)
-                            + (br.read_bits(LEN_EXTRA[l_idx] as u32)? as usize);
-                        let d_sym = dist_tbl.decode(&mut br)? as usize;
-                        if d_sym >= DIST_BASE.len() {
-                            return Err(OpcError::CodecFailure("invalid distance symbol"));
-                        }
-                        let dist = (DIST_BASE[d_sym] as usize)
-                            + (br.read_bits(DIST_EXTRA[d_sym] as u32)? as usize);
-                        if dist == 0 || dist > out.len() {
-                            return Err(OpcError::CodecFailure("backreference distance out of bounds"));
-                        }
-                        if out.len() + copy_len > expected_limit {
-                            return Err(OpcError::LimitExceeded(
-                                "entry uncompressed size exceeds limit",
-                            ));
-                        }
-                        if dist == 1 {
-                            let rep_byte = out[out.len() - 1];
-                            out.resize(out.len() + copy_len, rep_byte);
-                        } else {
-                            let start = out.len() - dist;
-                            for i in 0..copy_len {
-                                let b = out[start + i];
-                                out.push(b);
+                            let l_idx = (sym as usize) - 257;
+                            if l_idx >= LEN_BASE.len() {
+                                return Err(OpcError::CodecFailure("invalid length symbol"));
                             }
-                        }
+                            let copy_len = (LEN_BASE[l_idx] as usize)
+                                + (br.read_bits(LEN_EXTRA[l_idx] as u32)? as usize);
+                            let d_sym = dist_tbl.decode(&mut br)? as usize;
+                            if d_sym >= DIST_BASE.len() {
+                                return Err(OpcError::CodecFailure("invalid distance symbol"));
+                            }
+                            let dist = (DIST_BASE[d_sym] as usize)
+                                + (br.read_bits(DIST_EXTRA[d_sym] as u32)? as usize);
+                            if dist == 0 || dist > out.len() {
+                                return Err(OpcError::CodecFailure(
+                                    "backreference distance out of bounds",
+                                ));
+                            }
+                            if out.len() + copy_len > expected_limit {
+                                return Err(OpcError::LimitExceeded(
+                                    "entry uncompressed size exceeds limit",
+                                ));
+                            }
+                            if dist == 1 {
+                                let rep_byte = out[out.len() - 1];
+                                out.resize(out.len() + copy_len, rep_byte);
+                            } else {
+                                let start = out.len() - dist;
+                                for i in 0..copy_len {
+                                    let b = out[start + i];
+                                    out.push(b);
+                                }
+                            }
                         }
                     }
                 }
@@ -451,7 +464,9 @@ pub fn inflate_zlib_pure(compressed: &[u8], expected_limit: usize) -> Result<Vec
     let cmf = compressed[0];
     let flg = compressed[1];
     if (cmf & 0x0F) != 8 || (cmf >> 4) > 7 {
-        return Err(OpcError::CodecFailure("invalid zlib compression method/window"));
+        return Err(OpcError::CodecFailure(
+            "invalid zlib compression method/window",
+        ));
     }
     if (((cmf as u16) << 8) | (flg as u16)) % 31 != 0 {
         return Err(OpcError::CodecFailure("zlib header fcheck failed"));
@@ -459,7 +474,9 @@ pub fn inflate_zlib_pure(compressed: &[u8], expected_limit: usize) -> Result<Vec
     let mut off = 2usize;
     if (flg & 0x20) != 0 {
         if compressed.len() < 10 {
-            return Err(OpcError::CodecFailure("truncated preset dictionary zlib header"));
+            return Err(OpcError::CodecFailure(
+                "truncated preset dictionary zlib header",
+            ));
         }
         off += 4;
     }
@@ -651,7 +668,6 @@ pub fn deflate_zlib_pure(uncompressed: &[u8]) -> Vec<u8> {
     out
 }
 
-
 #[inline(always)]
 pub fn crc32_update(mut crc: u32, bytes: &[u8]) -> u32 {
     for &b in bytes {
@@ -704,10 +720,14 @@ pub fn inflate_raw_verify_pure(
                     .checked_add(lu)
                     .ok_or(OpcError::LimitExceeded("entry uncompressed size overflow"))?;
                 if next_total > max_limit {
-                    return Err(OpcError::LimitExceeded("entry uncompressed size exceeds limit"));
+                    return Err(OpcError::LimitExceeded(
+                        "entry uncompressed size exceeds limit",
+                    ));
                 }
                 if next_total > ratio_cap {
-                    return Err(OpcError::LimitExceeded("entry compression ratio exceeds limit"));
+                    return Err(OpcError::LimitExceeded(
+                        "entry compression ratio exceeds limit",
+                    ));
                 }
                 let payload = br.read_aligned_bytes(lu)?;
                 crc_state = crc32_update(crc_state, payload);
@@ -733,9 +753,9 @@ pub fn inflate_raw_verify_pure(
                     let sym = lit_tbl.decode(&mut br)?;
                     match sym.cmp(&256) {
                         std::cmp::Ordering::Less => {
-                            let next_total = total_out
-                                .checked_add(1)
-                                .ok_or(OpcError::LimitExceeded("entry uncompressed size overflow"))?;
+                            let next_total = total_out.checked_add(1).ok_or(
+                                OpcError::LimitExceeded("entry uncompressed size overflow"),
+                            )?;
                             if next_total > max_limit {
                                 return Err(OpcError::LimitExceeded(
                                     "entry uncompressed size exceeds limit",
@@ -772,9 +792,12 @@ pub fn inflate_raw_verify_pure(
                                     "backreference distance out of bounds",
                                 ));
                             }
-                            let next_total = total_out
-                                .checked_add(copy_len)
-                                .ok_or(OpcError::LimitExceeded("entry uncompressed size overflow"))?;
+                            let next_total =
+                                total_out
+                                    .checked_add(copy_len)
+                                    .ok_or(OpcError::LimitExceeded(
+                                        "entry uncompressed size overflow",
+                                    ))?;
                             if next_total > max_limit {
                                 return Err(OpcError::LimitExceeded(
                                     "entry uncompressed size exceeds limit",

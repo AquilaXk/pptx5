@@ -459,7 +459,6 @@ pub struct RawChartRef {
     pub rel_id: String,
 }
 
-
 fn extract_tx_pr_font_size(tx_pr: Option<&XmlElement>) -> Option<u32> {
     let tp = tx_pr?;
     for p in tp.child_elements().filter(|e| e.local_name() == "p") {
@@ -894,17 +893,24 @@ fn parse_series_element(
         .unwrap_or_default();
     let bubble_slice = arena.push_values(&b_vals);
 
-    let x_bounds = x_vals.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(mn, mx), &v| {
-        (mn.min(v), mx.max(v))
-    });
-    let y_bounds = y_vals.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(mn, mx), &v| {
-        (mn.min(v), mx.max(v))
-    });
+    let x_bounds = x_vals
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(mn, mx), &v| {
+            (mn.min(v), mx.max(v))
+        });
+    let y_bounds = y_vals
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(mn, mx), &v| {
+            (mn.min(v), mx.max(v))
+        });
     let max_bubble = b_vals.iter().copied().fold(1.0f64, f64::max);
     let monotonic_x = x_vals.windows(2).all(|w| w[0] <= w[1]);
 
     let mut parsed_trendlines = Vec::new();
-    for tl_el in ser.child_elements().filter(|e| e.local_name() == "trendline") {
+    for tl_el in ser
+        .child_elements()
+        .filter(|e| e.local_name() == "trendline")
+    {
         let kind = match child_val_str(tl_el, "trendlineType").unwrap_or("linear") {
             "poly" => TrendlineKind::Polynomial,
             "exp" => TrendlineKind::Exponential,
@@ -920,7 +926,10 @@ fn parse_series_element(
         let intercept = child_val_f64(tl_el, "intercept");
         let disp_eq = child_val_bool(tl_el, "dispEq", false);
         let disp_r_sq = child_val_bool(tl_el, "dispRSqr", false);
-        let tl_nm = tl_el.find_child("name").map(|n| n.text_content().trim().to_string()).filter(|s| !s.is_empty());
+        let tl_nm = tl_el
+            .find_child("name")
+            .map(|n| n.text_content().trim().to_string())
+            .filter(|s| !s.is_empty());
         let (_, tl_st, _) = parse_sp_pr_fill_stroke(tl_el.find_child("spPr"), theme, color_map);
         parsed_trendlines.push(TrendlineSpec {
             kind,
@@ -1020,7 +1029,9 @@ fn parse_chartex_space_xml(
                             }
                             pts.push((idx, pt.text_content().trim().to_string()));
                         }
-                        let n = cnt.min(MAX_CHART_POINTS).max(pts.iter().map(|p| p.0 + 1).max().unwrap_or(0));
+                        let n = cnt
+                            .min(MAX_CHART_POINTS)
+                            .max(pts.iter().map(|p| p.0 + 1).max().unwrap_or(0));
                         cats = vec![String::new(); n];
                         for (i, s) in pts {
                             if i < cats.len() {
@@ -1043,7 +1054,9 @@ fn parse_chartex_space_xml(
                                 }
                             }
                         }
-                        let n = cnt.min(MAX_CHART_POINTS).max(pts.iter().map(|p| p.0 + 1).max().unwrap_or(0));
+                        let n = cnt
+                            .min(MAX_CHART_POINTS)
+                            .max(pts.iter().map(|p| p.0 + 1).max().unwrap_or(0));
                         vals = vec![0.0; n];
                         for (i, v) in pts {
                             if i < vals.len() {
@@ -1110,9 +1123,11 @@ fn parse_chartex_space_xml(
             .unwrap_or_default();
         let cat_slice = arena.push_categories(&cats);
         let y_slice = arena.push_values(&vals);
-        let y_bounds = vals.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(mn, mx), &v| {
-            (mn.min(v), mx.max(v))
-        });
+        let y_bounds = vals
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(mn, mx), &v| {
+                (mn.min(v), mx.max(v))
+            });
 
         let mut subtotal_indices = Vec::new();
         if let Some(lp) = ser_el.find_child("layoutPr") {
@@ -1132,7 +1147,8 @@ fn parse_chartex_space_xml(
         } else {
             sflags.set(SeriesFlags::SHOW_VAL, true);
         }
-        let (fill, stroke, _) = parse_sp_pr_fill_stroke(ser_el.find_child("spPr"), theme, color_map);
+        let (fill, stroke, _) =
+            parse_sp_pr_fill_stroke(ser_el.find_child("spPr"), theme, color_map);
         let name = extract_rich_or_v_text(ser_el, theme, color_map)
             .map(|t| t.0)
             .unwrap_or_else(|| format!("Series {}", s_idx + 1));
@@ -1285,14 +1301,12 @@ pub fn parse_chart_space_xml(
                 let horizontal = child_val_str(el, "barDir") == Some("bar");
                 let grouping = parse_bar_grouping(el, BarGrouping::Clustered);
                 let gap_width_pct = child_val_u32(el, "gapWidth").unwrap_or(150) as u16;
-                let default_overlap = if matches!(
-                    grouping,
-                    BarGrouping::Stacked | BarGrouping::PercentStacked
-                ) {
-                    100
-                } else {
-                    0
-                };
+                let default_overlap =
+                    if matches!(grouping, BarGrouping::Stacked | BarGrouping::PercentStacked) {
+                        100
+                    } else {
+                        0
+                    };
                 let overlap_pct = child_val_str(el, "overlap")
                     .and_then(|s| s.trim().trim_end_matches('%').parse::<i16>().ok())
                     .unwrap_or(default_overlap);
@@ -1346,7 +1360,11 @@ pub fn parse_chart_space_xml(
                     .filter_map(|c| c.attr_u32("val"))
                     .collect();
                 plots.push(ChartPlotGroup {
-                    kind: if ln == "line3DChart" { PlotKind::Line3D { grouping } } else { PlotKind::Line { grouping } },
+                    kind: if ln == "line3DChart" {
+                        PlotKind::Line3D { grouping }
+                    } else {
+                        PlotKind::Line { grouping }
+                    },
                     vary_colors,
                     axis_ids,
                     series,
@@ -1367,7 +1385,11 @@ pub fn parse_chart_space_xml(
                     .filter_map(|c| c.attr_u32("val"))
                     .collect();
                 plots.push(ChartPlotGroup {
-                    kind: if ln == "area3DChart" { PlotKind::Area3D { grouping } } else { PlotKind::Area { grouping } },
+                    kind: if ln == "area3DChart" {
+                        PlotKind::Area3D { grouping }
+                    } else {
+                        PlotKind::Area { grouping }
+                    },
                     vary_colors,
                     axis_ids,
                     series,
@@ -1406,8 +1428,7 @@ pub fn parse_chart_space_xml(
                 let st = child_val_str(el, "scatterStyle").unwrap_or("lineMarker");
                 let smooth = st.contains("smooth");
                 let has_mk = st.contains("Marker") || st == "marker";
-                let default_has_lines =
-                    st.contains("line") || st.contains("smooth");
+                let default_has_lines = st.contains("line") || st.contains("smooth");
                 let vary_colors = child_val_bool(el, "varyColors", false);
                 let pd = el.find_child("dLbls");
                 let mut series: Vec<ChartSeriesModel> = el

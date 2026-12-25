@@ -91,7 +91,6 @@ impl PackedRgba {
         Self((out_a << 24) | rb | (g << 8))
     }
 
-
     #[inline]
     pub fn blend_over_solid_span_swar(src: Self, dst_span: &mut [Self]) {
         let sa = src.a() as u32;

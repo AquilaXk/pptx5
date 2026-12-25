@@ -85,14 +85,20 @@ pub enum ActionSetting {
     LastSlideViewed,
     EndShow,
     JumpToSlide(usize),
-    CustomShow { show_id: u32, return_to_caller: bool },
+    CustomShow {
+        show_id: u32,
+        return_to_caller: bool,
+    },
     ExternalUrl(String),
     MailTo(String),
     FileLink(String),
     RunProgram(String),
     RunMacro(String),
     OleVerb(String),
-    PlaySoundOnly { sound_name: String, wav_bytes: Vec<u8> },
+    PlaySoundOnly {
+        sound_name: String,
+        wav_bytes: Vec<u8>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -275,7 +281,10 @@ fn append_external_relationship(
     Ok(rid)
 }
 
-fn ordered_slide_id_pairs(pres_doc: &XmlDocument, pres_rels: &std::collections::BTreeMap<String, (String, String)>) -> Vec<(u32, String)> {
+fn ordered_slide_id_pairs(
+    pres_doc: &XmlDocument,
+    pres_rels: &std::collections::BTreeMap<String, (String, String)>,
+) -> Vec<(u32, String)> {
     let mut out = Vec::new();
     if let Some(lst) = pres_doc.root.find_child("sldIdLst") {
         for el in lst.child_elements() {
@@ -323,7 +332,8 @@ impl PresentationSession {
                             if sld.local_name() == "sldId" {
                                 if let Some(sid) = sld.attr_u32("id") {
                                     slide_ids.push(sid);
-                                    if let Some(pos) = id_pairs.iter().position(|(k, _)| *k == sid) {
+                                    if let Some(pos) = id_pairs.iter().position(|(k, _)| *k == sid)
+                                    {
                                         slide_indices.push(pos);
                                     }
                                 }
@@ -373,9 +383,9 @@ impl PresentationSession {
             .root
             .find_child_mut("extLst")
             .ok_or(EngineError::MissingStructure("missing p:extLst"))?;
-        let has_sec_ext = ext_lst
-            .child_elements()
-            .any(|e| e.attr("uri") == Some(SECTION_EXT_URI) || e.find_child("sectionLst").is_some());
+        let has_sec_ext = ext_lst.child_elements().any(|e| {
+            e.attr("uri") == Some(SECTION_EXT_URI) || e.find_child("sectionLst").is_some()
+        });
         if !has_sec_ext {
             let mut ext = XmlElement::new("p:ext");
             ext.set_attr("uri", SECTION_EXT_URI);
@@ -431,7 +441,11 @@ impl PresentationSession {
         Ok(guid_str)
     }
 
-    pub fn rename_section(&mut self, section_id_or_name: &str, new_name: &str) -> Result<(), EngineError> {
+    pub fn rename_section(
+        &mut self,
+        section_id_or_name: &str,
+        new_name: &str,
+    ) -> Result<(), EngineError> {
         self.flush_dirty_slide_docs();
         let mut pres_doc = parse_xml(self.package.get_part_str("ppt/presentation.xml")?)?;
         let mut matched = false;
@@ -914,7 +928,9 @@ impl PresentationSession {
             .ok_or(EngineError::MissingStructure("no custShowLst"))?;
         let before = lst.children.len();
         lst.children.retain(|n| match n {
-            XmlNode::Element(e) if e.local_name() == "custShow" => e.attr_u32("id") != Some(show_id),
+            XmlNode::Element(e) if e.local_name() == "custShow" => {
+                e.attr_u32("id") != Some(show_id)
+            }
             _ => true,
         });
         if lst.children.len() == before {
@@ -938,11 +954,16 @@ impl PresentationSession {
             if let Ok(doc) = parse_xml(raw) {
                 if let Some(sp) = doc.root.find_child("showPr") {
                     props.loop_continuously = sp.attr_bool("loop").unwrap_or(false);
-                    props.show_without_narration = sp.attr_bool("showNarration").map(|b| !b).unwrap_or(false);
-                    props.show_without_animation = sp.attr_bool("showAnimation").map(|b| !b).unwrap_or(false);
+                    props.show_without_narration =
+                        sp.attr_bool("showNarration").map(|b| !b).unwrap_or(false);
+                    props.show_without_animation =
+                        sp.attr_bool("showAnimation").map(|b| !b).unwrap_or(false);
                     props.use_timings = sp.attr_bool("useTimings").unwrap_or(true);
                     props.kiosk_browse_mode = sp.find_child("kiosk").is_some();
-                    if let Some(pc) = sp.find_child("penClr").and_then(|p| p.find_child("srgbClr")) {
+                    if let Some(pc) = sp
+                        .find_child("penClr")
+                        .and_then(|p| p.find_child("srgbClr"))
+                    {
                         if let Some(hex) = pc.attr("val") {
                             if hex.len() == 6 {
                                 if let (Ok(r), Ok(g), Ok(b)) = (
@@ -1029,8 +1050,16 @@ impl PresentationSession {
   </p:showPr>
 </p:presentationPr>"#,
             lp = if props.loop_continuously { "1" } else { "0" },
-            nar = if props.show_without_narration { "0" } else { "1" },
-            anim = if props.show_without_animation { "0" } else { "1" },
+            nar = if props.show_without_narration {
+                "0"
+            } else {
+                "1"
+            },
+            anim = if props.show_without_animation {
+                "0"
+            } else {
+                "1"
+            },
             tim = if props.use_timings { "1" } else { "0" },
             mode_tag = mode_tag,
             pr = props.pen_color.r,
@@ -1047,8 +1076,16 @@ impl PresentationSession {
             sc = if props.show_comments { "1" } else { "0" },
         );
 
-        tx.write_part(&self.package, "ppt/presProps.xml", pres_props_xml.into_bytes());
-        tx.write_part(&self.package, "ppt/viewProps.xml", view_props_xml.into_bytes());
+        tx.write_part(
+            &self.package,
+            "ppt/presProps.xml",
+            pres_props_xml.into_bytes(),
+        );
+        tx.write_part(
+            &self.package,
+            "ppt/viewProps.xml",
+            view_props_xml.into_bytes(),
+        );
         let committed = tx.finish(&mut self.package);
         self.push_undo_entry(UndoEntry::Parts(committed));
         self.redo_stack.clear();
@@ -1138,7 +1175,9 @@ impl PresentationSession {
 
         let pres_raw = tx
             .read_current(&self.package, "ppt/presentation.xml")
-            .ok_or_else(|| EngineError::Opc(OpcError::PartNotFound("ppt/presentation.xml".to_string())))?
+            .ok_or_else(|| {
+                EngineError::Opc(OpcError::PartNotFound("ppt/presentation.xml".to_string()))
+            })?
             .to_vec();
         let mut pres_doc = parse_xml(
             std::str::from_utf8(&pres_raw)
@@ -1565,12 +1604,7 @@ impl PresentationSession {
             "odttf",
             "application/vnd.openxmlformats-officedocument.obfuscatedFont",
         )?;
-        ensure_ct_default(
-            &self.package,
-            &mut tx,
-            "fntdata",
-            "application/x-fontdata",
-        )?;
+        ensure_ct_default(&self.package, &mut tx, "fntdata", "application/x-fontdata")?;
         tx.write_part(&self.package, &font_part_path, odttf_bytes);
 
         let mut pres_rels = read_rels_map(&self.package, "ppt/presentation.xml");
@@ -1672,8 +1706,18 @@ mod tests {
         let s1 = sess.add_slide(1).expect("add slide 1");
 
         let cat_data = CategoryChartData::with_two_level_categories(
-            vec!["FY25".to_string(), "FY25".to_string(), "FY26".to_string(), "FY26".to_string()],
-            vec!["H1".to_string(), "H2".to_string(), "H1".to_string(), "H2".to_string()],
+            vec![
+                "FY25".to_string(),
+                "FY25".to_string(),
+                "FY26".to_string(),
+                "FY26".to_string(),
+            ],
+            vec![
+                "H1".to_string(),
+                "H2".to_string(),
+                "H1".to_string(),
+                "H2".to_string(),
+            ],
         )
         .add_series(
             CategorySeriesAuthor::new("Bookings", vec![120.0, 145.0, 168.0, 210.0])
@@ -1688,10 +1732,11 @@ mod tests {
             primary_type: XlChartType::ColumnClustered,
             primary_data: cat_data,
             secondary_type: XlChartType::LineMarkers,
-            secondary_series: vec![
-                CategorySeriesAuthor::new("Gross Margin", vec![0.68, 0.71, 0.74, 0.77])
-                    .num_fmt("0.0%"),
-            ],
+            secondary_series: vec![CategorySeriesAuthor::new(
+                "Gross Margin",
+                vec![0.68, 0.71, 0.74, 0.77],
+            )
+            .num_fmt("0.0%")],
             secondary_value_num_fmt: Some("0%".to_string()),
             opts: opts.clone(),
         };
@@ -1745,7 +1790,11 @@ mod tests {
                 tbl_slide,
                 tbl_id,
                 Emu(365_760),
-                &["Americas".to_string(), "$84M".to_string(), "$96M".to_string()],
+                &[
+                    "Americas".to_string(),
+                    "$84M".to_string(),
+                    "$96M".to_string(),
+                ],
             )
             .expect("add row");
         assert_eq!(r_added, 3);
@@ -1762,30 +1811,42 @@ mod tests {
         )
         .expect("add col");
         let diag_stroke = StrokeStyle {
-            color: RgbColor { r: 0xDC, g: 0x26, b: 0x26 },
+            color: RgbColor {
+                r: 0xDC,
+                g: 0x26,
+                b: 0x26,
+            },
             alpha: 255,
             width: Emu(12_700),
             dash: DashPreset::Solid,
             head_end: crate::ArrowEndKind::None,
             tail_end: crate::ArrowEndKind::None,
         };
-        let bbox = TableCellBorderBox::uniform_outline(diag_stroke.clone())
+        let bbox = TableCellBorderBox::uniform_outline(diag_stroke)
             .with_diagonals(Some(diag_stroke), None);
         sess.set_table_cell_borders(tbl_slide, tbl_id, 0, 0, &bbox)
             .expect("diag border");
 
-        let sec_guid = sess.add_section("Executive Summary", &[0, s1]).expect("add section");
+        let sec_guid = sess
+            .add_section("Executive Summary", &[0, s1])
+            .expect("add section");
         assert_eq!(sess.list_sections().unwrap().len(), 1);
-        sess.rename_section(&sec_guid, "Board Overview").expect("rename section");
+        sess.rename_section(&sec_guid, "Board Overview")
+            .expect("rename section");
         assert_eq!(sess.list_sections().unwrap()[0].name, "Board Overview");
 
         let cm_idx = sess
             .add_slide_comment(0, "Jin Park", "JP", 48.0, 64.0, "Verify APAC FX rate", None)
             .expect("add comment");
         assert_eq!(cm_idx, 1);
-        assert_eq!(sess.slide_comments(0).unwrap()[0].text, "Verify APAC FX rate");
+        assert_eq!(
+            sess.slide_comments(0).unwrap()[0].text,
+            "Verify APAC FX rate"
+        );
 
-        let cs_id = sess.add_custom_show("Short Pitch", &[0, tbl_slide]).expect("custom show");
+        let cs_id = sess
+            .add_custom_show("Short Pitch", &[0, tbl_slide])
+            .expect("custom show");
         assert_eq!(sess.list_custom_shows().unwrap().len(), 1);
 
         let btn_id = sess
@@ -1796,7 +1857,11 @@ mod tests {
                 Emu(5_486_400),
                 Emu(1_828_800),
                 Emu(548_640),
-                Some(RgbColor { r: 0x25, g: 0x63, b: 0xEB }),
+                Some(RgbColor {
+                    r: 0x25,
+                    g: 0x63,
+                    b: 0xEB,
+                }),
                 Some("Next"),
             )
             .expect("button");

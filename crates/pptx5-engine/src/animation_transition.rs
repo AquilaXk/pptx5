@@ -126,7 +126,9 @@ fn extract_sp_tgt(el: &XmlElement) -> Option<(u32, Option<(u32, u32)>)> {
 
 fn parse_motion_path_delta(path_str: &str) -> (f64, f64) {
     let mut nums = Vec::new();
-    for tok in path_str.split(|c: char| c.is_ascii_whitespace() || c == ',' || c.is_ascii_alphabetic()) {
+    for tok in
+        path_str.split(|c: char| c.is_ascii_whitespace() || c == ',' || c.is_ascii_alphabetic())
+    {
         let t = tok.trim();
         if !t.is_empty() {
             if let Ok(v) = t.parse::<f64>() {
@@ -188,7 +190,10 @@ fn infer_effect_leaf(effect_par: &XmlElement, class: AnimPresetClass) -> (u32, A
                     *chosen = Some(AnimFilterKind::Split {
                         vertical: filt.contains("vertical"),
                     });
-                } else if filt.starts_with("box") || filt.starts_with("zoom") || filt.starts_with("circle") {
+                } else if filt.starts_with("box")
+                    || filt.starts_with("zoom")
+                    || filt.starts_with("circle")
+                {
                     *chosen = Some(AnimFilterKind::Zoom);
                 } else {
                     *chosen = Some(AnimFilterKind::Fade);
@@ -213,7 +218,8 @@ fn infer_effect_leaf(effect_par: &XmlElement, class: AnimPresetClass) -> (u32, A
                 *chosen = Some(AnimFilterKind::Scale { sx, sy });
             }
             "animMotion" => {
-                let (dx, dy) = parse_motion_path_delta(node.attr("path").unwrap_or("M 0 0 L 0.25 0"));
+                let (dx, dy) =
+                    parse_motion_path_delta(node.attr("path").unwrap_or("M 0 0 L 0.25 0"));
                 *chosen = Some(AnimFilterKind::Motion {
                     dx_norm: dx,
                     dy_norm: dy,
@@ -268,7 +274,8 @@ fn collect_timing_effects(
             let is_effect_node = matches!(
                 nt,
                 "clickEffect" | "withEffect" | "afterEffect" | "clickPar" | "withPar" | "afterPar"
-            ) && (el.attr("presetClass").is_some() || extract_sp_tgt(el).is_some());
+            ) && (el.attr("presetClass").is_some()
+                || extract_sp_tgt(el).is_some());
 
             if is_effect_node {
                 if nt == "clickEffect" || nt == "clickPar" || *cur_click == 0 {
@@ -495,7 +502,9 @@ fn apply_timeline_to_nodes(
                     if progress < 1.0 {
                         match eff.filter {
                             AnimFilterKind::Appear => {}
-                            AnimFilterKind::Fade | AnimFilterKind::Wipe(_) | AnimFilterKind::Split { .. } => {
+                            AnimFilterKind::Fade
+                            | AnimFilterKind::Wipe(_)
+                            | AnimFilterKind::Split { .. } => {
                                 scale_node_opacity(&mut node, progress);
                             }
                             AnimFilterKind::Fly(dir) => {
@@ -582,7 +591,10 @@ fn smoothstep(t: f64) -> f64 {
     x * x * (3.0 - 2.0 * x)
 }
 
-fn match_morph_pairs(from_nodes: &[CompiledSceneNode], to_nodes: &[CompiledSceneNode]) -> Vec<(usize, usize)> {
+fn match_morph_pairs(
+    from_nodes: &[CompiledSceneNode],
+    to_nodes: &[CompiledSceneNode],
+) -> Vec<(usize, usize)> {
     let mut used_from = vec![false; from_nodes.len()];
     let mut used_to = vec![false; to_nodes.len()];
     let mut pairs = Vec::new();
@@ -729,7 +741,11 @@ impl PresentationSession {
         for (rid, (_, target_path)) in &ctx.slide_rels {
             if let Some(bytes) = self.package.get_part(target_path) {
                 let lower = target_path.to_ascii_lowercase();
-                if lower.ends_with(".emf") || lower.ends_with(".wmf") || lower.ends_with(".tif") || lower.ends_with(".tiff") {
+                if lower.ends_with(".emf")
+                    || lower.ends_with(".wmf")
+                    || lower.ends_with(".tif")
+                    || lower.ends_with(".tiff")
+                {
                     if let Some(dec) = decode_image_rgba(&bytes) {
                         if let Ok(png) = encode_png_rgba(dec.width, dec.height, &dec.pixels) {
                             raw_media.insert(rid.clone(), ("image/png".to_string(), png));
@@ -845,11 +861,17 @@ impl PresentationSession {
                             TransitionDir::Up => (1.0 - yf) <= t,
                         };
                         let idx = (y * w + x) as usize;
-                        out_px[idx] = if show_b { src_b.pixels[idx] } else { src_a.pixels[idx] };
+                        out_px[idx] = if show_b {
+                            src_b.pixels[idx]
+                        } else {
+                            src_a.pixels[idx]
+                        };
                     }
                 }
             }
-            TransitionKind::Push(dir) | TransitionKind::Cover(dir) | TransitionKind::Uncover(dir) => {
+            TransitionKind::Push(dir)
+            | TransitionKind::Cover(dir)
+            | TransitionKind::Uncover(dir) => {
                 let is_push = matches!(spec.kind, TransitionKind::Push(_));
                 let dx = ((w as f64) * t).round() as i32;
                 let dy = ((h as f64) * t).round() as i32;
@@ -885,13 +907,23 @@ impl PresentationSession {
                     for x in 0..w {
                         let dx_c = (((x as f64) / (w.max(1) as f64)) - 0.5).abs() * 2.0;
                         let metric = if vertical { dx_c } else { dy_c };
-                        let show_b = if outward { metric <= t } else { (1.0 - metric) <= t };
+                        let show_b = if outward {
+                            metric <= t
+                        } else {
+                            (1.0 - metric) <= t
+                        };
                         let idx = (y * w + x) as usize;
-                        out_px[idx] = if show_b { src_b.pixels[idx] } else { src_a.pixels[idx] };
+                        out_px[idx] = if show_b {
+                            src_b.pixels[idx]
+                        } else {
+                            src_a.pixels[idx]
+                        };
                     }
                 }
             }
-            TransitionKind::ShapeCircle | TransitionKind::ShapeDiamond | TransitionKind::ShapePlus => {
+            TransitionKind::ShapeCircle
+            | TransitionKind::ShapeDiamond
+            | TransitionKind::ShapePlus => {
                 for y in 0..h {
                     let ny = (((y as f64) / (h.max(1) as f64)) - 0.5) * 2.0;
                     for x in 0..w {
@@ -902,7 +934,11 @@ impl PresentationSession {
                             _ => nx.hypot(ny) / std::f64::consts::SQRT_2,
                         };
                         let idx = (y * w + x) as usize;
-                        out_px[idx] = if dist <= t { src_b.pixels[idx] } else { src_a.pixels[idx] };
+                        out_px[idx] = if dist <= t {
+                            src_b.pixels[idx]
+                        } else {
+                            src_a.pixels[idx]
+                        };
                     }
                 }
             }
@@ -910,7 +946,8 @@ impl PresentationSession {
                 let threshold = (t * 65_535.0).round() as u32;
                 for y in 0..h {
                     for x in 0..w {
-                        let hash = ((x.wrapping_mul(0x045D_9F3B)) ^ (y.wrapping_mul(0x119D_E1F3))) & 0xFFFF;
+                        let hash = ((x.wrapping_mul(0x045D_9F3B)) ^ (y.wrapping_mul(0x119D_E1F3)))
+                            & 0xFFFF;
                         let idx = (y * w + x) as usize;
                         out_px[idx] = if hash <= threshold {
                             src_b.pixels[idx]

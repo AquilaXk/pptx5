@@ -282,21 +282,66 @@ pub fn try_compile_special_family(
 
             let a = (adj_pinned(env, "adj", 4_653, -4_653, 4_653) as f64) / 100_000.0;
             let mut smile = arena.begin_subpath(SubpathFlags::stroke_only());
-            smile
-                .move_to(w * 0.25, h * 0.70)
-                .quad_to(w * 0.50, h * (0.76 + a * 3.0), w * 0.75, h * 0.70);
+            smile.move_to(w * 0.25, h * 0.70).quad_to(
+                w * 0.50,
+                h * (0.76 + a * 3.0),
+                w * 0.75,
+                h * 0.70,
+            );
             smile.finish();
         }
         "cloud" | "cloudCallout" => {
             let bh = if name == "cloudCallout" { h * 0.78 } else { h };
             let mut sb = arena.begin_subpath(SubpathFlags::norm());
             sb.move_to(w * 0.14, bh * 0.36)
-                .cubic_to(w * 0.12, bh * 0.12, w * 0.34, bh * 0.04, w * 0.46, bh * 0.18)
-                .cubic_to(w * 0.56, bh * 0.02, w * 0.80, bh * 0.06, w * 0.84, bh * 0.26)
-                .cubic_to(w * 0.98, bh * 0.28, w * 1.02, bh * 0.56, w * 0.88, bh * 0.68)
-                .cubic_to(w * 0.92, bh * 0.88, w * 0.72, bh * 0.98, w * 0.56, bh * 0.88)
-                .cubic_to(w * 0.44, bh * 1.02, w * 0.22, bh * 0.96, w * 0.16, bh * 0.80)
-                .cubic_to(w * 0.01, bh * 0.76, -w * 0.01, bh * 0.44, w * 0.14, bh * 0.36)
+                .cubic_to(
+                    w * 0.12,
+                    bh * 0.12,
+                    w * 0.34,
+                    bh * 0.04,
+                    w * 0.46,
+                    bh * 0.18,
+                )
+                .cubic_to(
+                    w * 0.56,
+                    bh * 0.02,
+                    w * 0.80,
+                    bh * 0.06,
+                    w * 0.84,
+                    bh * 0.26,
+                )
+                .cubic_to(
+                    w * 0.98,
+                    bh * 0.28,
+                    w * 1.02,
+                    bh * 0.56,
+                    w * 0.88,
+                    bh * 0.68,
+                )
+                .cubic_to(
+                    w * 0.92,
+                    bh * 0.88,
+                    w * 0.72,
+                    bh * 0.98,
+                    w * 0.56,
+                    bh * 0.88,
+                )
+                .cubic_to(
+                    w * 0.44,
+                    bh * 1.02,
+                    w * 0.22,
+                    bh * 0.96,
+                    w * 0.16,
+                    bh * 0.80,
+                )
+                .cubic_to(
+                    w * 0.01,
+                    bh * 0.76,
+                    -w * 0.01,
+                    bh * 0.44,
+                    w * 0.14,
+                    bh * 0.36,
+                )
                 .close();
             if name == "cloudCallout" {
                 sb.ellipse_loop(w * 0.26, h * 0.85, ss * 0.055, ss * 0.055, true);
@@ -335,7 +380,11 @@ pub fn try_compile_special_family(
             sb.finish();
         }
         "wave" | "doubleWave" => {
-            let amp = if name == "doubleWave" { h * 0.08 } else { h * 0.12 };
+            let amp = if name == "doubleWave" {
+                h * 0.08
+            } else {
+                h * 0.12
+            };
             let mut sb = arena.begin_subpath(SubpathFlags::norm());
             if name == "wave" {
                 sb.move_to(0.0, amp)
@@ -504,8 +553,10 @@ pub fn try_compile_special_family(
             sb.finish();
         }
         "wedgeRectCallout" => {
-            let tx = w * (0.5 + (adj_pinned(env, "adj1", -20_833, -200_000, 200_000) as f64) / 100_000.0);
-            let ty = h * (0.5 + (adj_pinned(env, "adj2", 62_500, -200_000, 200_000) as f64) / 100_000.0);
+            let tx = w
+                * (0.5 + (adj_pinned(env, "adj1", -20_833, -200_000, 200_000) as f64) / 100_000.0);
+            let ty =
+                h * (0.5 + (adj_pinned(env, "adj2", 62_500, -200_000, 200_000) as f64) / 100_000.0);
             let mut sb = arena.begin_subpath(SubpathFlags::norm());
             sb.move_to(0.0, 0.0)
                 .line_to(w, 0.0)
@@ -519,8 +570,10 @@ pub fn try_compile_special_family(
         }
         "wedgeRoundRectCallout" => {
             let r = ss * 0.16667;
-            let tx = w * (0.5 + (adj_pinned(env, "adj1", -20_833, -200_000, 200_000) as f64) / 100_000.0);
-            let ty = h * (0.5 + (adj_pinned(env, "adj2", 62_500, -200_000, 200_000) as f64) / 100_000.0);
+            let tx = w
+                * (0.5 + (adj_pinned(env, "adj1", -20_833, -200_000, 200_000) as f64) / 100_000.0);
+            let ty =
+                h * (0.5 + (adj_pinned(env, "adj2", 62_500, -200_000, 200_000) as f64) / 100_000.0);
             let mut sb = arena.begin_subpath(SubpathFlags::norm());
             sb.move_to(r, 0.0)
                 .line_to(w - r, 0.0)
@@ -538,8 +591,10 @@ pub fn try_compile_special_family(
             sb.finish();
         }
         "wedgeEllipseCallout" => {
-            let tx = w * (0.5 + (adj_pinned(env, "adj1", -20_833, -200_000, 200_000) as f64) / 100_000.0);
-            let ty = h * (0.5 + (adj_pinned(env, "adj2", 62_500, -200_000, 200_000) as f64) / 100_000.0);
+            let tx = w
+                * (0.5 + (adj_pinned(env, "adj1", -20_833, -200_000, 200_000) as f64) / 100_000.0);
+            let ty =
+                h * (0.5 + (adj_pinned(env, "adj2", 62_500, -200_000, 200_000) as f64) / 100_000.0);
             let rx = w * 0.5;
             let ry = h * 0.5;
             let a0 = 128.0f64;
@@ -692,9 +747,19 @@ fn compile_ribbon(name: &str, w: f64, h: f64, arena: &mut PathArena) {
     if name.starts_with("ellipse") {
         front
             .move_to(wing * 0.75, banner_y + bh * 0.08)
-            .quad_to(w * 0.5, banner_y - bh * 0.08, w - wing * 0.75, banner_y + bh * 0.08)
+            .quad_to(
+                w * 0.5,
+                banner_y - bh * 0.08,
+                w - wing * 0.75,
+                banner_y + bh * 0.08,
+            )
             .line_to(w - wing * 0.75, banner_y + bh * 0.92)
-            .quad_to(w * 0.5, banner_y + bh * 0.76, wing * 0.75, banner_y + bh * 0.92)
+            .quad_to(
+                w * 0.5,
+                banner_y + bh * 0.76,
+                wing * 0.75,
+                banner_y + bh * 0.92,
+            )
             .close();
     } else {
         front.rect_loop(wing * 0.75, banner_y, w - wing * 1.5, bh, true);
@@ -753,7 +818,9 @@ fn compile_leader_callout(name: &str, w: f64, h: f64, arena: &mut PathArena) {
     }
     match segs {
         1 => {
-            leader.move_to(-w * 0.06, h * 0.25).line_to(-w * 0.30, h * 1.12);
+            leader
+                .move_to(-w * 0.06, h * 0.25)
+                .line_to(-w * 0.30, h * 1.12);
         }
         2 => {
             leader

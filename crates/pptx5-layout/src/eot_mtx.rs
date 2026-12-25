@@ -50,7 +50,10 @@ fn is_sfnt_magic(buf: &[u8]) -> bool {
 
 fn extract_guid_16_from_path(path: &str) -> Option<[u8; 16]> {
     let raw_fname = path.rsplit('/').next().unwrap_or(path);
-    let fname = raw_fname.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(raw_fname);
+    let fname = raw_fname
+        .rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .unwrap_or(raw_fname);
     let mut hex_digits = Vec::with_capacity(32);
     for ch in fname.chars() {
         if ch.is_ascii_hexdigit() {
@@ -317,7 +320,11 @@ impl AhuffTree {
 
 fn lzcomp_unpack(block: &[u8], version: u8) -> Option<Vec<u8>> {
     let mut br = BitReader::new(block);
-    let using_rle = if version != 1 { br.read_bit()? != 0 } else { false };
+    let using_rle = if version != 1 {
+        br.read_bit()? != 0
+    } else {
+        false
+    };
     let mut dist_ec = AhuffTree::new(8);
     let mut len_ec = AhuffTree::new(8);
     let out_len = br.read_bits(24)? as usize;
@@ -392,7 +399,9 @@ fn lzcomp_unpack(block: &[u8], version: u8) -> Option<Vec<u8>> {
             copy_len += 2;
             let mut dist = 0usize;
             for _ in 0..ndist {
-                dist = dist.checked_mul(8)?.checked_add(dist_ec.read_symbol(&mut br)?)?;
+                dist = dist
+                    .checked_mul(8)?
+                    .checked_add(dist_ec.read_symbol(&mut br)?)?;
             }
             dist += 1;
             if dist >= 512 {

@@ -1,7 +1,8 @@
 use pptx5_engine::{
-    encode_png_rgba, read_xlsx_sheet1_cells, sha1_digest_20, ArrowEndKind, ChartBuilder,
-    ChartKindSpec, ChartSeriesSpec, ChartValuePatchBuilder, ConnectorBuilder, CoreProperties, Emu, FreeformBuilder,
-    ArchiveLimits, PackedRgba, PresentationSession, PresetId, RgbColor, SlideMasterSpec,
+    encode_png_rgba, read_xlsx_sheet1_cells, sha1_digest_20, ArchiveLimits, ArrowEndKind,
+    ChartBuilder, ChartKindSpec, ChartSeriesSpec, ChartValuePatchBuilder, ConnectorBuilder,
+    CoreProperties, Emu, FreeformBuilder, PackedRgba, PresentationSession, PresetId, RgbColor,
+    SlideMasterSpec,
 };
 
 #[test]
@@ -188,21 +189,17 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
         .get_part("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
         .expect("embedded xlsx created");
     let cells_before = read_xlsx_sheet1_cells(&xlsx_before).expect("parse sheet1");
-    assert!(cells_before
-        .iter()
-        .any(|(r, v)| r == "B3" && v == "180"));
+    assert!(cells_before.iter().any(|(r, v)| r == "B3" && v == "180"));
 
     sess.apply_chart_value_patch(ChartValuePatchBuilder::on_slide(s1, 900, 0, 1, 315.5))
-    .expect("patch chart + xlsx");
+        .expect("patch chart + xlsx");
 
     let xlsx_after = sess
         .package()
         .get_part("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
         .expect("embedded xlsx updated");
     let cells_after = read_xlsx_sheet1_cells(&xlsx_after).expect("parse updated sheet1");
-    assert!(cells_after
-        .iter()
-        .any(|(r, v)| r == "B3" && v == "315.5"));
+    assert!(cells_after.iter().any(|(r, v)| r == "B3" && v == "315.5"));
 
     assert!(sess.undo());
     let xlsx_undone = sess
@@ -210,9 +207,7 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
         .get_part("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
         .expect("embedded xlsx undone");
     let cells_undone = read_xlsx_sheet1_cells(&xlsx_undone).expect("parse undone sheet1");
-    assert!(cells_undone
-        .iter()
-        .any(|(r, v)| r == "B3" && v == "180"));
+    assert!(cells_undone.iter().any(|(r, v)| r == "B3" && v == "180"));
     assert!(sess.redo());
 
     sess.set_core_properties(&CoreProperties {
@@ -265,20 +260,30 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
     let reopened =
         PresentationSession::open(&exported, ArchiveLimits::default()).expect("reopen authored");
     assert_eq!(reopened.slide_count(), count);
-    let surface = reopened.render_slide_raster(1, 96.0).expect("rasterize authored slide");
+    let surface = reopened
+        .render_slide_raster(1, 96.0)
+        .expect("rasterize authored slide");
     assert_eq!((surface.width, surface.height), (1280, 720));
 
     let mut clean_deck = PresentationSession::new_widescreen_16x9().expect("clean deck");
     let ml = clean_deck
         .define_slide_master(
             SlideMasterSpec::new("ParityMaster")
-                .background_rgb(RgbColor { r: 245, g: 247, b: 250 })
+                .background_rgb(RgbColor {
+                    r: 245,
+                    g: 247,
+                    b: 250,
+                })
                 .add_banner_rect(
                     Emu(0),
                     Emu(0),
                     Emu(12_192_000),
                     Emu(685_800),
-                    RgbColor { r: 30, g: 58, b: 138 },
+                    RgbColor {
+                        r: 30,
+                        g: 58,
+                        b: 138,
+                    },
                     None,
                     RgbColor::WHITE,
                 ),
@@ -296,7 +301,11 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
             Emu(1_257_300),
             Emu(2_743_200),
             Emu(1_371_600),
-            Some(RgbColor { r: 37, g: 99, b: 235 }),
+            Some(RgbColor {
+                r: 37,
+                g: 99,
+                b: 235,
+            }),
             None,
         )
         .unwrap();
@@ -308,7 +317,11 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
             Emu(1_257_300),
             Emu(2_743_200),
             Emu(1_371_600),
-            Some(RgbColor { r: 16, g: 185, b: 129 }),
+            Some(RgbColor {
+                r: 16,
+                g: 185,
+                b: 129,
+            }),
             None,
         )
         .unwrap();
@@ -333,7 +346,11 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
     .line_to(1_143_000, 0)
     .line_to(2_286_000, 1_371_600)
     .close()
-    .fill_rgb(RgbColor { r: 245, g: 158, b: 11 })
+    .fill_rgb(RgbColor {
+        r: 245,
+        g: 158,
+        b: 11,
+    })
     .add_to_session(&mut clean_deck, s0)
     .unwrap();
     clean_deck
@@ -343,11 +360,22 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
                 .at_emu(914_400, 3_100_000)
                 .size_emu(9_830_000, 3_200_000)
                 .add_series(
-                    ChartSeriesSpec::new("S1", vec![40.0, 80.0, 60.0])
-                        .color_rgb(RgbColor { r: 59, g: 130, b: 246 }),
+                    ChartSeriesSpec::new("S1", vec![40.0, 80.0, 60.0]).color_rgb(RgbColor {
+                        r: 59,
+                        g: 130,
+                        b: 246,
+                    }),
                 ),
         )
         .unwrap();
-    std::fs::write("/tmp/pr6_greenfield.pptx", clean_deck.export_pptx().unwrap()).unwrap();
-    std::fs::write("/tmp/pr6_ours.png", clean_deck.render_slide_png(0, 96.0).unwrap()).unwrap();
+    std::fs::write(
+        "/tmp/pr6_greenfield.pptx",
+        clean_deck.export_pptx().unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        "/tmp/pr6_ours.png",
+        clean_deck.render_slide_png(0, 96.0).unwrap(),
+    )
+    .unwrap();
 }

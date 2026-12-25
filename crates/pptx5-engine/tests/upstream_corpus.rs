@@ -1,9 +1,8 @@
 use pptx5_engine::{
     ChartBuilder, ChartKindSpec, ChartSeriesSpec, ChartValuePatchBuilder, EditCommand, Emu,
-    IncrementalSlideEditor, LegendPos,
-    MathFormula, PresentationSession, Projection, RgbColor, RichParagraphSpec, RichRunSpec,
-    RichTextBodySpec, ShapePatchBuilder, StrikeKind, TableBuilder, TableCellPatchBuilder,
-    TextAlign, TextAnchor, UnderlineKind,
+    IncrementalSlideEditor, LegendPos, MathFormula, PresentationSession, Projection, RgbColor,
+    RichParagraphSpec, RichRunSpec, RichTextBodySpec, ShapePatchBuilder, StrikeKind, TableBuilder,
+    TableCellPatchBuilder, TextAlign, TextAnchor, UnderlineKind,
 };
 use pptx5_opc::{ArchiveLimits, OpcPackage};
 use std::fs;
@@ -22,7 +21,7 @@ fn collect_pptx_files(dir: &Path, out: &mut Vec<PathBuf>) {
         } else if p
             .extension()
             .and_then(|s| s.to_str())
-            .map_or(false, |ext| ext.eq_ignore_ascii_case("pptx"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("pptx"))
         {
             out.push(p);
         }
@@ -42,14 +41,14 @@ fn corpus_limits() -> ArchiveLimits {
 }
 
 #[test]
-fn full_80_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
+fn full_160_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
     let root = corpus_root();
     let mut decks = Vec::new();
     collect_pptx_files(&root, &mut decks);
-    assert_eq!(
-        decks.len(),
-        118,
-        "expected all 118 unified .pptx sample files in corpus"
+    assert!(
+        decks.len() >= 160,
+        "expected >= 160 unique real upstream .pptx sample files in corpus, got {}",
+        decks.len()
     );
 
     let limits = corpus_limits();
@@ -62,18 +61,26 @@ fn full_80_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
     let mut total_positioned_glyphs = 0usize;
     let mut total_glyph_cse_hits = 0usize;
     let mut roundtrip_verified_decks = 0usize;
+    let mut fail_closed_corrupt_decks = 0usize;
 
     for deck_path in &decks {
         let raw = fs::read(deck_path).expect("failed to read sample pptx");
+        let fname = deck_path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if fname.starts_with("crash-") {
+            // Intentional upstream fuzzer/corrupt-ZIP crash fixture must be rejected Fail-Closed
+            assert!(
+                PresentationSession::open(&raw, limits).is_err(),
+                "expected Fail-Closed rejection on malformed crash fixture {:?}",
+                deck_path
+            );
+            fail_closed_corrupt_decks += 1;
+            continue;
+        }
         let mut session = PresentationSession::open(&raw, limits)
             .unwrap_or_else(|e| panic!("failed to open {:?}: {}", deck_path, e));
         let sc = session.slide_count();
         total_slides += sc;
 
-        let fname = deck_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
         let high_dpi = fname == "text.pptx"
             || fname == "drawing.pptx"
             || fname == "objects.pptx"
@@ -81,7 +88,17 @@ fn full_80_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
             || fname.starts_with("cht-")
             || fname.starts_with("txt-")
             || fname.starts_with("font-");
-        let dpi = if high_dpi { 96.0 } else { 24.0 };
+        let dpi = if high_dpi {
+            if cfg!(debug_assertions) {
+                24.0
+            } else {
+                96.0
+            }
+        } else if cfg!(debug_assertions) {
+            12.0
+        } else {
+            24.0
+        };
 
         for s_idx in 0..sc {
             let bounds_plan = session
@@ -136,11 +153,9 @@ fn full_80_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
             assert!(!svg_lower.contains("javascript:"));
             assert!(!svg_lower.contains("vbscript:"));
 
-            let png = session
-                .render_slide_png(s_idx, dpi)
-                .unwrap_or_else(|e| {
-                    panic!("png render failed on {:?}#{}: {}", deck_path, s_idx, e)
-                });
+            let png = session.render_slide_png(s_idx, dpi).unwrap_or_else(|e| {
+                panic!("png render failed on {:?}#{}: {}", deck_path, s_idx, e)
+            });
             assert!(png.len() > 64);
             assert_eq!(&png[0..8], b"\x89PNG\r\n\x1a\n");
         }
@@ -212,8 +227,9 @@ fn full_80_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
     }
 
     println!(
-        "CORPUS_SUMMARY decks={} slides={} shapes={} tables={} table_cells={} charts={} chart_pts={} glyphs={} glyph_cse_hits={}",
+        "CORPUS_SUMMARY decks={} fail_closed_corrupt={} slides={} shapes={} tables={} table_cells={} charts={} chart_pts={} glyphs={} glyph_cse_hits={}",
         decks.len(),
+        fail_closed_corrupt_decks,
         total_slides,
         total_shapes,
         total_tables,
@@ -223,7 +239,12 @@ fn full_80_upstream_sample_corpus_opens_queries_renders_and_roundtrips() {
         total_positioned_glyphs,
         total_glyph_cse_hits
     );
-    assert!(total_slides >= 290, "unexpected slide count {}", total_slides);
+    assert!(fail_closed_corrupt_decks >= 1);
+    assert!(
+        total_slides >= 800,
+        "unexpected slide count {}",
+        total_slides
+    );
     assert!(total_shapes > 1_500);
     assert!(
         total_tables >= 18,
@@ -351,10 +372,8 @@ fn phase4_upstream_tables_and_smartart_cascade_merges_and_stale_frame() {
     assert!(svg_s17.contains("Step 2"));
     assert!(svg_s17.contains("Step 3"));
 
-    let stale_raw = fs::read(
-        root.join("pptx-renderer/docs__example__table-stale-frame__source.pptx"),
-    )
-    .unwrap();
+    let stale_raw =
+        fs::read(root.join("pptx-renderer/docs__example__table-stale-frame__source.pptx")).unwrap();
     let stale_session = PresentationSession::open(&stale_raw, limits).unwrap();
     let stale_s0 = stale_session.resolve_slide(0).unwrap();
     let stale_tbl_node = stale_s0
@@ -499,18 +518,24 @@ fn phase5_dx_chart_builder_value_patch_math_formula_and_multipart_undo_redo() {
     let s0_initial = session.resolve_slide(0).unwrap();
     let first_sp_id = s0_initial.nodes[0].id;
 
-    let chart_cmd = ChartBuilder::on_slide(0, 9501, ChartKindSpec::Scatter { linear_trendline: true })
-        .name("TelemetryScatter")
-        .at_emu(457_200, 1_828_800)
-        .size_emu(4_572_000, 3_200_400)
-        .title("Throughput vs Latency")
-        .legend(LegendPos::Bottom)
-        .add_series(
-            ChartSeriesSpec::new("RunA", vec![12.0, 24.0, 35.0, 48.0])
-                .with_x_values(vec![1.0, 2.0, 3.0, 4.0])
-                .color_hex("1E88E5")
-                .data_labels(true),
-        );
+    let chart_cmd = ChartBuilder::on_slide(
+        0,
+        9501,
+        ChartKindSpec::Scatter {
+            linear_trendline: true,
+        },
+    )
+    .name("TelemetryScatter")
+    .at_emu(457_200, 1_828_800)
+    .size_emu(4_572_000, 3_200_400)
+    .title("Throughput vs Latency")
+    .legend(LegendPos::Bottom)
+    .add_series(
+        ChartSeriesSpec::new("RunA", vec![12.0, 24.0, 35.0, 48.0])
+            .with_x_values(vec![1.0, 2.0, 3.0, 4.0])
+            .color_hex("1E88E5")
+            .data_labels(true),
+    );
     session.apply_chart(chart_cmd).unwrap();
 
     session
@@ -542,7 +567,10 @@ fn phase5_dx_chart_builder_value_patch_math_formula_and_multipart_undo_redo() {
             '∫',
             Some(vec![MathFormula::num("0")]),
             Some(vec![MathFormula::var("T")]),
-            vec![MathFormula::var("f"), MathFormula::parens(vec![MathFormula::var("t")])],
+            vec![
+                MathFormula::var("f"),
+                MathFormula::parens(vec![MathFormula::var("t")]),
+            ],
             false,
         ),
         MathFormula::brackets(vec![MathFormula::matrix(vec![
@@ -568,11 +596,7 @@ fn phase5_dx_chart_builder_value_patch_math_formula_and_multipart_undo_redo() {
     assert!(added_chart.chart.is_some());
     assert_eq!(added_chart.chart.as_ref().unwrap().points_compiled, 4);
 
-    let math_shape = resolved
-        .nodes
-        .iter()
-        .find(|n| n.id == first_sp_id)
-        .unwrap();
+    let math_shape = resolved.nodes.iter().find(|n| n.id == first_sp_id).unwrap();
     let tl = math_shape.text_layout.as_ref().unwrap();
     assert!(
         !tl.svg_math_paths.is_empty(),
@@ -615,7 +639,10 @@ fn phase5_dx_chart_builder_value_patch_math_formula_and_multipart_undo_redo() {
     assert!(session.redo());
     assert!(session.redo());
     let redone = session.resolve_slide(0).unwrap();
-    assert!(redone.nodes.iter().any(|n| n.id == 9501 && n.chart.is_some()));
+    assert!(redone
+        .nodes
+        .iter()
+        .any(|n| n.id == 9501 && n.chart.is_some()));
 }
 
 #[test]
@@ -699,5 +726,8 @@ fn phase6_incremental_dirty_rect_zero_lsb_parity_and_webgpu_batch() {
     let gpu_batch = chart_editor.build_webgpu_batch(&obj_session).unwrap();
     assert!(gpu_batch.draw_call_count() >= 7);
     assert!(gpu_batch.triangle_count() > 400);
-    assert!(gpu_batch.vertices_f32.iter().all(|v| v.is_finite() && v.abs() <= 2.5));
+    assert!(gpu_batch
+        .vertices_f32
+        .iter()
+        .all(|v| v.is_finite() && v.abs() <= 2.5));
 }

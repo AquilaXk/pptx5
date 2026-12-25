@@ -5,9 +5,9 @@
 use crate::{
     parse_fill_from_container, parse_leaf_shape, parse_paragraphs, parse_stroke_element,
     parse_xfrm, resolve_color_container, resolve_color_with_alpha, Angle60k, ArrowEndKind,
-    DashPreset, Emu, FillStyle, NineLevelStyleSheet, ParagraphModel, PropMask, RawChartRef, RawGroupNode,
-    RawSceneNode, RawShapeStyle, RgbColor, ShapeFlags, StrokeStyle, TextAnchor, TextBodyProps,
-    TextVerticalMode, ThemePalette, Transform2D,
+    DashPreset, Emu, FillStyle, NineLevelStyleSheet, ParagraphModel, PropMask, RawChartRef,
+    RawGroupNode, RawSceneNode, RawShapeStyle, RgbColor, ShapeFlags, StrokeStyle, TextAnchor,
+    TextBodyProps, TextVerticalMode, ThemePalette, Transform2D,
 };
 use pptx5_geom::PresetId;
 use pptx5_xml::XmlElement;
@@ -537,12 +537,30 @@ fn parse_table_element(
     let mut style_id = None;
 
     if let Some(tpr) = tbl.find_child("tblPr") {
-        table_flags.set(TableFlags::FIRST_ROW, tpr.attr_bool("firstRow").unwrap_or(false));
-        table_flags.set(TableFlags::LAST_ROW, tpr.attr_bool("lastRow").unwrap_or(false));
-        table_flags.set(TableFlags::FIRST_COL, tpr.attr_bool("firstCol").unwrap_or(false));
-        table_flags.set(TableFlags::LAST_COL, tpr.attr_bool("lastCol").unwrap_or(false));
-        table_flags.set(TableFlags::BAND_ROW, tpr.attr_bool("bandRow").unwrap_or(false));
-        table_flags.set(TableFlags::BAND_COL, tpr.attr_bool("bandCol").unwrap_or(false));
+        table_flags.set(
+            TableFlags::FIRST_ROW,
+            tpr.attr_bool("firstRow").unwrap_or(false),
+        );
+        table_flags.set(
+            TableFlags::LAST_ROW,
+            tpr.attr_bool("lastRow").unwrap_or(false),
+        );
+        table_flags.set(
+            TableFlags::FIRST_COL,
+            tpr.attr_bool("firstCol").unwrap_or(false),
+        );
+        table_flags.set(
+            TableFlags::LAST_COL,
+            tpr.attr_bool("lastCol").unwrap_or(false),
+        );
+        table_flags.set(
+            TableFlags::BAND_ROW,
+            tpr.attr_bool("bandRow").unwrap_or(false),
+        );
+        table_flags.set(
+            TableFlags::BAND_COL,
+            tpr.attr_bool("bandCol").unwrap_or(false),
+        );
         table_flags.set(TableFlags::RTL, tpr.attr_bool("rtl").unwrap_or(false));
         style_id = tpr
             .attr("tableStyleId")
@@ -573,7 +591,11 @@ fn parse_table_element(
 
     let max_tr_cols = tr_elems
         .iter()
-        .map(|tr| tr.child_elements().filter(|e| e.local_name() == "tc").count())
+        .map(|tr| {
+            tr.child_elements()
+                .filter(|e| e.local_name() == "tc")
+                .count()
+        })
         .max()
         .unwrap_or(0);
     if col_widths.is_empty() {
@@ -906,8 +928,7 @@ fn parse_dsp_children(
                         _ => false,
                     };
 
-                    if separate_tx {
-                        let t_xf = tx_xfrm.unwrap();
+                    if let Some(t_xf) = tx_xfrm.filter(|_| separate_tx) {
                         let paras = std::mem::take(&mut leaf.paragraphs);
                         let bp = leaf.body_props.take();
                         let ls = leaf.lst_style.take();
@@ -919,7 +940,13 @@ fn parse_dsp_children(
                         let tid = *next_id;
                         *next_id = next_id.saturating_add(1);
                         let mut tmask = PropMask::default();
-                        tmask.set(PropMask::XFRM | PropMask::GEOM | PropMask::FILL | PropMask::STROKE | PropMask::TEXT);
+                        tmask.set(
+                            PropMask::XFRM
+                                | PropMask::GEOM
+                                | PropMask::FILL
+                                | PropMask::STROKE
+                                | PropMask::TEXT,
+                        );
                         let mut tflags = ShapeFlags::default();
                         tflags.set(ShapeFlags::NO_FILL | ShapeFlags::NO_STROKE, true);
                         out.push(RawSceneNode::Leaf(RawShapeStyle {
@@ -929,7 +956,7 @@ fn parse_dsp_children(
                             flags: tflags,
                             placeholder: None,
                             xfrm: Some(t_xf),
-                            geom: Some( crate::GeometrySource::Preset {
+                            geom: Some(crate::GeometrySource::Preset {
                                 preset: PresetId::RECT,
                                 adjustments: Vec::new(),
                             }),
@@ -956,8 +983,12 @@ fn parse_dsp_children(
                     let mut xfrm = Transform2D::default();
                     let mut ch_off = (Emu(0), Emu(0));
                     let mut ch_ext = (Emu(1), Emu(1));
-                    if let Some(xf) = el.find_child("grpSpPr").and_then(|gp| gp.find_child("xfrm")) {
-                        if let (Some(off), Some(ext)) = (xf.find_child("off"), xf.find_child("ext")) {
+                    if let Some(xf) = el
+                        .find_child("grpSpPr")
+                        .and_then(|gp| gp.find_child("xfrm"))
+                    {
+                        if let (Some(off), Some(ext)) = (xf.find_child("off"), xf.find_child("ext"))
+                        {
                             xfrm = Transform2D {
                                 x: Emu(off.attr_i64("x").unwrap_or(0)),
                                 y: Emu(off.attr_i64("y").unwrap_or(0)),
@@ -1040,12 +1071,17 @@ pub fn synthesize_smartart_from_data_model(
     let total_w = gf_xfrm.cx.0.max(914_400);
     let total_h = gf_xfrm.cy.0.max(457_200);
     let gap = (total_w / ((count as i64) * 7).max(4)).clamp(45_720, 381_000);
-    let card_w = ((total_w - gap * ((count.saturating_sub(1)) as i64)) / (count as i64)).max(182_880);
+    let card_w =
+        ((total_w - gap * ((count.saturating_sub(1)) as i64)) / (count as i64)).max(182_880);
     let card_h = ((total_h as f64) * 0.70).round() as i64;
     let card_y = (total_h - card_h) / 2;
 
-    const ACCENTS: [&str; 6] = ["accent1", "accent2", "accent3", "accent4", "accent5", "accent6"];
-    let lt1 = theme.resolve_slot("lt1", color_map).unwrap_or(RgbColor::WHITE);
+    const ACCENTS: [&str; 6] = [
+        "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
+    ];
+    let lt1 = theme
+        .resolve_slot("lt1", color_map)
+        .unwrap_or(RgbColor::WHITE);
     let mut children = Vec::with_capacity(count * 2);
     let mut synth_id = gf_id.saturating_mul(1000).saturating_add(1);
 
@@ -1053,7 +1089,11 @@ pub fn synthesize_smartart_from_data_model(
         let x = (idx as i64) * (card_w + gap);
         let fill_color = theme
             .resolve_slot(ACCENTS[idx % ACCENTS.len()], color_map)
-            .unwrap_or(RgbColor { r: 68, g: 114, b: 196 });
+            .unwrap_or(RgbColor {
+                r: 68,
+                g: 114,
+                b: 196,
+            });
 
         for p in &mut paras {
             p.p_style.align = crate::TextAlign::Center;
@@ -1064,7 +1104,9 @@ pub fn synthesize_smartart_from_data_model(
         bp.anchor = TextAnchor::Middle;
 
         let mut pmask = PropMask::default();
-        pmask.set(PropMask::XFRM | PropMask::GEOM | PropMask::FILL | PropMask::STROKE | PropMask::TEXT);
+        pmask.set(
+            PropMask::XFRM | PropMask::GEOM | PropMask::FILL | PropMask::STROKE | PropMask::TEXT,
+        );
 
         children.push(RawSceneNode::Leaf(RawShapeStyle {
             id: synth_id,
@@ -1088,7 +1130,7 @@ pub fn synthesize_smartart_from_data_model(
             fill: Some(FillStyle::solid_opaque(fill_color)),
             stroke: None,
             shadow: None,
-                            extra_effects: crate::ExtraShapeEffects::default(),
+            extra_effects: crate::ExtraShapeEffects::default(),
             style_font_color: Some(lt1),
             style_font_family: Some(theme.minor_font.clone()),
             body_props: Some(bp),
@@ -1126,7 +1168,7 @@ pub fn synthesize_smartart_from_data_model(
                 fill: Some(FillStyle::solid_opaque(fill_color.apply_tint(55_000))),
                 stroke: None,
                 shadow: None,
-                            extra_effects: crate::ExtraShapeEffects::default(),
+                extra_effects: crate::ExtraShapeEffects::default(),
                 style_font_color: None,
                 style_font_family: None,
                 body_props: None,

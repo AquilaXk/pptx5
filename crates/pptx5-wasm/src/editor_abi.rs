@@ -36,7 +36,7 @@ fn json_escape_wasm(raw: &str) -> String {
     out
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_add_preset_shape_staged(
     handle: u32,
     slide_index: u32,
@@ -90,7 +90,7 @@ pub extern "C" fn pptx5_add_preset_shape_staged(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_add_picture_staged(
     handle: u32,
     slide_index: u32,
@@ -134,7 +134,7 @@ pub extern "C" fn pptx5_add_picture_staged(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_delete_shape(handle: u32, slide_index: u32, shape_id: u32) -> u32 {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -155,7 +155,7 @@ pub extern "C" fn pptx5_delete_shape(handle: u32, slide_index: u32, shape_id: u3
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_reorder_shape_z(
     handle: u32,
     slide_index: u32,
@@ -187,7 +187,7 @@ pub extern "C" fn pptx5_reorder_shape_z(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_shape_bounds_emu(handle: u32, slide_index: u32, shape_id: u32) -> usize {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -217,7 +217,7 @@ pub extern "C" fn pptx5_shape_bounds_emu(handle: u32, slide_index: u32, shape_id
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_duplicate(handle: u32, source_index: u32) -> u32 {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -232,7 +232,7 @@ pub extern "C" fn pptx5_slide_duplicate(handle: u32, source_index: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_set_notes_staged(handle: u32, slide_index: u32) -> u32 {
     let notes = STAGING_BUFFER.with(|cell| String::from_utf8_lossy(&cell.borrow()).into_owned());
     REGISTRY.with(|rc| {
@@ -253,7 +253,7 @@ pub extern "C" fn pptx5_set_notes_staged(handle: u32, slide_index: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_get_notes(handle: u32, slide_index: u32) -> usize {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -270,7 +270,7 @@ pub extern "C" fn pptx5_get_notes(handle: u32, slide_index: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_import_html_table_staged(
     handle: u32,
     layout_number: u32,
@@ -302,7 +302,7 @@ pub extern "C" fn pptx5_import_html_table_staged(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_add_chart_73_staged(
     handle: u32,
     slide_index: u32,
@@ -313,7 +313,8 @@ pub extern "C" fn pptx5_add_chart_73_staged(
     cy_emu: i64,
 ) -> u32 {
     let raw_spec = STAGING_BUFFER.with(|cell| String::from_utf8_lossy(&cell.borrow()).into_owned());
-    let chart_type = XlChartType::from_xl_code(xl_chart_code).unwrap_or(XlChartType::ColumnClustered);
+    let chart_type =
+        XlChartType::from_xl_code(xl_chart_code).unwrap_or(XlChartType::ColumnClustered);
     let mut lines = raw_spec.lines();
     let title_line = lines.next().unwrap_or("").trim();
     let cats_line = lines.next().unwrap_or("");
@@ -362,7 +363,7 @@ pub extern "C" fn pptx5_add_chart_73_staged(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_search_text_staged(
     handle: u32,
     case_sensitive: u32,

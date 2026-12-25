@@ -472,11 +472,17 @@ impl TextWarpSpec {
     pub fn resolved_adjustments(&self) -> (i32, i32) {
         let g = self.preset.guide_constraints();
         let a1 = match g.first() {
-            Some(c) => self.adj1.unwrap_or(c.default_val).clamp(c.min_val, c.max_val),
+            Some(c) => self
+                .adj1
+                .unwrap_or(c.default_val)
+                .clamp(c.min_val, c.max_val),
             None => self.adj1.unwrap_or(0),
         };
         let a2 = match g.get(1) {
-            Some(c) => self.adj2.unwrap_or(c.default_val).clamp(c.min_val, c.max_val),
+            Some(c) => self
+                .adj2
+                .unwrap_or(c.default_val)
+                .clamp(c.min_val, c.max_val),
             None => self.adj2.unwrap_or(0),
         };
         (a1, a2)
@@ -585,9 +591,12 @@ impl WarpGuideLut {
             let cur_mid = evaluate_warp_point(spec, u, 0.5, frame_w, frame_h);
             let cur_bot = evaluate_warp_point(spec, u, 1.0, frame_w, frame_h);
 
-            cum_top_len[i] = cum_top_len[i - 1] + (cur_top.0 - prev_top.0).hypot(cur_top.1 - prev_top.1);
-            cum_mid_len[i] = cum_mid_len[i - 1] + (cur_mid.0 - prev_mid.0).hypot(cur_mid.1 - prev_mid.1);
-            cum_bot_len[i] = cum_bot_len[i - 1] + (cur_bot.0 - prev_bot.0).hypot(cur_bot.1 - prev_bot.1);
+            cum_top_len[i] =
+                cum_top_len[i - 1] + (cur_top.0 - prev_top.0).hypot(cur_top.1 - prev_top.1);
+            cum_mid_len[i] =
+                cum_mid_len[i - 1] + (cur_mid.0 - prev_mid.0).hypot(cur_mid.1 - prev_mid.1);
+            cum_bot_len[i] =
+                cum_bot_len[i - 1] + (cur_bot.0 - prev_bot.0).hypot(cur_bot.1 - prev_bot.1);
 
             prev_top = cur_top;
             prev_mid = cur_mid;
@@ -687,10 +696,7 @@ fn eval_quad_1d(p0: f64, p1: f64, p2: f64, t: f64) -> f64 {
     mt * mt * p0 + 2.0 * mt * t * p1 + t * t * p2
 }
 
-pub fn evaluate_dual_envelope(
-    spec: TextWarpSpec,
-    u_in: f64,
-) -> ((f64, f64), (f64, f64)) {
+pub fn evaluate_dual_envelope(spec: TextWarpSpec, u_in: f64) -> ((f64, f64), (f64, f64)) {
     let u = u_in.clamp(0.0, 1.0);
     let (a1, a2) = spec.resolved_adjustments();
 
@@ -810,15 +816,11 @@ pub fn evaluate_dual_envelope(
             ((u, y_top), (u, 1.0))
         }
         TextWarpPreset::TextDeflateInflate => {
-            let mid_y = ((a1 as f64) / 100_000.0).clamp(0.06, 0.94);
-            let bow = (u * PI).sin();
+            let mid_y = ((a1 as f64) / 100_000.0).clamp(0.12, 0.88);
+            let arch = (u * PI).sin();
             let y_top = 0.0;
-            let y_mid = mid_y + (0.5 - mid_y) * (1.0 - bow);
-            let _ = y_top;
-            let lobe = (u * 2.0 * PI).sin() * 0.16;
-            let yt = (0.16 + lobe).clamp(0.0, 0.45);
-            let yb = (0.84 - lobe).clamp(0.55, 1.0).max(y_mid);
-            ((u, yt), (u, yb))
+            let y_bot = 1.0 - (1.0 - mid_y) * 0.12 * (1.0 - arch);
+            ((u, y_top), (u, y_bot))
         }
         TextWarpPreset::TextDeflateInflateDeflate => {
             let amp = ((a1 as f64) / 100_000.0).clamp(0.04, 0.36);
@@ -842,18 +844,23 @@ pub fn evaluate_dual_envelope(
             ((u, y_top), (u, y_bot))
         }
         TextWarpPreset::TextRingInside => {
-            let band = ((a1 as f64) / 100_000.0).clamp(0.10, 0.60);
-            let arch = (u * PI).sin();
-            let y_top = (0.36 * (1.0 - arch)).clamp(0.0, 0.45);
-            let y_bot = (y_top + band + (1.0 - band - y_top) * 0.35).clamp(y_top + 0.12, 1.0);
-            ((u, y_top), (u, y_bot))
+            // 3D perspective ring inside: upper front arc + recessed back ellipse depth
+            let band = ((a1 as f64) / 100_000.0).clamp(0.14, 0.55);
+            let theta = PI + u * PI;
+            let x_ring = 0.5 + 0.46 * theta.cos();
+            let depth = theta.sin().abs();
+            let y_top = (0.08 + 0.24 * (1.0 - depth)).clamp(0.02, 0.45);
+            let y_bot = (y_top + band * (0.65 + 0.35 * depth)).clamp(y_top + 0.15, 0.96);
+            ((x_ring, y_top), (x_ring, y_bot))
         }
         TextWarpPreset::TextRingOutside => {
-            let band = ((a1 as f64) / 100_000.0).clamp(0.10, 0.60);
-            let arch = (u * PI).sin();
-            let y_bot = (1.0 - 0.36 * (1.0 - arch)).clamp(0.55, 1.0);
-            let y_top = (y_bot - band - y_bot * 0.25).clamp(0.0, y_bot - 0.12);
-            ((u, y_top), (u, y_bot))
+            let band = ((a1 as f64) / 100_000.0).clamp(0.14, 0.55);
+            let theta = PI + u * PI;
+            let x_ring = 0.5 + 0.46 * theta.cos();
+            let depth = theta.sin().abs();
+            let y_bot = (0.92 - 0.24 * (1.0 - depth)).clamp(0.55, 0.98);
+            let y_top = (y_bot - band * (0.65 + 0.35 * depth)).clamp(0.04, y_bot - 0.15);
+            ((x_ring, y_top), (x_ring, y_bot))
         }
         TextWarpPreset::TextCurveUp => {
             let h0 = ((a1 as f64) / 100_000.0).clamp(0.10, 0.85);
@@ -1048,12 +1055,16 @@ pub fn evaluate_multiline_band_point(
         let rx = frame_w * 0.48;
         let ry = frame_h * 0.48;
         let band_thick = 0.24;
-        if total_lines == 1 || (total_lines == 2 && line_idx == 0) || (total_lines >= 3 && line_idx == 0) {
+        if total_lines == 1
+            || (total_lines == 2 && line_idx == 0)
+            || (total_lines >= 3 && line_idx == 0)
+        {
             let theta = -PI * 0.85 + u.clamp(0.0, 1.0) * (PI * 0.70);
             let rf = 1.0 - local_v.clamp(0.0, 1.0) * band_thick;
             return (cx + rx * rf * theta.cos(), cy + ry * rf * theta.sin());
         }
-        if (total_lines == 2 && line_idx == 1) || (total_lines >= 3 && line_idx + 1 == total_lines) {
+        if (total_lines == 2 && line_idx == 1) || (total_lines >= 3 && line_idx + 1 == total_lines)
+        {
             let theta = PI * 0.85 - u.clamp(0.0, 1.0) * (PI * 0.70);
             let rf = (1.0 - band_thick) + local_v.clamp(0.0, 1.0) * band_thick;
             return (cx + rx * rf * theta.cos(), cy + ry * rf * theta.sin());
@@ -1122,17 +1133,11 @@ pub fn compile_warped_path_into_arena(
     frame_w: f64,
     frame_h: f64,
 ) -> ArenaPathRef {
-    compile_custom_mapped_path_into_arena(
-        arena,
-        src_ref,
-        src_to_ink_fn,
-        ink_span_w,
-        |ix, iy| {
-            let u = (ix - ink_min_x) / ink_span_w.max(1.0);
-            let v = (iy - ink_min_y) / ink_span_h.max(1.0);
-            evaluate_warp_point(spec, u, v, frame_w, frame_h)
-        },
-    )
+    compile_custom_mapped_path_into_arena(arena, src_ref, src_to_ink_fn, ink_span_w, |ix, iy| {
+        let u = (ix - ink_min_x) / ink_span_w.max(1.0);
+        let v = (iy - ink_min_y) / ink_span_h.max(1.0);
+        evaluate_warp_point(spec, u, v, frame_w, frame_h)
+    })
 }
 
 pub fn compile_custom_mapped_path_into_arena(
@@ -1238,8 +1243,7 @@ pub fn compile_custom_mapped_path_into_arena(
                         (c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
                     let steps = ((sw_deg.abs() / 15.0).ceil() as usize).clamp(2, 24);
                     for s in 1..=steps {
-                        let ang =
-                            (st_deg + sw_deg * ((s as f64) / (steps as f64))) * (PI / 180.0);
+                        let ang = (st_deg + sw_deg * ((s as f64) / (steps as f64))) * (PI / 180.0);
                         let (wx, wy) = map_pt(cx + rx * ang.cos(), cy + ry * ang.sin());
                         b.line_to(wx, wy);
                     }
@@ -1289,7 +1293,11 @@ mod tests {
                     let u = (iu as f64) / 10.0;
                     let v = (iv as f64) / 4.0;
                     let (wx, wy) = evaluate_warp_point(spec, u, v, 2_000_000.0, 1_000_000.0);
-                    assert!(wx.is_finite() && wy.is_finite(), "non-finite warp on {}", xml);
+                    assert!(
+                        wx.is_finite() && wy.is_finite(),
+                        "non-finite warp on {}",
+                        xml
+                    );
                 }
             }
             let summary = WarpBoundingSummary::compute(spec, 2_400_000.0, 1_200_000.0);

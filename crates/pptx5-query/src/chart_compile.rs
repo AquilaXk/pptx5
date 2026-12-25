@@ -12,7 +12,7 @@ use pptx5_layout::{
 use pptx5_model::{
     Affine2D, Angle60k, ArrowEndKind, AxisFlags, AxisPos, BarGrouping, ChartPlotGroup,
     ChartSeriesModel, ChartSpaceModel, DashPreset, Emu, ErrorBarAmount, ErrorBarDir, FillStyle,
-    LegendPos, MarkerSymbol, ParagraphModel, ParaPropMask, PlotKind, PropMask, RawShapeStyle,
+    LegendPos, MarkerSymbol, ParaPropMask, ParagraphModel, PlotKind, PropMask, RawShapeStyle,
     RgbColor, RunPropMask, RunStylePatch, SeriesFlags, ShapeFlags, StrokeStyle, TextAlign,
     TextAnchor, TextBodyProps, TextLevelStyle, TextRunModel, TextVerticalMode, ThemePalette,
 };
@@ -196,7 +196,11 @@ fn format_tick_number(val: f64, is_percent: bool) -> String {
 }
 
 fn apply_chart_style_accent_mod(c: RgbColor, style_id: u16) -> RgbColor {
-    let base = if style_id > 100 { style_id - 100 } else { style_id };
+    let base = if style_id > 100 {
+        style_id - 100
+    } else {
+        style_id
+    };
     if !(17..=24).contains(&base) && !(33..=40).contains(&base) {
         return c;
     }
@@ -211,7 +215,11 @@ fn apply_chart_style_accent_mod(c: RgbColor, style_id: u16) -> RgbColor {
         return RgbColor { r: v, g: v, b: v };
     }
     let d = max_c - min_c;
-    let mut s = if l > 0.5 { d / (2.0 - max_c - min_c) } else { d / (max_c + min_c) };
+    let mut s = if l > 0.5 {
+        d / (2.0 - max_c - min_c)
+    } else {
+        d / (max_c + min_c)
+    };
     let h = if (max_c - rf).abs() < 1e-9 {
         ((gf - bf) / d + if gf < bf { 6.0 } else { 0.0 }) / 6.0
     } else if (max_c - gf).abs() < 1e-9 {
@@ -221,15 +229,29 @@ fn apply_chart_style_accent_mod(c: RgbColor, style_id: u16) -> RgbColor {
     };
     s = (s * 1.32).clamp(0.0, 1.0);
     l = (l * 0.91).clamp(0.0, 1.0);
-    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
     let p_val = 2.0 * l - q;
     let hue2rgb = |t_in: f64| -> f64 {
         let mut t = t_in;
-        if t < 0.0 { t += 1.0; }
-        if t > 1.0 { t -= 1.0; }
-        if t < 1.0 / 6.0 { return p_val + (q - p_val) * 6.0 * t; }
-        if t < 0.5 { return q; }
-        if t < 2.0 / 3.0 { return p_val + (q - p_val) * (2.0 / 3.0 - t) * 6.0; }
+        if t < 0.0 {
+            t += 1.0;
+        }
+        if t > 1.0 {
+            t -= 1.0;
+        }
+        if t < 1.0 / 6.0 {
+            return p_val + (q - p_val) * 6.0 * t;
+        }
+        if t < 0.5 {
+            return q;
+        }
+        if t < 2.0 / 3.0 {
+            return p_val + (q - p_val) * (2.0 / 3.0 - t) * 6.0;
+        }
         p_val
     };
     RgbColor {
@@ -239,17 +261,45 @@ fn apply_chart_style_accent_mod(c: RgbColor, style_id: u16) -> RgbColor {
     }
 }
 
-fn resolve_accent_palette(theme: &ThemePalette, color_map: &BTreeMap<String, String>, style_id: u16) -> [RgbColor; 6] {
+fn resolve_accent_palette(
+    theme: &ThemePalette,
+    color_map: &BTreeMap<String, String>,
+    style_id: u16,
+) -> [RgbColor; 6] {
     const SLOTS: [&str; 6] = [
         "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
     ];
     const DEFAULTS: [RgbColor; 6] = [
-        RgbColor { r: 68, g: 114, b: 196 },
-        RgbColor { r: 237, g: 125, b: 49 },
-        RgbColor { r: 165, g: 165, b: 165 },
-        RgbColor { r: 255, g: 192, b: 0 },
-        RgbColor { r: 91, g: 155, b: 213 },
-        RgbColor { r: 112, g: 173, b: 71 },
+        RgbColor {
+            r: 68,
+            g: 114,
+            b: 196,
+        },
+        RgbColor {
+            r: 237,
+            g: 125,
+            b: 49,
+        },
+        RgbColor {
+            r: 165,
+            g: 165,
+            b: 165,
+        },
+        RgbColor {
+            r: 255,
+            g: 192,
+            b: 0,
+        },
+        RgbColor {
+            r: 91,
+            g: 155,
+            b: 213,
+        },
+        RgbColor {
+            r: 112,
+            g: 173,
+            b: 71,
+        },
     ];
     let mut out = DEFAULTS;
     for i in 0..6 {
@@ -262,7 +312,11 @@ fn resolve_accent_palette(theme: &ThemePalette, color_map: &BTreeMap<String, Str
     out
 }
 
-pub(crate) fn series_primary_color(ser: &ChartSeriesModel, palette: &[RgbColor; 6], global_idx: usize) -> RgbColor {
+pub(crate) fn series_primary_color(
+    ser: &ChartSeriesModel,
+    palette: &[RgbColor; 6],
+    global_idx: usize,
+) -> RgbColor {
     if let Some(FillStyle::Solid { color, .. }) = ser.fill {
         return color;
     }
@@ -539,7 +593,7 @@ pub(crate) fn emit_chart_label(
         fill: None,
         stroke: None,
         shadow: None,
-            extra_effects: pptx5_model::ExtraShapeEffects::default(),
+        extra_effects: pptx5_model::ExtraShapeEffects::default(),
         style_font_color: Some(color),
         style_font_family: Some(tctx.theme_minor_font.to_string()),
         body_props: Some(bp),
@@ -697,7 +751,11 @@ pub fn compile_chart_node(
     let base_font_100pt: u32 = model
         .default_font_size_100pt
         .or_else(|| {
-            let base_st = if model.style_id > 100 { model.style_id - 100 } else { model.style_id };
+            let base_st = if model.style_id > 100 {
+                model.style_id - 100
+            } else {
+                model.style_id
+            };
             if base_st >= 17 {
                 text_ctx
                     .as_deref()
@@ -763,12 +821,27 @@ pub fn compile_chart_node(
 
     let has_legend = model.flags.has(pptx5_model::ChartFlags::HAS_LEGEND);
     let first_kind = model.plots[0].kind;
-    let is_pie = matches!(first_kind, PlotKind::Pie { .. } | PlotKind::Pie3D { .. } | PlotKind::OfPie { .. });
+    let is_pie = matches!(
+        first_kind,
+        PlotKind::Pie { .. } | PlotKind::Pie3D { .. } | PlotKind::OfPie { .. }
+    );
     let is_surface = matches!(first_kind, PlotKind::Surface { .. });
     let is_radar = matches!(first_kind, PlotKind::Radar { .. });
     let is_treemap_or_funnel = matches!(first_kind, PlotKind::Treemap | PlotKind::Funnel);
-    let is_horiz_bar = matches!(first_kind, PlotKind::Bar { horizontal: true, .. } | PlotKind::Bar3D { horizontal: true, .. });
-    let has_data_table = model.flags.has(pptx5_model::ChartFlags::SHOW_DATA_TABLE) && !is_pie && !is_radar && !is_treemap_or_funnel;
+    let is_horiz_bar = matches!(
+        first_kind,
+        PlotKind::Bar {
+            horizontal: true,
+            ..
+        } | PlotKind::Bar3D {
+            horizontal: true,
+            ..
+        }
+    );
+    let has_data_table = model.flags.has(pptx5_model::ChartFlags::SHOW_DATA_TABLE)
+        && !is_pie
+        && !is_radar
+        && !is_treemap_or_funnel;
     let has_right_val_axis = !is_pie
         && !is_radar
         && !is_treemap_or_funnel
@@ -790,9 +863,24 @@ pub fn compile_chart_node(
         let mut left = if is_pie || is_radar || is_treemap_or_funnel {
             wf * 0.04
         } else if is_horiz_bar {
-            (wf * 0.194).max(365_760.0)
+            let max_cat_len = model
+                .plots
+                .first()
+                .and_then(|pg| pg.series.first())
+                .map(|s| {
+                    model
+                        .arena
+                        .categories_of(s.cat_slice)
+                        .iter()
+                        .map(|c| c.chars().count())
+                        .max()
+                        .unwrap_or(4)
+                })
+                .unwrap_or(4);
+            let frac = (0.062 + (max_cat_len as f64) * 0.0102).clamp(0.11, 0.175);
+            (wf * frac).max(220_000.0)
         } else {
-            (wf * 0.088).max(220_000.0)
+            (wf * 0.095).max(225_000.0)
                 + if y_axis_title.is_some() {
                     145_000.0
                 } else {
@@ -826,7 +914,7 @@ pub fn compile_chart_node(
                     top += hf * 0.10;
                 }
                 LegendPos::Right | LegendPos::TopRight => {
-                    right = wf * 0.785;
+                    right = wf * 0.765;
                 }
                 LegendPos::Left => {
                     left += wf * 0.19;
@@ -901,7 +989,10 @@ pub fn compile_chart_node(
                 let is_line_kind = matches!(
                     pg.kind,
                     PlotKind::Line { .. }
-                        | PlotKind::Scatter { has_lines: true, .. }
+                        | PlotKind::Scatter {
+                            has_lines: true,
+                            ..
+                        }
                         | PlotKind::Radar { filled: false, .. }
                 ) && !ser.flags.has(SeriesFlags::EXPLICIT_NO_LINE);
                 let is_bubble_kind = matches!(pg.kind, PlotKind::Bubble { .. });
@@ -967,7 +1058,13 @@ pub fn compile_chart_node(
             &mut points_compiled,
             explain,
         );
-    } else if let PlotKind::OfPie { sub_kind, split_type, split_pos, second_pie_scale_pct } = first_kind {
+    } else if let PlotKind::OfPie {
+        sub_kind,
+        split_type,
+        split_pos,
+        second_pie_scale_pct,
+    } = first_kind
+    {
         crate::chart_3d::render_of_pie_chart(
             model,
             &model.plots[0],
@@ -1185,7 +1282,7 @@ fn render_pie_or_doughnut(
     let cx = px0 + pw * 0.50;
     let cy = py0 + ph * 0.50;
     let _ = lt1;
-    let r_outer = pw.min(ph) * 0.48;
+    let r_outer = pw.min(ph) * 0.43;
     let r_inner = r_outer * ((hole_pct as f64) / 100.0);
     let mut cur_deg = -90.0 + first_deg;
     let seam_stroke = ser.stroke;
@@ -1287,9 +1384,17 @@ fn render_pie_or_doughnut(
                 let p0y = scy + r_outer * mid_rad.sin();
                 let p1x = scx + (r_outer * 1.09) * mid_rad.cos();
                 let p1y = scy + (r_outer * 1.09) * mid_rad.sin();
-                let shelf_dx = if mid_rad.cos() >= 0.0 { 57_150.0 } else { -57_150.0 };
+                let shelf_dx = if mid_rad.cos() >= 0.0 {
+                    57_150.0
+                } else {
+                    -57_150.0
+                };
                 let leader_st = StrokeStyle {
-                    color: RgbColor { r: 140, g: 140, b: 140 },
+                    color: RgbColor {
+                        r: 140,
+                        g: 140,
+                        b: 140,
+                    },
                     alpha: 255,
                     width: Emu(9_525),
                     dash: DashPreset::Solid,
@@ -1550,9 +1655,21 @@ fn render_cartesian_plots(
     explain: &mut ExplainPlan,
 ) {
     let first_kind = model.plots[0].kind;
-    let is_xy = matches!(first_kind, PlotKind::Scatter { .. } | PlotKind::Bubble { .. });
+    let is_xy = matches!(
+        first_kind,
+        PlotKind::Scatter { .. } | PlotKind::Bubble { .. }
+    );
     let is_bubble = matches!(first_kind, PlotKind::Bubble { .. });
-    let is_horiz_bar = matches!(first_kind, PlotKind::Bar { horizontal: true, .. } | PlotKind::Bar3D { horizontal: true, .. });
+    let is_horiz_bar = matches!(
+        first_kind,
+        PlotKind::Bar {
+            horizontal: true,
+            ..
+        } | PlotKind::Bar3D {
+            horizontal: true,
+            ..
+        }
+    );
     let is_pct_stacked = model.plots.iter().any(|p| {
         matches!(
             p.kind,
@@ -1669,7 +1786,12 @@ fn render_cartesian_plots(
                     let mut pos_sum = 0.0f64;
                     let mut neg_sum = 0.0f64;
                     for ser in &pg.series {
-                        let v = model.arena.values_of(ser.y_slice).get(ci).copied().unwrap_or(0.0);
+                        let v = model
+                            .arena
+                            .values_of(ser.y_slice)
+                            .get(ci)
+                            .copied()
+                            .unwrap_or(0.0);
                         if v >= 0.0 {
                             pos_sum += v;
                         } else {
@@ -1760,16 +1882,14 @@ fn render_cartesian_plots(
         g: 136,
         b: 136,
     };
-    let grid_st = y_val_ax
-        .and_then(|a| a.grid_stroke)
-        .unwrap_or(StrokeStyle {
-            color: axis_gray,
-            alpha: 255,
-            width: Emu(9_525),
-            dash: DashPreset::Solid,
-            head_end: ArrowEndKind::None,
-            tail_end: ArrowEndKind::None,
-        });
+    let grid_st = y_val_ax.and_then(|a| a.grid_stroke).unwrap_or(StrokeStyle {
+        color: axis_gray,
+        alpha: 255,
+        width: Emu(9_525),
+        dash: DashPreset::Solid,
+        head_end: ArrowEndKind::None,
+        tail_end: ArrowEndKind::None,
+    });
     let axis_st = StrokeStyle {
         color: axis_gray,
         alpha: 255,
@@ -1779,15 +1899,23 @@ fn render_cartesian_plots(
         tail_end: ArrowEndKind::None,
     };
 
-    let is_pct_fmt = is_pct_stacked
-        || y_val_ax.map_or(false, |a| a.flags.has(AxisFlags::PERCENT_FORMAT));
+    let is_pct_fmt =
+        is_pct_stacked || y_val_ax.map_or(false, |a| a.flags.has(AxisFlags::PERCENT_FORMAT));
 
     if is_horiz_bar {
         let ticks = val_scale.ticks();
         for &tv in &ticks {
             let tx = px0 + pw * val_scale.norm(tv);
             if need_fill_stroke {
-                emit_line_segment_primitive(prims, arena, tx, py0, tx, py0 + ph + 38_100.0, grid_st);
+                emit_line_segment_primitive(
+                    prims,
+                    arena,
+                    tx,
+                    py0,
+                    tx,
+                    py0 + ph + 38_100.0,
+                    grid_st,
+                );
             }
             if need_text {
                 let s = format_tick_number(tv, is_pct_fmt);
@@ -1870,11 +1998,23 @@ fn render_cartesian_plots(
         for (t_idx, &tv) in ticks.iter().enumerate() {
             let ty = py0 + ph * (1.0 - val_scale.norm(tv));
             if need_fill_stroke {
-                emit_line_segment_primitive(prims, arena, px0 - 32_000.0, ty, px0 + pw, ty, grid_st);
+                emit_line_segment_primitive(
+                    prims,
+                    arena,
+                    px0 - 32_000.0,
+                    ty,
+                    px0 + pw,
+                    ty,
+                    grid_st,
+                );
             }
             if need_text && (t_idx % y_tick_stride == 0) {
                 let s = format_tick_number(tv, is_pct_fmt);
-                let title_pad = if y_axis_title.is_some() { 135_000.0 } else { 0.0 };
+                let title_pad = if y_axis_title.is_some() {
+                    135_000.0
+                } else {
+                    0.0
+                };
                 let lw = (px0 - title_pad - 45_000.0).max(70_000.0) as i64;
                 emit_chart_label(
                     prims,
@@ -1924,22 +2064,39 @@ fn render_cartesian_plots(
             emit_line_segment_primitive(prims, arena, px0, py0, px0, py0 + ph, axis_st);
             emit_line_segment_primitive(prims, arena, px0, py0 + ph, px0 + pw, py0 + ph, axis_st);
             if sec_val_scale.is_some() {
-                emit_line_segment_primitive(prims, arena, px0 + pw, py0, px0 + pw, py0 + ph, axis_st);
+                emit_line_segment_primitive(
+                    prims,
+                    arena,
+                    px0 + pw,
+                    py0,
+                    px0 + pw,
+                    py0 + ph,
+                    axis_st,
+                );
             }
         }
         if let (Some(sa), Some(s_scale)) = (sec_y_val_ax, sec_val_scale) {
             if !sa.flags.has(AxisFlags::DELETED) {
                 let sticks = s_scale.ticks();
                 let sec_pct = sa.flags.has(AxisFlags::PERCENT_FORMAT);
-                let s_stride = if sticks.len() > 2 && (ph / ((sticks.len() - 1) as f64)) < min_tick_gap {
-                    2usize
-                } else {
-                    1usize
-                };
+                let s_stride =
+                    if sticks.len() > 2 && (ph / ((sticks.len() - 1) as f64)) < min_tick_gap {
+                        2usize
+                    } else {
+                        1usize
+                    };
                 for (si_t, &stv) in sticks.iter().enumerate() {
                     let sty = py0 + ph * (1.0 - s_scale.norm(stv));
                     if need_fill_stroke {
-                        emit_line_segment_primitive(prims, arena, px0 + pw, sty, px0 + pw + 32_000.0, sty, axis_st);
+                        emit_line_segment_primitive(
+                            prims,
+                            arena,
+                            px0 + pw,
+                            sty,
+                            px0 + pw + 32_000.0,
+                            sty,
+                            axis_st,
+                        );
                     }
                     if need_text && (si_t % s_stride == 0) {
                         let ss = format_tick_number(stv, sec_pct);
@@ -2106,12 +2263,12 @@ fn render_cartesian_plots(
                 };
                 let (cat_lo, cat_hi) = if !horizontal && max_cats >= 16 {
                     if let Some((vx_min, vx_max)) = vp_local_x {
-                        let lo = (((vx_min - px0) / slot_span).floor().max(0.0) as usize)
-                            .min(max_cats);
-                        let hi = (((vx_max - px0) / slot_span).ceil().max(0.0) as usize)
-                            .min(max_cats);
-                        *points_pruned += (max_cats.saturating_sub(hi.saturating_sub(lo)))
-                            * pg.series.len();
+                        let lo =
+                            (((vx_min - px0) / slot_span).floor().max(0.0) as usize).min(max_cats);
+                        let hi =
+                            (((vx_max - px0) / slot_span).ceil().max(0.0) as usize).min(max_cats);
+                        *points_pruned +=
+                            (max_cats.saturating_sub(hi.saturating_sub(lo))) * pg.series.len();
                         (lo, hi)
                     } else {
                         (0, max_cats)
@@ -2200,16 +2357,36 @@ fn render_cartesian_plots(
                                 let pad = (slot_span - grp_h) * 0.5;
                                 (slot_bottom - pad - ((si + 1) as f64) * bw_unit, bw_unit)
                             };
-                            let x0 = px0 + pw * val_scale.norm(v_lo).min(zero_norm.max(val_scale.norm(v_lo)));
+                            let x0 = px0
+                                + pw * val_scale
+                                    .norm(v_lo)
+                                    .min(zero_norm.max(val_scale.norm(v_lo)));
                             let x1 = px0 + pw * val_scale.norm(v_hi);
                             if need_fill_stroke {
                                 if let Some(bshape) = bar_3d_shape {
                                     crate::chart_3d::emit_3d_bar_solid(
-                                        prims, arena, &bar_3d_proj, bshape,
-                                        x0.min(x1), bar_y, (x1 - x0).abs().max(9_525.0), bar_h, true, clr,
+                                        prims,
+                                        arena,
+                                        &bar_3d_proj,
+                                        bshape,
+                                        x0.min(x1),
+                                        bar_y,
+                                        (x1 - x0).abs().max(9_525.0),
+                                        bar_h,
+                                        true,
+                                        clr,
                                     );
                                 } else {
-                                    emit_rect_primitive(prims, arena, x0.min(x1), bar_y, (x1 - x0).abs().max(9_525.0), bar_h, fill, ser.stroke);
+                                    emit_rect_primitive(
+                                        prims,
+                                        arena,
+                                        x0.min(x1),
+                                        bar_y,
+                                        (x1 - x0).abs().max(9_525.0),
+                                        bar_h,
+                                        fill,
+                                        ser.stroke,
+                                    );
                                 }
                             }
                         } else {
@@ -2286,7 +2463,7 @@ fn render_cartesian_plots(
                     global_ser_offset += pg.series.len();
                     continue;
                 }
-                let is_mid_cat = !y_val_ax.map_or(false, |ax| ax.flags.has(AxisFlags::CROSS_BETWEEN_BETWEEN));
+                let is_mid_cat = false;
                 let slot_w = pw / (max_cats as f64);
                 let step_w = pw / ((max_cats - 1) as f64);
                 let mut prev_stack = vec![0.0f64; max_cats];
@@ -2371,8 +2548,8 @@ fn render_cartesian_plots(
                             .min(max_cats);
                         let hi = ((((vx_max - px0) / slot_w).ceil().max(0.0) as usize) + 1)
                             .min(max_cats);
-                        *points_pruned += (max_cats.saturating_sub(hi.saturating_sub(lo)))
-                            * pg.series.len();
+                        *points_pruned +=
+                            (max_cats.saturating_sub(hi.saturating_sub(lo))) * pg.series.len();
                         (lo, hi)
                     } else {
                         (0, max_cats)
@@ -2474,9 +2651,7 @@ fn render_cartesian_plots(
                                 + ((vx_min - px0) / pw.max(1.0)) * (x_scale.max - x_scale.min);
                             let x_val_max = x_scale.min
                                 + ((vx_max - px0) / pw.max(1.0)) * (x_scale.max - x_scale.min);
-                            let lo = xv
-                                .partition_point(|&x| x < x_val_min)
-                                .saturating_sub(1);
+                            let lo = xv.partition_point(|&x| x < x_val_min).saturating_sub(1);
                             let hi = (xv.partition_point(|&x| x <= x_val_max) + 1).min(n);
                             *points_pruned += n.saturating_sub(hi.saturating_sub(lo));
                             (lo, hi)
@@ -2496,7 +2671,10 @@ fn render_cartesian_plots(
                     }
 
                     if need_fill_stroke {
-                        if has_lines && !ser.flags.has(SeriesFlags::EXPLICIT_NO_LINE) && pts.len() >= 2 {
+                        if has_lines
+                            && !ser.flags.has(SeriesFlags::EXPLICIT_NO_LINE)
+                            && pts.len() >= 2
+                        {
                             let st = ser.stroke.unwrap_or(StrokeStyle {
                                 color: clr,
                                 alpha: 255,
@@ -2563,14 +2741,9 @@ fn render_cartesian_plots(
                             if denom.abs() > 1e-12 {
                                 let slope = (nf * sxy - sx * sy) / denom;
                                 let intercept = (sy - slope * sx) / nf;
-                                let xmin = xv[..n]
-                                    .iter()
-                                    .copied()
-                                    .fold(f64::INFINITY, f64::min);
-                                let xmax = xv[..n]
-                                    .iter()
-                                    .copied()
-                                    .fold(f64::NEG_INFINITY, f64::max);
+                                let xmin = xv[..n].iter().copied().fold(f64::INFINITY, f64::min);
+                                let xmax =
+                                    xv[..n].iter().copied().fold(f64::NEG_INFINITY, f64::max);
                                 let tx0 = px0 + pw * x_scale.norm(xmin);
                                 let ty0 =
                                     py0 + ph * (1.0 - val_scale.norm(slope * xmin + intercept));
@@ -2657,14 +2830,26 @@ fn render_cartesian_plots(
                             continue;
                         }
                         let cx = px0 + (ci as f64 + 0.5) * slot_w;
-                        let yh = py0 + ph * (1.0 - val_scale.norm(hv.get(ci).copied().unwrap_or(0.0)));
-                        let yl = py0 + ph * (1.0 - val_scale.norm(lv.get(ci).copied().unwrap_or(0.0)));
-                        let yc = py0 + ph * (1.0 - val_scale.norm(cv.get(ci).copied().unwrap_or(0.0)));
+                        let yh =
+                            py0 + ph * (1.0 - val_scale.norm(hv.get(ci).copied().unwrap_or(0.0)));
+                        let yl =
+                            py0 + ph * (1.0 - val_scale.norm(lv.get(ci).copied().unwrap_or(0.0)));
+                        let yc =
+                            py0 + ph * (1.0 - val_scale.norm(cv.get(ci).copied().unwrap_or(0.0)));
                         emit_line_segment_primitive(prims, arena, cx, yh, cx, yl, st);
-                        emit_line_segment_primitive(prims, arena, cx - tick_w, yc, cx + tick_w, yc, st);
+                        emit_line_segment_primitive(
+                            prims,
+                            arena,
+                            cx - tick_w,
+                            yc,
+                            cx + tick_w,
+                            yc,
+                            st,
+                        );
                         if let Some(o_slice) = ov {
                             let yo = py0
-                                + ph * (1.0 - val_scale.norm(o_slice.get(ci).copied().unwrap_or(0.0)));
+                                + ph * (1.0
+                                    - val_scale.norm(o_slice.get(ci).copied().unwrap_or(0.0)));
                             emit_line_segment_primitive(prims, arena, cx - tick_w, yo, cx, yo, st);
                         }
                     }
@@ -2680,7 +2865,11 @@ fn render_cartesian_plots(
                         let mut running = 0.0f64;
                         let mut prev_end_y: Option<(f64, f64)> = None;
                         let conn_st = StrokeStyle {
-                            color: RgbColor { r: 150, g: 150, b: 150 },
+                            color: RgbColor {
+                                r: 150,
+                                g: 150,
+                                b: 150,
+                            },
                             alpha: 255,
                             width: Emu(9_525),
                             dash: DashPreset::Dot,
@@ -2705,7 +2894,9 @@ fn render_cartesian_plots(
                             let y1 = py0 + ph * (1.0 - val_scale.norm(v1));
                             if need_fill_stroke {
                                 if let Some((px_end, py_end)) = prev_end_y {
-                                    emit_line_segment_primitive(prims, arena, px_end, py_end, bx, py_end, conn_st);
+                                    emit_line_segment_primitive(
+                                        prims, arena, px_end, py_end, bx, py_end, conn_st,
+                                    );
                                 }
                                 emit_rect_primitive(
                                     prims,
@@ -2744,7 +2935,13 @@ fn render_cartesian_plots(
                     }
                 }
             }
-            PlotKind::Pie { .. } | PlotKind::Pie3D { .. } | PlotKind::OfPie { .. } | PlotKind::Surface { .. } | PlotKind::Radar { .. } | PlotKind::Treemap | PlotKind::Funnel => {}
+            PlotKind::Pie { .. }
+            | PlotKind::Pie3D { .. }
+            | PlotKind::OfPie { .. }
+            | PlotKind::Surface { .. }
+            | PlotKind::Radar { .. }
+            | PlotKind::Treemap
+            | PlotKind::Funnel => {}
         }
         for (si, ser) in pg.series.iter().enumerate() {
             if ser.trendlines.is_empty() || matches!(pg.kind, PlotKind::Scatter { .. }) {
@@ -2758,12 +2955,19 @@ fn render_cartesian_plots(
             let slot_span = pw / (max_cats.max(1) as f64);
             let def_clr = series_primary_color(ser, palette, global_ser_offset + si);
             for tl_spec in &ser.trendlines {
-                if let Some(ev) = crate::chart_analytics::solve_trendline_curve(tl_spec, &xs, yv, 36) {
+                if let Some(ev) =
+                    crate::chart_analytics::solve_trendline_curve(tl_spec, &xs, yv, 36)
+                {
                     if need_fill_stroke {
                         let pts_px: Vec<(f64, f64)> = ev
                             .samples
                             .iter()
-                            .map(|&(xv, yval)| (px0 + (xv - 0.5) * slot_span, py0 + ph * (1.0 - val_scale.norm(yval))))
+                            .map(|&(xv, yval)| {
+                                (
+                                    px0 + (xv - 0.5) * slot_span,
+                                    py0 + ph * (1.0 - val_scale.norm(yval)),
+                                )
+                            })
                             .collect();
                         let tl_st = tl_spec.stroke.unwrap_or(StrokeStyle {
                             color: def_clr,
@@ -2773,7 +2977,15 @@ fn render_cartesian_plots(
                             head_end: ArrowEndKind::None,
                             tail_end: ArrowEndKind::None,
                         });
-                        emit_polyline_primitive(prims, arena, &pts_px, false, false, FillStyle::None, Some(tl_st));
+                        emit_polyline_primitive(
+                            prims,
+                            arena,
+                            &pts_px,
+                            false,
+                            false,
+                            FillStyle::None,
+                            Some(tl_st),
+                        );
                     }
                     if need_text && (tl_spec.disp_eq || tl_spec.disp_r_sq) {
                         let mut eq_parts = Vec::new();
@@ -2785,10 +2997,22 @@ fn render_cartesian_plots(
                         }
                         let txt = eq_parts.join("  ");
                         emit_chart_label(
-                            prims, &txt, (px0 + pw * 0.52) as i64, (py0 + 38_100.0 + (si as f64) * 180_000.0) as i64,
-                            (pw * 0.46) as i64, 180_000, 800, false, dk1,
-                            TextAlign::Right, TextAnchor::Top, TextVerticalMode::Horz,
-                            text_ctx, arena, glyph_cse, explain,
+                            prims,
+                            &txt,
+                            (px0 + pw * 0.52) as i64,
+                            (py0 + 38_100.0 + (si as f64) * 180_000.0) as i64,
+                            (pw * 0.46) as i64,
+                            180_000,
+                            800,
+                            false,
+                            dk1,
+                            TextAlign::Right,
+                            TextAnchor::Top,
+                            TextVerticalMode::Horz,
+                            text_ctx,
+                            arena,
+                            glyph_cse,
+                            explain,
                         );
                     }
                 }
@@ -2817,8 +3041,10 @@ fn render_chart_legend(
     explain: &mut ExplainPlan,
 ) {
     let ordered: Vec<&LegendEntry> = if reverse_vertical
-        && matches!(pos, LegendPos::Right | LegendPos::Left | LegendPos::TopRight)
-    {
+        && matches!(
+            pos,
+            LegendPos::Right | LegendPos::Left | LegendPos::TopRight
+        ) {
         entries.iter().rev().collect()
     } else {
         entries.iter().collect()
@@ -3022,7 +3248,11 @@ fn render_treemap_or_funnel(
     }
 
     if matches!(pg.kind, PlotKind::Funnel) {
-        let max_v = yv.iter().copied().fold(0.0f64, |a, b| a.max(b.abs())).max(1e-9);
+        let max_v = yv
+            .iter()
+            .copied()
+            .fold(0.0f64, |a, b| a.max(b.abs()))
+            .max(1e-9);
         let n = yv.len();
         let row_h = ph / (n as f64);
         let cat_col_w = (pw * 0.22).min(680_000.0);

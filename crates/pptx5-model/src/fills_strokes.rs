@@ -3,7 +3,10 @@
 //! Strokes (11 Preset Dashes, Inline Custom Dashes, Compound Lines, Sized Arrowhead Ends),
 //! and DrawingML Effect Specifications (`outerShdw`, `innerShdw`, `glow`, `reflection`, `softEdge`, `sp3d`).
 
-use crate::{parse_blip_filter_chain, parse_three_d_properties, resolve_color_with_alpha, resolve_color_with_ph, BlipFilter, Emu, RgbColor, ThemePalette, ThreeDProperties};
+use crate::{
+    parse_blip_filter_chain, parse_three_d_properties, resolve_color_with_alpha,
+    resolve_color_with_ph, BlipFilter, Emu, RgbColor, ThemePalette, ThreeDProperties,
+};
 use pptx5_xml::XmlElement;
 use std::collections::BTreeMap;
 
@@ -130,8 +133,14 @@ pub fn parse_extra_shape_effects(
             });
         }
         if let Some(gl) = eff.find_child("glow") {
-            let (color, alpha) = resolve_color_with_alpha(gl, theme, color_map)
-                .unwrap_or((RgbColor { r: 255, g: 192, b: 0 }, 150));
+            let (color, alpha) = resolve_color_with_alpha(gl, theme, color_map).unwrap_or((
+                RgbColor {
+                    r: 255,
+                    g: 192,
+                    b: 0,
+                },
+                150,
+            ));
             out.glow = Some(GlowSpec {
                 color,
                 alpha,
@@ -144,7 +153,10 @@ pub fn parse_extra_shape_effects(
                 dist: Emu(rf.attr_i64("dist").unwrap_or(0).max(0)),
                 start_alpha_100k: rf.attr_i32("stA").unwrap_or(50_000).clamp(0, 100_000),
                 end_alpha_100k: rf.attr_i32("endA").unwrap_or(0).clamp(0, 100_000),
-                end_pos_100k: rf.attr_i32("endPos").unwrap_or(50_000).clamp(1_000, 100_000),
+                end_pos_100k: rf
+                    .attr_i32("endPos")
+                    .unwrap_or(50_000)
+                    .clamp(1_000, 100_000),
             });
         }
         if let Some(se) = eff.find_child("softEdge") {
@@ -159,8 +171,12 @@ pub fn parse_extra_shape_effects(
         let bot = sp3d.find_child("bevelB");
         let ext_h = sp3d.attr_i64("extrusionH").unwrap_or(0).max(0);
         if top.is_some() || bot.is_some() || ext_h > 0 {
-            let top_w = top.and_then(|b| b.attr_i64("w")).unwrap_or(if top.is_some() { 76_200 } else { 0 });
-            let top_h = top.and_then(|b| b.attr_i64("h")).unwrap_or(if top.is_some() { 76_200 } else { 0 });
+            let top_w = top
+                .and_then(|b| b.attr_i64("w"))
+                .unwrap_or(if top.is_some() { 76_200 } else { 0 });
+            let top_h = top
+                .and_then(|b| b.attr_i64("h"))
+                .unwrap_or(if top.is_some() { 76_200 } else { 0 });
             let bot_w = bot.and_then(|b| b.attr_i64("w")).unwrap_or(0);
             let bot_h = bot.and_then(|b| b.attr_i64("h")).unwrap_or(0);
             let contour_color = sp3d
@@ -618,13 +634,60 @@ impl StrokeStyle {
 }
 
 pub const ALL_54_PRESET_PATTERNS: [&str; 54] = [
-    "pct5", "pct10", "pct20", "pct25", "pct30", "pct40", "pct50", "pct60", "pct70", "pct75",
-    "pct80", "pct90", "horz", "vert", "ltHorz", "ltVert", "dkHorz", "dkVert", "narHorz",
-    "narVert", "dashHorz", "dashVert", "cross", "dnDiag", "upDiag", "ltDnDiag", "ltUpDiag",
-    "dkDnDiag", "dkUpDiag", "wdDnDiag", "wdUpDiag", "dashDnDiag", "dashUpDiag", "diagCross",
-    "smCheck", "lgCheck", "smGrid", "lgGrid", "dotGrid", "smConfetti", "lgConfetti",
-    "horzBrick", "diagBrick", "solidDmnd", "openDmnd", "dotDmnd", "plaid", "sphere", "weave",
-    "divot", "shingle", "wave", "trellis", "zigZag",
+    "pct5",
+    "pct10",
+    "pct20",
+    "pct25",
+    "pct30",
+    "pct40",
+    "pct50",
+    "pct60",
+    "pct70",
+    "pct75",
+    "pct80",
+    "pct90",
+    "horz",
+    "vert",
+    "ltHorz",
+    "ltVert",
+    "dkHorz",
+    "dkVert",
+    "narHorz",
+    "narVert",
+    "dashHorz",
+    "dashVert",
+    "cross",
+    "dnDiag",
+    "upDiag",
+    "ltDnDiag",
+    "ltUpDiag",
+    "dkDnDiag",
+    "dkUpDiag",
+    "wdDnDiag",
+    "wdUpDiag",
+    "dashDnDiag",
+    "dashUpDiag",
+    "diagCross",
+    "smCheck",
+    "lgCheck",
+    "smGrid",
+    "lgGrid",
+    "dotGrid",
+    "smConfetti",
+    "lgConfetti",
+    "horzBrick",
+    "diagBrick",
+    "solidDmnd",
+    "openDmnd",
+    "dotDmnd",
+    "plaid",
+    "sphere",
+    "weave",
+    "divot",
+    "shingle",
+    "wave",
+    "trellis",
+    "zigZag",
 ];
 
 pub fn pattern_bitboard_8x8(prst: &str) -> u64 {
@@ -807,8 +870,12 @@ pub fn parse_single_fill_element_with_ph(
                     }
                 } else {
                     GradientKind::Radial {
-                        center_x_100k: (fill_to_rect.left_100k + (100_000 - fill_to_rect.right_100k)) / 2,
-                        center_y_100k: (fill_to_rect.top_100k + (100_000 - fill_to_rect.bottom_100k)) / 2,
+                        center_x_100k: (fill_to_rect.left_100k
+                            + (100_000 - fill_to_rect.right_100k))
+                            / 2,
+                        center_y_100k: (fill_to_rect.top_100k
+                            + (100_000 - fill_to_rect.bottom_100k))
+                            / 2,
                     }
                 }
             } else if has_tile {
@@ -938,7 +1005,14 @@ pub fn parse_fill_from_container_with_ph(
     color_map: &BTreeMap<String, String>,
     ph_color: Option<(RgbColor, u8)>,
 ) -> Option<FillStyle> {
-    for tag in ["noFill", "grpFill", "solidFill", "gradFill", "pattFill", "blipFill"] {
+    for tag in [
+        "noFill",
+        "grpFill",
+        "solidFill",
+        "gradFill",
+        "pattFill",
+        "blipFill",
+    ] {
         if let Some(el) = container.find_child(tag) {
             if let Some(parsed) = parse_single_fill_element_with_ph(el, theme, color_map, ph_color)
             {

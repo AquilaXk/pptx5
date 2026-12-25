@@ -1,3 +1,5 @@
+#![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]
+#![cfg_attr(target_arch = "wasm32", allow(unsafe_code))]
 #![allow(
     unknown_lints,
     clippy::chunks_exact_to_as_chunks,
@@ -32,13 +34,14 @@
 //! sub-2ms incremental dirty-rect editing, hit-testing, and lossless `.pptx` round-trip export.
 
 use pptx5_engine::{
-    ChartValuePatchBuilder, EditCommand, Emu, IncrementalSlideEditor, PresentationSession, RgbColor,
-    WGSL_SLIDE_SHADER,
+    ChartValuePatchBuilder, EditCommand, Emu, IncrementalSlideEditor, PresentationSession,
+    RgbColor, WGSL_SLIDE_SHADER,
 };
 use pptx5_opc::ArchiveLimits;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+pub mod dx_exports;
 pub mod editor_abi;
 
 pub(crate) struct WasmSessionSlot {
@@ -74,19 +77,15 @@ pub(crate) fn refresh_dirty_flat(slot: &mut WasmSessionSlot) {
     slot.dirty_rects_flat.clear();
     if let Some(ref ed) = slot.editor {
         for sc in &ed.last_stats().disjoint_rects {
-            slot.dirty_rects_flat.extend_from_slice(&[
-                sc.min_x,
-                sc.min_y,
-                sc.width(),
-                sc.height(),
-            ]);
+            slot.dirty_rects_flat
+                .extend_from_slice(&[sc.min_x, sc.min_y, sc.width(), sc.height()]);
         }
     }
 }
 
 pub const MAX_WASM_STAGING_BYTES: usize = 256 * 1024 * 1024;
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_staging_alloc(byte_len: usize) -> *mut u8 {
     if byte_len > MAX_WASM_STAGING_BYTES {
         return std::ptr::null_mut();
@@ -99,12 +98,12 @@ pub extern "C" fn pptx5_staging_alloc(byte_len: usize) -> *mut u8 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_staging_len() -> usize {
     STAGING_BUFFER.with(|cell| cell.borrow().len())
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_session_open_staged() -> u32 {
     let opened = STAGING_BUFFER.with(|cell| {
         let bytes = cell.borrow();
@@ -134,7 +133,7 @@ pub extern "C" fn pptx5_session_open_staged() -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_session_close(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         if rc.borrow_mut().slots.remove(&handle).is_some() {
@@ -145,7 +144,7 @@ pub extern "C" fn pptx5_session_close(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_count(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -156,7 +155,7 @@ pub extern "C" fn pptx5_slide_count(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_width_emu(handle: u32) -> i64 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -167,7 +166,7 @@ pub extern "C" fn pptx5_slide_width_emu(handle: u32) -> i64 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_height_emu(handle: u32) -> i64 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -178,7 +177,7 @@ pub extern "C" fn pptx5_slide_height_emu(handle: u32) -> i64 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_register_font_staged(
     handle: u32,
     face_index: u32,
@@ -222,7 +221,7 @@ pub extern "C" fn pptx5_register_font_staged(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_editor_mount_slide(handle: u32, slide_index: u32, dpi: f64) -> u32 {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -233,7 +232,11 @@ pub extern "C" fn pptx5_editor_mount_slide(handle: u32, slide_index: u32, dpi: f
         if !dpi.is_finite() || dpi <= 0.0 {
             return 0;
         }
-        match IncrementalSlideEditor::new(&slot.session, slide_index as usize, dpi.clamp(12.0, 600.0)) {
+        match IncrementalSlideEditor::new(
+            &slot.session,
+            slide_index as usize,
+            dpi.clamp(12.0, 600.0),
+        ) {
             Ok(ed) => {
                 slot.editor = Some(ed);
                 refresh_dirty_flat(slot);
@@ -244,7 +247,7 @@ pub extern "C" fn pptx5_editor_mount_slide(handle: u32, slide_index: u32, dpi: f
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_width(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -256,7 +259,7 @@ pub extern "C" fn pptx5_fb_width(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_height(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -268,7 +271,7 @@ pub extern "C" fn pptx5_fb_height(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_rgba_ptr(handle: u32) -> *const u8 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -280,7 +283,7 @@ pub extern "C" fn pptx5_fb_rgba_ptr(handle: u32) -> *const u8 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_rgba_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -292,7 +295,7 @@ pub extern "C" fn pptx5_fb_rgba_len(handle: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_bgra_ptr(handle: u32) -> *const u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -304,7 +307,7 @@ pub extern "C" fn pptx5_fb_bgra_ptr(handle: u32) -> *const u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_fb_bgra_word_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -316,7 +319,7 @@ pub extern "C" fn pptx5_fb_bgra_word_len(handle: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_bitboard(handle: u32) -> u64 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -328,7 +331,7 @@ pub extern "C" fn pptx5_dirty_bitboard(handle: u32) -> u64 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_tiles(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -340,7 +343,7 @@ pub extern "C" fn pptx5_dirty_tiles(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_pixels(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -352,7 +355,7 @@ pub extern "C" fn pptx5_dirty_pixels(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_rect_count(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -363,7 +366,7 @@ pub extern "C" fn pptx5_dirty_rect_count(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_dirty_rects_ptr(handle: u32) -> *const u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -374,7 +377,7 @@ pub extern "C" fn pptx5_dirty_rects_ptr(handle: u32) -> *const u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_hit_test_px(handle: u32, x_px: f64, y_px: f64) -> u32 {
     REGISTRY.with(|rc| {
         let reg = rc.borrow();
@@ -410,11 +413,10 @@ fn apply_single_cmd(handle: u32, build_fn: impl FnOnce(usize) -> EditCommand) ->
             None => return u32::MAX,
         };
         let cmd = build_fn(s_idx);
-        let res = slot
-            .editor
-            .as_mut()
-            .unwrap()
-            .apply_incremental(&mut slot.session, &[cmd]);
+        let res = match slot.editor.as_mut() {
+            Some(ed) => ed.apply_incremental(&mut slot.session, &[cmd]),
+            None => return u32::MAX,
+        };
         match res {
             Ok(stats) => {
                 let tiles = stats.dirty_tiles;
@@ -426,13 +428,8 @@ fn apply_single_cmd(handle: u32, build_fn: impl FnOnce(usize) -> EditCommand) ->
     })
 }
 
-#[no_mangle]
-pub extern "C" fn pptx5_edit_move_shape(
-    handle: u32,
-    shape_id: u32,
-    x_emu: i64,
-    y_emu: i64,
-) -> u32 {
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
+pub extern "C" fn pptx5_edit_move_shape(handle: u32, shape_id: u32, x_emu: i64, y_emu: i64) -> u32 {
     apply_single_cmd(handle, |slide_index| EditCommand::MoveShape {
         slide_index,
         shape_id,
@@ -441,7 +438,7 @@ pub extern "C" fn pptx5_edit_move_shape(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_resize_shape(
     handle: u32,
     shape_id: u32,
@@ -456,7 +453,7 @@ pub extern "C" fn pptx5_edit_resize_shape(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_fill_rgb(handle: u32, shape_id: u32, rgb_hex24: u32) -> u32 {
     let color = RgbColor {
         r: ((rgb_hex24 >> 16) & 0xFF) as u8,
@@ -470,7 +467,7 @@ pub extern "C" fn pptx5_edit_fill_rgb(handle: u32, shape_id: u32, rgb_hex24: u32
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_text_staged(handle: u32, shape_id: u32) -> u32 {
     let text_opt = STAGING_BUFFER.with(|cell| {
         let raw = cell.borrow();
@@ -487,7 +484,7 @@ pub extern "C" fn pptx5_edit_text_staged(handle: u32, shape_id: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_chart_value(
     handle: u32,
     chart_shape_id: u32,
@@ -507,7 +504,7 @@ pub extern "C" fn pptx5_edit_chart_value(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_undo(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -532,7 +529,7 @@ pub extern "C" fn pptx5_edit_undo(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_edit_redo(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -557,7 +554,7 @@ pub extern "C" fn pptx5_edit_redo(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_compile(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -575,7 +572,7 @@ pub extern "C" fn pptx5_webgpu_compile(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_vertices_ptr(handle: u32) -> *const f32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -588,7 +585,7 @@ pub extern "C" fn pptx5_webgpu_vertices_ptr(handle: u32) -> *const f32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_vertices_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -601,7 +598,7 @@ pub extern "C" fn pptx5_webgpu_vertices_len(handle: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_indices_ptr(handle: u32) -> *const u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -614,7 +611,7 @@ pub extern "C" fn pptx5_webgpu_indices_ptr(handle: u32) -> *const u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_indices_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -627,7 +624,7 @@ pub extern "C" fn pptx5_webgpu_indices_len(handle: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_draws_ptr(handle: u32) -> *const u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -640,7 +637,7 @@ pub extern "C" fn pptx5_webgpu_draws_ptr(handle: u32) -> *const u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_draws_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -653,17 +650,17 @@ pub extern "C" fn pptx5_webgpu_draws_len(handle: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_wgsl_ptr() -> *const u8 {
     WGSL_SLIDE_SHADER.as_ptr()
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_webgpu_wgsl_len() -> usize {
     WGSL_SLIDE_SHADER.len()
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_pptx(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -682,7 +679,7 @@ pub extern "C" fn pptx5_export_pptx(handle: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_svg(handle: u32, slide_index: u32) -> usize {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -702,7 +699,7 @@ pub extern "C" fn pptx5_export_svg(handle: u32, slide_index: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_ptr(handle: u32) -> *const u8 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -713,7 +710,7 @@ pub extern "C" fn pptx5_export_ptr(handle: u32) -> *const u8 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_session_new_blank(width_emu: i64, height_emu: i64) -> u32 {
     let session = match PresentationSession::new_blank(Emu(width_emu), Emu(height_emu)) {
         Ok(s) => s,
@@ -739,7 +736,7 @@ pub extern "C" fn pptx5_session_new_blank(width_emu: i64, height_emu: i64) -> u3
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_add(handle: u32, layout_index: u32) -> u32 {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -754,7 +751,7 @@ pub extern "C" fn pptx5_slide_add(handle: u32, layout_index: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_slide_delete(handle: u32, slide_index: u32) -> u32 {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -770,7 +767,7 @@ pub extern "C" fn pptx5_slide_delete(handle: u32, slide_index: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_anim_step_count(handle: u32, slide_index: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -793,7 +790,7 @@ fn store_surface_rgba(slot: &mut WasmSessionSlot, surf: &pptx5_engine::RasterSur
     slot.preview_rgba.len()
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_anim_seek_rgba(
     handle: u32,
     slide_index: u32,
@@ -819,7 +816,7 @@ pub extern "C" fn pptx5_anim_seek_rgba(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_transition_preview_rgba(
     handle: u32,
     from_slide: u32,
@@ -845,7 +842,7 @@ pub extern "C" fn pptx5_transition_preview_rgba(
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_preview_rgba_ptr(handle: u32) -> *const u8 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -856,7 +853,7 @@ pub extern "C" fn pptx5_preview_rgba_ptr(handle: u32) -> *const u8 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_preview_rgba_len(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -867,7 +864,7 @@ pub extern "C" fn pptx5_preview_rgba_len(handle: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_preview_width(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -878,7 +875,7 @@ pub extern "C" fn pptx5_preview_width(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_preview_height(handle: u32) -> u32 {
     REGISTRY.with(|rc| {
         rc.borrow()
@@ -889,7 +886,7 @@ pub extern "C" fn pptx5_preview_height(handle: u32) -> u32 {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_html_player(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();
@@ -909,7 +906,7 @@ pub extern "C" fn pptx5_export_html_player(handle: u32) -> usize {
     })
 }
 
-#[no_mangle]
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn pptx5_export_odp(handle: u32) -> usize {
     REGISTRY.with(|rc| {
         let mut reg = rc.borrow_mut();

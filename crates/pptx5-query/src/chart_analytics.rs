@@ -80,7 +80,9 @@ pub fn solve_trendline_curve(
             })
         }
         TrendlineKind::Polynomial => {
-            let deg = (spec.order as usize).clamp(2, 6).min(pairs.len().saturating_sub(1).max(1));
+            let deg = (spec.order as usize)
+                .clamp(2, 6)
+                .min(pairs.len().saturating_sub(1).max(1));
             let coeffs = fit_polynomial_qr(&pairs, deg, spec.intercept)?;
             let eval_fn = |x: f64| -> f64 {
                 let mut acc = 0.0;
@@ -368,7 +370,11 @@ pub fn render_chart_data_table(
     let key_x = (px0 - key_col_w).max(12_700.0);
 
     let grid_st = StrokeStyle {
-        color: RgbColor { r: 205, g: 205, b: 205 },
+        color: RgbColor {
+            r: 205,
+            g: 205,
+            b: 205,
+        },
         alpha: 235,
         width: Emu(9_525),
         dash: DashPreset::Solid,
@@ -394,7 +400,15 @@ pub fn render_chart_data_table(
         );
         for c in 0..=col_cnt {
             let x = px0 + (c as f64) * col_w;
-            emit_line_segment_primitive(prims, arena, x, table_top_y, x, table_top_y + table_h, grid_st);
+            emit_line_segment_primitive(
+                prims,
+                arena,
+                x,
+                table_top_y,
+                x,
+                table_top_y + table_h,
+                grid_st,
+            );
         }
     }
 

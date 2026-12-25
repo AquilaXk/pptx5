@@ -9,8 +9,8 @@ use pptx5_layout::{
     compile_shape_text_layout, CompiledTextLayout, GlyphCacheKey, LayoutCseStats, TextStyleCascade,
 };
 use pptx5_model::{
-    synthesize_builtin_office_table_style, Affine2D, BorderMask, CellFlags, Emu,
-    FillStyle, NineLevelStyleSheet, PropMask, RawShapeStyle, RawTableCell, RawTableNode, RgbColor,
+    synthesize_builtin_office_table_style, Affine2D, BorderMask, CellFlags, Emu, FillStyle,
+    NineLevelStyleSheet, PropMask, RawShapeStyle, RawTableCell, RawTableNode, RgbColor,
     RunPropMask, ShapeFlags, StrokeStyle, TableFlags, TableRegion, TableStyleDef, TextAnchor,
     TextVerticalMode, ThemePalette,
 };
@@ -177,7 +177,11 @@ fn evaluate_cell_region_cascade(
     reg_len += 1;
 
     if has_band_row && !in_first_row && !in_last_row {
-        let band_r = if has_first_row { r.saturating_sub(1) } else { r };
+        let band_r = if has_first_row {
+            r.saturating_sub(1)
+        } else {
+            r
+        };
         let reg = if band_r % 2 == 0 {
             TableRegion::Band1H
         } else {
@@ -188,7 +192,11 @@ fn evaluate_cell_region_cascade(
     }
 
     if has_band_col && !in_first_col && !in_last_col {
-        let band_c = if has_first_col { c.saturating_sub(1) } else { c };
+        let band_c = if has_first_col {
+            c.saturating_sub(1)
+        } else {
+            c
+        };
         let reg = if band_c % 2 == 0 {
             TableRegion::Band1V
         } else {
@@ -434,7 +442,7 @@ fn compile_single_cell_text(
         fill: None,
         stroke: None,
         shadow: None,
-            extra_effects: pptx5_model::ExtraShapeEffects::default(),
+        extra_effects: pptx5_model::ExtraShapeEffects::default(),
         style_font_color: app.text_color,
         style_font_family: app.font_family.clone(),
         body_props: Some(bp),
@@ -490,22 +498,22 @@ pub fn compile_table_node(
 
     let fallback_theme;
     let fallback_cmap;
-    let (theme_ref, cmap_ref): (&ThemePalette, &BTreeMap<String, String>) = match text_ctx.as_deref()
-    {
-        Some(tc) => {
-            fallback_theme = ThemePalette::default();
-            fallback_cmap = BTreeMap::new();
-            (
-                tc.theme.unwrap_or(&fallback_theme),
-                tc.color_map.unwrap_or(&fallback_cmap),
-            )
-        }
-        None => {
-            fallback_theme = ThemePalette::default();
-            fallback_cmap = BTreeMap::new();
-            (&fallback_theme, &fallback_cmap)
-        }
-    };
+    let (theme_ref, cmap_ref): (&ThemePalette, &BTreeMap<String, String>) =
+        match text_ctx.as_deref() {
+            Some(tc) => {
+                fallback_theme = ThemePalette::default();
+                fallback_cmap = BTreeMap::new();
+                (
+                    tc.theme.unwrap_or(&fallback_theme),
+                    tc.color_map.unwrap_or(&fallback_cmap),
+                )
+            }
+            None => {
+                fallback_theme = ThemePalette::default();
+                fallback_cmap = BTreeMap::new();
+                (&fallback_theme, &fallback_cmap)
+            }
+        };
 
     let style_def = match text_ctx.as_deref().and_then(|tc| tc.table_styles) {
         Some(ts_xml) => ts_xml.resolve_style(tbl.style_id.as_deref(), theme_ref, cmap_ref),
@@ -613,9 +621,8 @@ pub fn compile_table_node(
                         explain.positioned_glyphs += l_stats.total_positioned_glyphs;
 
                         if rs == 1 && cell.vert == TextVerticalMode::Horz {
-                            let needed_h = (tl.content_height_emu.ceil() as i64)
-                                + cell.mar_t.0
-                                + cell.mar_b.0;
+                            let needed_h =
+                                (tl.content_height_emu.ceil() as i64) + cell.mar_t.0 + cell.mar_b.0;
                             if needed_h > resolved_row_heights[r] {
                                 resolved_row_heights[r] = needed_h;
                             }
@@ -668,7 +675,12 @@ pub fn compile_table_node(
 
             let c_lo = c_first_vis.saturating_sub(max_grid_span.saturating_sub(1));
             let r_lo = r_first_vis.saturating_sub(max_row_span.saturating_sub(1));
-            (r_lo.min(rows), r_hi.min(rows), c_lo.min(cols), c_hi.min(cols))
+            (
+                r_lo.min(rows),
+                r_hi.min(rows),
+                c_lo.min(cols),
+                c_hi.min(cols),
+            )
         }
         _ => (0, rows, 0, cols),
     };
@@ -696,10 +708,8 @@ pub fn compile_table_node(
             let h_emu = row_y_offsets[r + rs] - y_emu;
 
             if let Some(ref vp) = query.viewport {
-                let cell_affine = world_affine.compose(&Affine2D::translation(
-                    x_emu as f64,
-                    y_emu as f64,
-                ));
+                let cell_affine =
+                    world_affine.compose(&Affine2D::translation(x_emu as f64, y_emu as f64));
                 let cell_aabb = cell_affine.world_aabb(w_emu, h_emu).expand(76_200);
                 if !cell_aabb.intersects(vp) {
                     explain.table_cells_pruned_by_viewport += 1;
@@ -718,9 +728,7 @@ pub fn compile_table_node(
                     let eff_anchor = if cell.flags.has(CellFlags::EXPLICIT_ANCHOR) {
                         cell.anchor
                     } else {
-                        cell.body_props
-                            .map(|b| b.anchor)
-                            .unwrap_or(TextAnchor::Top)
+                        cell.body_props.map(|b| b.anchor).unwrap_or(TextAnchor::Top)
                     };
                     if eff_anchor != TextAnchor::Top || cell.vert != TextVerticalMode::Horz {
                         if let Some(tctx) = text_ctx.as_deref_mut() {
@@ -789,13 +797,17 @@ pub fn compile_table_node(
                     appearances
                         .get((ar as usize) * cols + (ac as usize))
                         .and_then(|a| a.as_ref())
-                        .and_then(|app| resolve_shared_edge_winner(CandidateBorder::default(), app.top))
+                        .and_then(|app| {
+                            resolve_shared_edge_winner(CandidateBorder::default(), app.top)
+                        })
                 } else if r_edge == rows {
                     let (ar, ac) = owner[(rows - 1) * cols + c];
                     appearances
                         .get((ar as usize) * cols + (ac as usize))
                         .and_then(|a| a.as_ref())
-                        .and_then(|app| resolve_shared_edge_winner(app.bottom, CandidateBorder::default()))
+                        .and_then(|app| {
+                            resolve_shared_edge_winner(app.bottom, CandidateBorder::default())
+                        })
                 } else {
                     let own_up = owner[(r_edge - 1) * cols + c];
                     let own_dn = owner[r_edge * cols + c];
@@ -868,13 +880,17 @@ pub fn compile_table_node(
                     appearances
                         .get((ar as usize) * cols + (ac as usize))
                         .and_then(|a| a.as_ref())
-                        .and_then(|app| resolve_shared_edge_winner(CandidateBorder::default(), app.left))
+                        .and_then(|app| {
+                            resolve_shared_edge_winner(CandidateBorder::default(), app.left)
+                        })
                 } else if c_edge == cols {
                     let (ar, ac) = owner[r * cols + (cols - 1)];
                     appearances
                         .get((ar as usize) * cols + (ac as usize))
                         .and_then(|a| a.as_ref())
-                        .and_then(|app| resolve_shared_edge_winner(app.right, CandidateBorder::default()))
+                        .and_then(|app| {
+                            resolve_shared_edge_winner(app.right, CandidateBorder::default())
+                        })
                 } else {
                     let own_lt = owner[r * cols + (c_edge - 1)];
                     let own_rt = owner[r * cols + c_edge];

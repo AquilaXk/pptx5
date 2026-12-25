@@ -204,9 +204,11 @@ fn fill_representative_color(fill: &FillStyle, shade: SubpathShade) -> Option<[f
             let mid = &stops[stops.len() / 2];
             PackedRgba::from_rgb(mid.color, mid.alpha)
         }
-        FillStyle::Pattern { fg, bg, .. } => {
-            PackedRgba::lerp_q8(PackedRgba::from_rgb(*bg, 255), PackedRgba::from_rgb(*fg, 255), 128)
-        }
+        FillStyle::Pattern { fg, bg, .. } => PackedRgba::lerp_q8(
+            PackedRgba::from_rgb(*bg, 255),
+            PackedRgba::from_rgb(*fg, 255),
+            128,
+        ),
         FillStyle::Blip(_) => PackedRgba::new(210, 218, 226, 255),
     };
     let shaded = packed.apply_subpath_shade(shade);
@@ -404,8 +406,14 @@ pub fn compile_webgpu_batch(
             for seg in &tbl.border_segments {
                 let single = FlattenedContour {
                     points: vec![
-                        ((seg.x0_emu as f64) * emu_to_px, (seg.y0_emu as f64) * emu_to_px),
-                        ((seg.x1_emu as f64) * emu_to_px, (seg.y1_emu as f64) * emu_to_px),
+                        (
+                            (seg.x0_emu as f64) * emu_to_px,
+                            (seg.y0_emu as f64) * emu_to_px,
+                        ),
+                        (
+                            (seg.x1_emu as f64) * emu_to_px,
+                            (seg.y1_emu as f64) * emu_to_px,
+                        ),
                     ],
                     closed: false,
                 };
@@ -425,16 +433,22 @@ pub fn compile_webgpu_batch(
                     } => {
                         for &span in arena.subpaths_of(*path_ref) {
                             let contours = arena.flatten_subpath(span, emu_to_px, 0.35);
-                            if let Some(rgba) = fill_representative_color(fill, span.flags.shade()) {
+                            if let Some(rgba) = fill_representative_color(fill, span.flags.shade())
+                            {
                                 for c in &contours {
-                                    let mapped: Vec<(f64, f64)> =
-                                        c.points.iter().map(|&(x, y)| affine_px.apply(x, y)).collect();
+                                    let mapped: Vec<(f64, f64)> = c
+                                        .points
+                                        .iter()
+                                        .map(|&(x, y)| affine_px.apply(x, y))
+                                        .collect();
                                     batch.push_polygon_px(&mapped, rgba);
                                 }
                             }
                             if span.flags.is_stroked() {
                                 if let Some(ref st) = stroke {
-                                    batch.push_stroke_contours_px(&contours, &affine_px, st, emu_to_px);
+                                    batch.push_stroke_contours_px(
+                                        &contours, &affine_px, st, emu_to_px,
+                                    );
                                 }
                             }
                         }
@@ -461,8 +475,11 @@ pub fn compile_webgpu_batch(
                 let contours = arena.flatten_subpath(span, emu_to_px, 0.30);
                 if let Some(rgba) = fill_representative_color(&node.fill, span.flags.shade()) {
                     for c in &contours {
-                        let mapped: Vec<(f64, f64)> =
-                            c.points.iter().map(|&(x, y)| affine_px.apply(x, y)).collect();
+                        let mapped: Vec<(f64, f64)> = c
+                            .points
+                            .iter()
+                            .map(|&(x, y)| affine_px.apply(x, y))
+                            .collect();
                         batch.push_polygon_px(&mapped, rgba);
                     }
                 }

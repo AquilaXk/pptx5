@@ -193,10 +193,20 @@ fn emit_arena_subpath_commands(
             continue;
         }
         let (wx0, wy0) = xf.apply(contour.points[0].0, contour.points[0].1);
-        let _ = writeln!(out, "{:.3} {:.3} m", emu_to_pt(wx0), page_h_pt - emu_to_pt(wy0));
+        let _ = writeln!(
+            out,
+            "{:.3} {:.3} m",
+            emu_to_pt(wx0),
+            page_h_pt - emu_to_pt(wy0)
+        );
         for &(lx, ly) in &contour.points[1..] {
             let (wx, wy) = xf.apply(lx, ly);
-            let _ = writeln!(out, "{:.3} {:.3} l", emu_to_pt(wx), page_h_pt - emu_to_pt(wy));
+            let _ = writeln!(
+                out,
+                "{:.3} {:.3} l",
+                emu_to_pt(wx),
+                page_h_pt - emu_to_pt(wy)
+            );
         }
         if contour.closed {
             let _ = writeln!(out, "h");
@@ -268,7 +278,11 @@ fn emit_path_ref_vector(
         } else {
             None
         };
-        let want_stroke = if span.flags.is_stroked() { stroke } else { None };
+        let want_stroke = if span.flags.is_stroked() {
+            stroke
+        } else {
+            None
+        };
         if want_fill.is_none() && want_stroke.is_none() {
             continue;
         }
@@ -583,7 +597,9 @@ fn emit_chart_vector(
                 layout,
             } => {
                 let t_xf = xf.compose(&Affine2D::translation(*x_emu as f64, *y_emu as f64));
-                emit_text_layout_vector(out, layout, arena, &t_xf, page_h_pt, media, img_reg, images);
+                emit_text_layout_vector(
+                    out, layout, arena, &t_xf, page_h_pt, media, img_reg, images,
+                );
             }
         }
     }

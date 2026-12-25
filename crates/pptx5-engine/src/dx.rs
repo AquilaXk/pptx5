@@ -859,13 +859,7 @@ impl TableBuilder {
         self
     }
 
-    pub fn merge_cells(
-        mut self,
-        row: usize,
-        col: usize,
-        row_span: usize,
-        col_span: usize,
-    ) -> Self {
+    pub fn merge_cells(mut self, row: usize, col: usize, row_span: usize, col_span: usize) -> Self {
         let rows = self.spec.row_heights.len();
         let cols = self.spec.col_widths.len();
         if row >= rows || col >= cols {
@@ -1191,7 +1185,10 @@ pub fn hit_test_compiled_scene(
 
         for &span in arena.subpaths_of(pref) {
             let contours = arena.flatten_subpath(span, 1.0, 2_500.0);
-            if has_fill && span.flags.shade() != SubpathShade::None && point_in_contours(lx, ly, &contours, span.flags.is_even_odd()) {
+            if has_fill
+                && span.flags.shade() != SubpathShade::None
+                && point_in_contours(lx, ly, &contours, span.flags.is_even_odd())
+            {
                 return Some(HitTestMatch {
                     shape_id: node.id,
                     z_order: node.z_order,
@@ -1200,7 +1197,10 @@ pub fn hit_test_compiled_scene(
                     local_point_emu: (lx, ly),
                 });
             }
-            if span.flags.is_stroked() && node.stroke.is_some() && point_near_contour_stroke(lx, ly, &contours, stroke_tol) {
+            if span.flags.is_stroked()
+                && node.stroke.is_some()
+                && point_near_contour_stroke(lx, ly, &contours, stroke_tol)
+            {
                 return Some(HitTestMatch {
                     shape_id: node.id,
                     z_order: node.z_order,

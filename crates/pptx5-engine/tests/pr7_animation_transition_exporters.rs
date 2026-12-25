@@ -129,9 +129,7 @@ fn pr7_morph_transition_interpolates_bang_bang_matched_shape_to_midpoint() {
             )
             .unwrap()
             .root;
-            doc.root
-                .children
-                .push(pptx5_xml::XmlNode::Element(mc));
+            doc.root.children.push(pptx5_xml::XmlNode::Element(mc));
         }
         pkg.set_part(spath, serialize_xml(&doc).into_bytes());
     }

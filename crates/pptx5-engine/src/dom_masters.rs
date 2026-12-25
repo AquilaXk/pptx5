@@ -139,18 +139,62 @@ impl Default for CustomThemePaletteSpec {
     fn default() -> Self {
         Self {
             name: "CleanRoom Corporate".to_string(),
-            dk1: RgbColor { r: 0x0F, g: 0x17, b: 0x2A },
+            dk1: RgbColor {
+                r: 0x0F,
+                g: 0x17,
+                b: 0x2A,
+            },
             lt1: RgbColor::WHITE,
-            dk2: RgbColor { r: 0x33, g: 0x41, b: 0x55 },
-            lt2: RgbColor { r: 0xF1, g: 0xF5, b: 0xF9 },
-            accent1: RgbColor { r: 0x25, g: 0x63, b: 0xEB },
-            accent2: RgbColor { r: 0xEA, g: 0x58, b: 0x0C },
-            accent3: RgbColor { r: 0x05, g: 0x96, b: 0x69 },
-            accent4: RgbColor { r: 0xD9, g: 0x77, b: 0x06 },
-            accent5: RgbColor { r: 0x7C, g: 0x3A, b: 0xED },
-            accent6: RgbColor { r: 0xDB, g: 0x27, b: 0x77 },
-            hlink: RgbColor { r: 0x1D, g: 0x4E, b: 0xD8 },
-            fol_hlink: RgbColor { r: 0x6D, g: 0x28, b: 0xD9 },
+            dk2: RgbColor {
+                r: 0x33,
+                g: 0x41,
+                b: 0x55,
+            },
+            lt2: RgbColor {
+                r: 0xF1,
+                g: 0xF5,
+                b: 0xF9,
+            },
+            accent1: RgbColor {
+                r: 0x25,
+                g: 0x63,
+                b: 0xEB,
+            },
+            accent2: RgbColor {
+                r: 0xEA,
+                g: 0x58,
+                b: 0x0C,
+            },
+            accent3: RgbColor {
+                r: 0x05,
+                g: 0x96,
+                b: 0x69,
+            },
+            accent4: RgbColor {
+                r: 0xD9,
+                g: 0x77,
+                b: 0x06,
+            },
+            accent5: RgbColor {
+                r: 0x7C,
+                g: 0x3A,
+                b: 0xED,
+            },
+            accent6: RgbColor {
+                r: 0xDB,
+                g: 0x27,
+                b: 0x77,
+            },
+            hlink: RgbColor {
+                r: 0x1D,
+                g: 0x4E,
+                b: 0xD8,
+            },
+            fol_hlink: RgbColor {
+                r: 0x6D,
+                g: 0x28,
+                b: 0xD9,
+            },
             major_latin_font: "Calibri Light".to_string(),
             minor_latin_font: "Calibri".to_string(),
         }
@@ -159,7 +203,11 @@ impl Default for CustomThemePaletteSpec {
 
 pub(crate) fn extract_placeholder_slots_from_doc(doc: &XmlDocument) -> Vec<LayoutPlaceholderSlot> {
     let mut slots = Vec::new();
-    let sp_tree = match doc.root.find_child("cSld").and_then(|c| c.find_child("spTree")) {
+    let sp_tree = match doc
+        .root
+        .find_child("cSld")
+        .and_then(|c| c.find_child("spTree"))
+    {
         Some(t) => t,
         None => return slots,
     };
@@ -174,16 +222,16 @@ pub(crate) fn extract_placeholder_slots_from_doc(doc: &XmlDocument) -> Vec<Layou
             Some(n) => n,
             None => continue,
         };
-        let ph_el = match nv_parent.find_child("nvPr").and_then(|np| np.find_child("ph")) {
+        let ph_el = match nv_parent
+            .find_child("nvPr")
+            .and_then(|np| np.find_child("ph"))
+        {
             Some(p) => p,
             None => continue,
         };
         let cnv = nv_parent.find_child("cNvPr");
         let shape_id = cnv.and_then(|c| c.attr_u32("id")).unwrap_or(0);
-        let shape_name = cnv
-            .and_then(|c| c.attr("name"))
-            .unwrap_or("")
-            .to_string();
+        let shape_name = cnv.and_then(|c| c.attr("name")).unwrap_or("").to_string();
         let ph_type = ph_el.attr("type").unwrap_or("obj").to_string();
         let ph_idx = ph_el.attr_u32("idx").unwrap_or(0);
         let orient = ph_el.attr("orient").map(|s| s.to_string());
@@ -362,7 +410,8 @@ fn build_ph_sp_xml(
     sp_pr.children.push(XmlNode::Element(xfrm));
     let mut prst = XmlElement::new("a:prstGeom");
     prst.set_attr("prst", "rect");
-    prst.children.push(XmlNode::Element(XmlElement::new("a:avLst")));
+    prst.children
+        .push(XmlNode::Element(XmlElement::new("a:avLst")));
     sp_pr.children.push(XmlNode::Element(prst));
     sp.children.push(XmlNode::Element(sp_pr));
 
@@ -406,30 +455,14 @@ fn standard_layout_placeholder_elements(
         StandardSlideLayoutKind::Blank => {}
         StandardSlideLayoutKind::TitleOnly => {
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "title",
-                None,
-                None,
-                margin_x,
-                margin_top,
-                usable_w,
-                title_h,
+                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
             ));
         }
         StandardSlideLayoutKind::TitleSlide => {
             let cy_title = (slide_h * 3 / 10).max(1_143_000);
             let y_title = (slide_h * 3 / 10).max(margin_top);
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "ctrTitle",
-                None,
-                None,
-                margin_x,
-                y_title,
-                usable_w,
-                cy_title,
+                2, "Title 1", "ctrTitle", None, None, margin_x, y_title, usable_w, cy_title,
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -445,15 +478,7 @@ fn standard_layout_placeholder_elements(
         }
         StandardSlideLayoutKind::TitleAndContent => {
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "title",
-                None,
-                None,
-                margin_x,
-                margin_top,
-                usable_w,
-                title_h,
+                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -470,15 +495,7 @@ fn standard_layout_placeholder_elements(
         StandardSlideLayoutKind::SectionHeader => {
             let y_hdr = (slide_h * 2 / 5).max(margin_top);
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "title",
-                None,
-                None,
-                margin_x,
-                y_hdr,
-                usable_w,
-                title_h,
+                2, "Title 1", "title", None, None, margin_x, y_hdr, usable_w, title_h,
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -494,15 +511,7 @@ fn standard_layout_placeholder_elements(
         }
         StandardSlideLayoutKind::TwoContent => {
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "title",
-                None,
-                None,
-                margin_x,
-                margin_top,
-                usable_w,
-                title_h,
+                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -532,15 +541,7 @@ fn standard_layout_placeholder_elements(
             let sub_body_y = body_y + sub_h + 91_440;
             let sub_body_h = (body_h - sub_h - 91_440).max(457_200);
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "title",
-                None,
-                None,
-                margin_x,
-                margin_top,
-                usable_w,
-                title_h,
+                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -591,15 +592,7 @@ fn standard_layout_placeholder_elements(
             let cap_w = (usable_w / 3).max(914_400);
             let obj_w = (usable_w - cap_w - gap).max(914_400);
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "title",
-                None,
-                None,
-                margin_x,
-                margin_top,
-                cap_w,
-                title_h,
+                2, "Title 1", "title", None, None, margin_x, margin_top, cap_w, title_h,
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -628,15 +621,7 @@ fn standard_layout_placeholder_elements(
             let pic_h = (body_h * 3 / 4).max(1_371_600);
             let cap_h = (body_h - pic_h - 137_160).max(457_200);
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "title",
-                None,
-                None,
-                margin_x,
-                margin_top,
-                usable_w,
-                title_h,
+                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -663,15 +648,7 @@ fn standard_layout_placeholder_elements(
         }
         StandardSlideLayoutKind::TitleAndVerticalText => {
             out.push(build_ph_sp_xml(
-                2,
-                "Title 1",
-                "title",
-                None,
-                None,
-                margin_x,
-                margin_top,
-                usable_w,
-                title_h,
+                2, "Title 1", "title", None, None, margin_x, margin_top, usable_w, title_h,
             ));
             out.push(build_ph_sp_xml(
                 3,
@@ -774,9 +751,12 @@ impl PresentationSession {
         let mut all = Vec::new();
         for master in &masters {
             for l_path in &master.layout_part_paths {
-                if let Some(info) =
-                    self.parse_single_layout_info(all.len(), master.master_index, &master.part_path, l_path)
-                {
+                if let Some(info) = self.parse_single_layout_info(
+                    all.len(),
+                    master.master_index,
+                    &master.part_path,
+                    l_path,
+                ) {
                     all.push(info);
                 }
             }
@@ -801,7 +781,10 @@ impl PresentationSession {
         })
     }
 
-    pub fn slide_layout_of_slide(&self, slide_index: usize) -> Result<Option<SlideLayoutInfo>, EngineError> {
+    pub fn slide_layout_of_slide(
+        &self,
+        slide_index: usize,
+    ) -> Result<Option<SlideLayoutInfo>, EngineError> {
         let slide_path = self
             .slide_paths
             .get(slide_index)
@@ -924,11 +907,9 @@ impl PresentationSession {
         grp_pr.children.push(XmlNode::Element(xfrm));
         sp_tree.children.push(XmlNode::Element(grp_pr));
 
-        for ph_el in standard_layout_placeholder_elements(
-            kind,
-            self.slide_width.0,
-            self.slide_height.0,
-        ) {
+        for ph_el in
+            standard_layout_placeholder_elements(kind, self.slide_width.0, self.slide_height.0)
+        {
             sp_tree.children.push(XmlNode::Element(ph_el));
         }
         csld.children.push(XmlNode::Element(sp_tree));

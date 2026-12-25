@@ -54,8 +54,8 @@ fn decode_png_extended(data: &[u8]) -> Option<DecodedImage> {
     let mut idat = Vec::new();
 
     while pos + 12 <= data.len() {
-        let len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]])
-            as usize;
+        let len =
+            u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
         let ctype = &data[pos + 4..pos + 8];
         let start = pos + 8;
         let end = start.checked_add(len)?;
@@ -84,7 +84,13 @@ fn decode_png_extended(data: &[u8]) -> Option<DecodedImage> {
         pos = end + 4;
     }
 
-    if width == 0 || height == 0 || interlace != 0 || (width as usize).checked_mul(height as usize).map_or(true, |p| p > 50_000_000) {
+    if width == 0
+        || height == 0
+        || interlace != 0
+        || (width as usize)
+            .checked_mul(height as usize)
+            .map_or(true, |p| p > 50_000_000)
+    {
         return None;
     }
     let channels: usize = match color_type {
@@ -540,7 +546,12 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                 height = u16::from_be_bytes([seg[1], seg[2]]) as usize;
                 width = u16::from_be_bytes([seg[3], seg[4]]) as usize;
                 let ncomp = seg[5] as usize;
-                if width == 0 || height == 0 || width.checked_mul(height).map_or(true, |p| p > 50_000_000) || !(1..=4).contains(&ncomp) || seg.len() < 6 + ncomp * 3 {
+                if width == 0
+                    || height == 0
+                    || width.checked_mul(height).map_or(true, |p| p > 50_000_000)
+                    || !(1..=4).contains(&ncomp)
+                    || seg.len() < 6 + ncomp * 3
+                {
                     return None;
                 }
                 comps.clear();
@@ -615,7 +626,10 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                         let used_bh = ((height * comps[c_idx].v_samp + max_v - 1) / max_v + 7) / 8;
                         for by in 0..used_bh {
                             for bx in 0..used_bw {
-                                if restart_interval > 0 && mcu_counter > 0 && mcu_counter % restart_interval == 0 {
+                                if restart_interval > 0
+                                    && mcu_counter > 0
+                                    && mcu_counter % restart_interval == 0
+                                {
                                     reader.reset_on_restart();
                                     dc_preds = [0; 4];
                                 }
@@ -632,7 +646,10 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                     } else {
                         for my in 0..mcu_rows {
                             for mx in 0..mcu_cols {
-                                if restart_interval > 0 && mcu_counter > 0 && mcu_counter % restart_interval == 0 {
+                                if restart_interval > 0
+                                    && mcu_counter > 0
+                                    && mcu_counter % restart_interval == 0
+                                {
                                     reader.reset_on_restart();
                                     dc_preds = [0; 4];
                                 }
@@ -668,7 +685,10 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                         let used_bh = ((height * comps[c_idx].v_samp + max_v - 1) / max_v + 7) / 8;
                         for by in 0..used_bh {
                             for bx in 0..used_bw {
-                                if restart_interval > 0 && mcu_counter > 0 && mcu_counter % restart_interval == 0 {
+                                if restart_interval > 0
+                                    && mcu_counter > 0
+                                    && mcu_counter % restart_interval == 0
+                                {
                                     reader.reset_on_restart();
                                     dc_preds = [0; 4];
                                 }
@@ -692,7 +712,10 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                     } else {
                         for my in 0..mcu_rows {
                             for mx in 0..mcu_cols {
-                                if restart_interval > 0 && mcu_counter > 0 && mcu_counter % restart_interval == 0 {
+                                if restart_interval > 0
+                                    && mcu_counter > 0
+                                    && mcu_counter % restart_interval == 0
+                                {
                                     reader.reset_on_restart();
                                     dc_preds = [0; 4];
                                 }
@@ -702,7 +725,8 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                                     let bw = comps[c_idx].blocks_w;
                                     for vy in 0..vs {
                                         for hx in 0..hs {
-                                            let blk = &mut coeff_planes[c_idx][(my * vs + vy) * bw + (mx * hs + hx)];
+                                            let blk = &mut coeff_planes[c_idx]
+                                                [(my * vs + vy) * bw + (mx * hs + hx)];
                                             if ah == 0 {
                                                 let dc_t = dc_huff[td].as_ref()?;
                                                 let s = reader.decode_huff(dc_t)?;
@@ -732,7 +756,10 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                     let bit = 1i32 << al;
                     for by in 0..used_bh {
                         for bx in 0..used_bw {
-                            if restart_interval > 0 && mcu_counter > 0 && mcu_counter % restart_interval == 0 {
+                            if restart_interval > 0
+                                && mcu_counter > 0
+                                && mcu_counter % restart_interval == 0
+                            {
                                 reader.reset_on_restart();
                                 eob_run = 0;
                             }
@@ -760,7 +787,8 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                                         }
                                         k += r;
                                         if k <= se.min(63) {
-                                            blk[ZIGZAG[k]] = jpeg_extend(reader.read_bits(s)?, s) << al;
+                                            blk[ZIGZAG[k]] =
+                                                jpeg_extend(reader.read_bits(s)?, s) << al;
                                         }
                                         k += 1;
                                     }
@@ -869,7 +897,9 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                 let cb = (ch[1] as f64) - 128.0;
                 let cr = (ch[2] as f64) - 128.0;
                 let rf = (yv + 1.402 * cr).round().clamp(0.0, 255.0) as u8;
-                let gf = (yv - 0.344136 * cb - 0.714136 * cr).round().clamp(0.0, 255.0) as u8;
+                let gf = (yv - 0.344136 * cb - 0.714136 * cr)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
                 let bf = (yv + 1.772 * cb).round().clamp(0.0, 255.0) as u8;
                 (rf, gf, bf)
             } else {
@@ -882,7 +912,12 @@ pub fn decode_jpeg_rgba(data: &[u8]) -> Option<DecodedImage> {
                     let bf = (yv + 1.772 * cb).clamp(0.0, 255.0);
                     (255.0 - rf, 255.0 - gf, 255.0 - bf, 255.0 - (ch[3] as f64))
                 } else {
-                    (255.0 - ch[0] as f64, 255.0 - ch[1] as f64, 255.0 - ch[2] as f64, 255.0 - ch[3] as f64)
+                    (
+                        255.0 - ch[0] as f64,
+                        255.0 - ch[1] as f64,
+                        255.0 - ch[2] as f64,
+                        255.0 - ch[3] as f64,
+                    )
                 };
                 let kf = 1.0 - (k_val / 255.0);
                 let rf = ((255.0 - c_val) * kf).round().clamp(0.0, 255.0) as u8;
@@ -983,7 +1018,11 @@ pub fn decode_bmp_rgba(data: &[u8]) -> Option<DecodedImage> {
         let pal_start = 14 + dib_size;
         let entry_sz = if dib_size == 12 { 3 } else { 4 };
         let max_pal = 1usize << bpp;
-        let count = if clr_used > 0 { clr_used.min(max_pal) } else { max_pal };
+        let count = if clr_used > 0 {
+            clr_used.min(max_pal)
+        } else {
+            max_pal
+        };
         for i in 0..count {
             let off = pal_start + i * entry_sz;
             if off + entry_sz <= data.len() {
@@ -1023,7 +1062,11 @@ pub fn decode_bmp_rgba(data: &[u8]) -> Option<DecodedImage> {
                     PackedRgba::new(rgb[0], rgb[1], rgb[2], 255)
                 }
                 4 => {
-                    let idx = if x & 1 == 0 { src[x / 2] >> 4 } else { src[x / 2] & 0x0F };
+                    let idx = if x & 1 == 0 {
+                        src[x / 2] >> 4
+                    } else {
+                        src[x / 2] & 0x0F
+                    };
                     let rgb = palette.get(idx as usize).copied().unwrap_or([0, 0, 0]);
                     PackedRgba::new(rgb[0], rgb[1], rgb[2], 255)
                 }
@@ -1051,7 +1094,12 @@ pub fn decode_gif_rgba(data: &[u8]) -> Option<DecodedImage> {
     }
     let screen_w = u16::from_le_bytes([data[6], data[7]]) as usize;
     let screen_h = u16::from_le_bytes([data[8], data[9]]) as usize;
-    if screen_w == 0 || screen_h == 0 || screen_w.checked_mul(screen_h).map_or(true, |p| p > 50_000_000) {
+    if screen_w == 0
+        || screen_h == 0
+        || screen_w
+            .checked_mul(screen_h)
+            .map_or(true, |p| p > 50_000_000)
+    {
         return None;
     }
     let packed = data[10];
@@ -1063,7 +1111,11 @@ pub fn decode_gif_rgba(data: &[u8]) -> Option<DecodedImage> {
             return None;
         }
         for i in 0..gct_len {
-            global_ct.push([data[pos + i * 3], data[pos + i * 3 + 1], data[pos + i * 3 + 2]]);
+            global_ct.push([
+                data[pos + i * 3],
+                data[pos + i * 3 + 1],
+                data[pos + i * 3 + 2],
+            ]);
         }
         pos += gct_len * 3;
     }
@@ -1166,10 +1218,8 @@ pub fn decode_gif_rgba(data: &[u8]) -> Option<DecodedImage> {
                                 let dst_x = left + x;
                                 let idx = indices.get(src_row_idx * iw + x).copied().unwrap_or(0);
                                 if dst_x < screen_w && Some(idx) != transparent_idx {
-                                    let rgb = active_ct
-                                        .get(idx as usize)
-                                        .copied()
-                                        .unwrap_or([0, 0, 0]);
+                                    let rgb =
+                                        active_ct.get(idx as usize).copied().unwrap_or([0, 0, 0]);
                                     canvas[dst_y * screen_w + dst_x] =
                                         PackedRgba::new(rgb[0], rgb[1], rgb[2], 255);
                                 }
@@ -1384,7 +1434,9 @@ pub fn decode_tiff_rgba(data: &[u8]) -> Option<DecodedImage> {
 
     let mut raw_bytes = Vec::with_capacity(width * height * samples_per_pixel);
     for (si, &off) in strip_offsets.iter().enumerate() {
-        let rows_in = height.saturating_sub(si * rows_per_strip).min(rows_per_strip);
+        let rows_in = height
+            .saturating_sub(si * rows_per_strip)
+            .min(rows_per_strip);
         let expected_strip = rows_in * width * samples_per_pixel;
         let len = strip_bytes.get(si).copied().unwrap_or(expected_strip);
         let slice = data.get(off..off.checked_add(len)?)?;
@@ -1434,7 +1486,12 @@ pub fn decode_tiff_rgba(data: &[u8]) -> Option<DecodedImage> {
                 }
                 PackedRgba::new(g, g, g, 255)
             }
-            3 => PackedRgba::new(raw_bytes[base], raw_bytes[base + 1], raw_bytes[base + 2], 255),
+            3 => PackedRgba::new(
+                raw_bytes[base],
+                raw_bytes[base + 1],
+                raw_bytes[base + 2],
+                255,
+            ),
             4 => PackedRgba::new(
                 raw_bytes[base],
                 raw_bytes[base + 1],

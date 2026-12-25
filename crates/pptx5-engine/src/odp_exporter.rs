@@ -1,9 +1,9 @@
-use pptx5_layout::is_rtl_codepoint;
-use crate::{ mime_for_media_path, CompiledSceneNode, CompiledTable, Emu, EngineError,
-    FillStyle, GradientKind, PresentationSession, RgbColor, SceneQuery, ShapeFlags,
-    TransitionPreset52,
+use crate::{
+    mime_for_media_path, CompiledSceneNode, CompiledTable, Emu, EngineError, FillStyle,
+    GradientKind, PresentationSession, RgbColor, SceneQuery, ShapeFlags, TransitionPreset52,
 };
 use pptx5_geom::{PathArena, SubpathShade};
+use pptx5_layout::is_rtl_codepoint;
 use pptx5_model::{PackedRgba, RunPropMask, TextAlign};
 use pptx5_opc::OpcPackage;
 use std::collections::BTreeMap;
@@ -68,9 +68,9 @@ fn transition_52_to_odf_smil(preset: TransitionPreset52) -> Option<(&'static str
         TransitionPreset52::Wheel | TransitionPreset52::Wedge | TransitionPreset52::Ferris => {
             Some(("pinWheelWipe", "fourBlade"))
         }
-        TransitionPreset52::Checker | TransitionPreset52::Honeycomb | TransitionPreset52::Glitter => {
-            Some(("checkerBoardWipe", "across"))
-        }
+        TransitionPreset52::Checker
+        | TransitionPreset52::Honeycomb
+        | TransitionPreset52::Glitter => Some(("checkerBoardWipe", "across")),
         TransitionPreset52::Dissolve | TransitionPreset52::Fracture | TransitionPreset52::Shred => {
             Some(("dissolve", "default"))
         }
@@ -117,8 +117,12 @@ fn append_node_paragraphs_odf(
             *style_seq += 1;
             let t_style = format!("T{}", *style_seq);
             let mut t_props = String::new();
-            if run.style.font_size_hundredths_pt > 0 { let sz_100 = run.style.font_size_hundredths_pt;
-                t_props.push_str(&format!(" fo:font-size=\"{:.1}pt\"", (sz_100 as f64) / 100.0));
+            if run.style.font_size_hundredths_pt > 0 {
+                let sz_100 = run.style.font_size_hundredths_pt;
+                t_props.push_str(&format!(
+                    " fo:font-size=\"{:.1}pt\"",
+                    (sz_100 as f64) / 100.0
+                ));
             }
             if run.style.mask.has(RunPropMask::BOLD) && run.style.bold {
                 t_props.push_str(" fo:font-weight=\"bold\"");
@@ -262,10 +266,8 @@ fn emit_odf_table_frame(
                     ));
                 }
                 if cell.row_span > 1 {
-                    span_attrs.push_str(&format!(
-                        " table:number-rows-spanned=\"{}\"",
-                        cell.row_span
-                    ));
+                    span_attrs
+                        .push_str(&format!(" table:number-rows-spanned=\"{}\"", cell.row_span));
                 }
                 pages_xml.push_str(&format!(
                     "<table:table-cell table:style-name=\"{}\"{}>",
@@ -320,7 +322,10 @@ fn emit_odf_vector_shape(
                 ((alpha as f64) / 255.0) * 100.0
             ));
         }
-        FillStyle::Gradient { ref stops, ref kind } if !stops.is_empty() => {
+        FillStyle::Gradient {
+            ref stops,
+            ref kind,
+        } if !stops.is_empty() => {
             *style_seq += 1;
             let grad_name = format!("Grad_{}", *style_seq);
             let first_c = stops.first().map(|s| s.color).unwrap_or(RgbColor::WHITE);
@@ -488,14 +493,22 @@ impl PresentationSession {
                     continue;
                 }
                 if let Some(ref tbl) = node.table {
-                    emit_odf_table_frame(node, tbl, &mut auto_styles, &mut pages_xml, &mut style_seq);
+                    emit_odf_table_frame(
+                        node,
+                        tbl,
+                        &mut auto_styles,
+                        &mut pages_xml,
+                        &mut style_seq,
+                    );
                     continue;
                 }
                 if node.chart.is_some() {
                     let x_cm = emu_to_cm(node.world_aabb.min_x).max(0.0);
                     let y_cm = emu_to_cm(node.world_aabb.min_y).max(0.0);
-                    let cx_cm = emu_to_cm((node.world_aabb.max_x - node.world_aabb.min_x).max(36_000));
-                    let cy_cm = emu_to_cm((node.world_aabb.max_y - node.world_aabb.min_y).max(36_000));
+                    let cx_cm =
+                        emu_to_cm((node.world_aabb.max_x - node.world_aabb.min_x).max(36_000));
+                    let cy_cm =
+                        emu_to_cm((node.world_aabb.max_y - node.world_aabb.min_y).max(36_000));
                     let single_svg = crate::svg_writer::render_compiled_scene_to_svg(
                         (
                             Emu((node.world_aabb.max_x - node.world_aabb.min_x).max(36_000)),
@@ -531,10 +544,12 @@ impl PresentationSession {
                         if let Some(img_bytes) = self.package.get_part(target_path) {
                             let x_cm = emu_to_cm(node.world_aabb.min_x).max(0.0);
                             let y_cm = emu_to_cm(node.world_aabb.min_y).max(0.0);
-                            let cx_cm =
-                                emu_to_cm((node.world_aabb.max_x - node.world_aabb.min_x).max(3_600));
-                            let cy_cm =
-                                emu_to_cm((node.world_aabb.max_y - node.world_aabb.min_y).max(3_600));
+                            let cx_cm = emu_to_cm(
+                                (node.world_aabb.max_x - node.world_aabb.min_x).max(3_600),
+                            );
+                            let cy_cm = emu_to_cm(
+                                (node.world_aabb.max_y - node.world_aabb.min_y).max(3_600),
+                            );
                             let ext = target_path.rsplit('.').next().unwrap_or("png");
                             let odp_pic_path = format!("Pictures/image{}.{}", pic_seq, ext);
                             pic_seq += 1;

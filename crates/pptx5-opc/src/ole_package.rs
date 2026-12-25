@@ -45,10 +45,9 @@ impl OleObjectKind {
             Self::WordDocument => {
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             }
-            Self::ExcelChart
-            | Self::PdfDocument
-            | Self::VisioDrawing
-            | Self::PackageGeneric => "application/vnd.openxmlformats-officedocument.oleObject",
+            Self::ExcelChart | Self::PdfDocument | Self::VisioDrawing | Self::PackageGeneric => {
+                "application/vnd.openxmlformats-officedocument.oleObject"
+            }
         }
     }
 
@@ -57,10 +56,7 @@ impl OleObjectKind {
             Self::ExcelWorksheet | Self::WordDocument => {
                 "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package"
             }
-            Self::ExcelChart
-            | Self::PdfDocument
-            | Self::VisioDrawing
-            | Self::PackageGeneric => {
+            Self::ExcelChart | Self::PdfDocument | Self::VisioDrawing | Self::PackageGeneric => {
                 "http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject"
             }
         }
@@ -70,10 +66,9 @@ impl OleObjectKind {
         match self {
             Self::ExcelWorksheet => "xlsx",
             Self::WordDocument => "docx",
-            Self::ExcelChart
-            | Self::PdfDocument
-            | Self::VisioDrawing
-            | Self::PackageGeneric => "bin",
+            Self::ExcelChart | Self::PdfDocument | Self::VisioDrawing | Self::PackageGeneric => {
+                "bin"
+            }
         }
     }
 
@@ -111,11 +106,7 @@ pub struct OlePackageSpec {
 }
 
 impl OlePackageSpec {
-    pub fn new(
-        kind: OleObjectKind,
-        source_filename: impl Into<String>,
-        payload: Vec<u8>,
-    ) -> Self {
+    pub fn new(kind: OleObjectKind, source_filename: impl Into<String>, payload: Vec<u8>) -> Self {
         let fname = source_filename.into();
         Self {
             kind,
@@ -153,11 +144,7 @@ pub struct DecodedOle10Payload {
     pub data: Vec<u8>,
 }
 
-pub fn wrap_ole10_native_stream(
-    label: &str,
-    source_filename: &str,
-    payload: &[u8],
-) -> Vec<u8> {
+pub fn wrap_ole10_native_stream(label: &str, source_filename: &str, payload: &[u8]) -> Vec<u8> {
     let clean_label = sanitize_ansi_filename(label);
     let clean_src = sanitize_ansi_filename(source_filename);
     let mut body = Vec::with_capacity(payload.len() + clean_label.len() + clean_src.len() * 2 + 24);
@@ -285,11 +272,7 @@ const ENDOFCHAIN: u32 = 0xFFFF_FFFE;
 const FATSECT: u32 = 0xFFFF_FFFD;
 const FREESECT: u32 = 0xFFFF_FFFF;
 
-pub fn build_cfbf_ole10_container(
-    label: &str,
-    source_filename: &str,
-    payload: &[u8],
-) -> Vec<u8> {
+pub fn build_cfbf_ole10_container(label: &str, source_filename: &str, payload: &[u8]) -> Vec<u8> {
     let mut native_stream = wrap_ole10_native_stream(label, source_filename, payload);
     if native_stream.len() < 4096 {
         let pad_target = 4096usize;
@@ -553,11 +536,7 @@ fn read_cfbf_chain(
     Some(out)
 }
 
-pub fn synthesize_ole_icon_rgba(
-    kind: OleObjectKind,
-    width: u32,
-    height: u32,
-) -> Vec<[u8; 4]> {
+pub fn synthesize_ole_icon_rgba(kind: OleObjectKind, width: u32, height: u32) -> Vec<[u8; 4]> {
     let w = width.clamp(32, 512) as usize;
     let h = height.clamp(32, 512) as usize;
     let mut px = vec![[255u8, 255, 255, 0]; w * h];
@@ -611,9 +590,7 @@ pub fn synthesize_ole_icon_rgba(
     let glyph_w = 3usize;
     let scale = ((ribbon_bot.saturating_sub(ribbon_top)) / 8).clamp(1, 3);
     let total_code_w = code.len() * (glyph_w + 1) * scale;
-    let start_x = (ribbon_left + ribbon_right)
-        .saturating_sub(total_code_w)
-        / 2;
+    let start_x = (ribbon_left + ribbon_right).saturating_sub(total_code_w) / 2;
     let start_y = ribbon_top
         + (ribbon_bot
             .saturating_sub(ribbon_top)

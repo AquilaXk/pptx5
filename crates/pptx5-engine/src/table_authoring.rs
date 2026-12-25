@@ -83,12 +83,14 @@ impl Default for HtmlTableImportOpts {
 }
 
 fn find_tbl_mut(sp_tree: &mut XmlElement, shape_id: u32) -> Result<&mut XmlElement, EngineError> {
-    let gf = find_shape_recursive_mut(sp_tree, shape_id)
-        .ok_or(EngineError::ShapeNotFound(shape_id))?;
+    let gf =
+        find_shape_recursive_mut(sp_tree, shape_id).ok_or(EngineError::ShapeNotFound(shape_id))?;
     gf.find_child_mut("graphic")
         .and_then(|g| g.find_child_mut("graphicData"))
         .and_then(|gd| gd.find_child_mut("tbl"))
-        .ok_or(EngineError::MissingStructure("shape does not contain a:tbl"))
+        .ok_or(EngineError::MissingStructure(
+            "shape does not contain a:tbl",
+        ))
 }
 
 fn build_empty_tc_xml(text: &str) -> XmlElement {
@@ -227,9 +229,7 @@ pub fn parse_html_table_rows(html: &str) -> Vec<(bool, Vec<ParsedHtmlTableCell>)
         } else {
             raw_tag.trim_end_matches('/').trim()
         };
-        let tag_name_end = body
-            .find(|c: char| c.is_whitespace())
-            .unwrap_or(body.len());
+        let tag_name_end = body.find(|c: char| c.is_whitespace()).unwrap_or(body.len());
         let tag_lower = body[..tag_name_end].to_ascii_lowercase();
         let attrs_str = body[tag_name_end..].trim();
 
@@ -311,9 +311,7 @@ fn extract_html_attr(attrs: &str, wanted: &str) -> Option<String> {
         let end = stripped.find('\'')?;
         Some(stripped[..end].to_string())
     } else {
-        let end = rest
-            .find(|c: char| c.is_whitespace())
-            .unwrap_or(rest.len());
+        let end = rest.find(|c: char| c.is_whitespace()).unwrap_or(rest.len());
         Some(rest[..end].to_string())
     }
 }
@@ -343,11 +341,7 @@ fn parse_css_hex_or_named_rgb(val: &str) -> Option<RgbColor> {
     pptx5_model::lookup_preset_color(t)
 }
 
-fn build_parsed_html_cell(
-    attrs: &str,
-    inner_html: &str,
-    is_header: bool,
-) -> ParsedHtmlTableCell {
+fn build_parsed_html_cell(attrs: &str, inner_html: &str, is_header: bool) -> ParsedHtmlTableCell {
     let colspan = extract_html_attr(attrs, "colspan")
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(1)
@@ -1039,7 +1033,11 @@ impl PresentationSession {
                             None
                         }
                     }),
-                    font_size_hundredths_pt: Some(if *is_hdr_row || cell.is_header { 1200 } else { 1100 }),
+                    font_size_hundredths_pt: Some(if *is_hdr_row || cell.is_header {
+                        1200
+                    } else {
+                        1100
+                    }),
                     bold: Some(cell.bold || *is_hdr_row || cell.is_header),
                     align: Some(cell.align),
                     anchor: Some(TextAnchor::Middle),
@@ -1066,8 +1064,8 @@ impl PresentationSession {
         let body_slice = &grid_cells[header_count..];
 
         let row_h = opts.default_row_height.0.max(182_880);
-        let max_rows_per_slide = ((opts.max_height_per_slide.0 / row_h) as usize)
-            .max(header_count + 1);
+        let max_rows_per_slide =
+            ((opts.max_height_per_slide.0 / row_h) as usize).max(header_count + 1);
         let body_budget = (max_rows_per_slide - header_count).max(1);
         let col_w = Emu((opts.width.0 / (max_cols as i64)).max(182_880));
 

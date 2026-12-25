@@ -90,11 +90,26 @@ fn lookup_opentype_coverage(buf: &[u8], cov_off: usize, glyph_id: u16) -> Option
 }
 
 fn lookup_opentype_class_def(buf: &[u8], cls_off: usize, glyph_id: u16) -> u16 {
-    let fmt = match rd_u16(buf, cls_off) { Some(v) => v, None => { return 0; } };
+    let fmt = match rd_u16(buf, cls_off) {
+        Some(v) => v,
+        None => {
+            return 0;
+        }
+    };
     match fmt {
         1 => {
-            let start_g = match rd_u16(buf, cls_off + 2) { Some(v) => v, None => { return 0; } };
-            let count = match rd_u16(buf, cls_off + 4) { Some(v) => v, None => { return 0; } };
+            let start_g = match rd_u16(buf, cls_off + 2) {
+                Some(v) => v,
+                None => {
+                    return 0;
+                }
+            };
+            let count = match rd_u16(buf, cls_off + 4) {
+                Some(v) => v,
+                None => {
+                    return 0;
+                }
+            };
             if glyph_id < start_g {
                 return 0;
             }
@@ -105,7 +120,12 @@ fn lookup_opentype_class_def(buf: &[u8], cls_off: usize, glyph_id: u16) -> u16 {
             rd_u16(buf, cls_off + 6 + idx * 2).unwrap_or(0)
         }
         2 => {
-            let range_count = match rd_u16(buf, cls_off + 2) { Some(v) => v, None => { return 0; } };
+            let range_count = match rd_u16(buf, cls_off + 2) {
+                Some(v) => v,
+                None => {
+                    return 0;
+                }
+            };
             let rec_base = cls_off + 4;
             let n = range_count as usize;
             if rec_base.saturating_add(n * 6) > buf.len() {
@@ -116,8 +136,18 @@ fn lookup_opentype_class_def(buf: &[u8], cls_off: usize, glyph_id: u16) -> u16 {
             while lo < hi {
                 let mid = (lo + hi) / 2;
                 let p = rec_base + mid * 6;
-                let start_g = match rd_u16(buf, p) { Some(v) => v, None => { return 0; } };
-                let end_g = match rd_u16(buf, p + 2) { Some(v) => v, None => { return 0; } };
+                let start_g = match rd_u16(buf, p) {
+                    Some(v) => v,
+                    None => {
+                        return 0;
+                    }
+                };
+                let end_g = match rd_u16(buf, p + 2) {
+                    Some(v) => v,
+                    None => {
+                        return 0;
+                    }
+                };
                 if glyph_id < start_g {
                     hi = mid;
                 } else if glyph_id > end_g {
@@ -310,12 +340,27 @@ impl KerningEngine {
             return;
         }
         let end_all = g_off.saturating_add(g_len).min(raw.len());
-        let major = match rd_u16(raw, g_off) { Some(v) => v, None => { return; } };
+        let major = match rd_u16(raw, g_off) {
+            Some(v) => v,
+            None => {
+                return;
+            }
+        };
         if major != 1 {
             return;
         }
-        let feat_rel = match rd_u16(raw, g_off + 6) { Some(v) => v, None => { return; } };
-        let lkp_rel = match rd_u16(raw, g_off + 8) { Some(v) => v, None => { return; } };
+        let feat_rel = match rd_u16(raw, g_off + 6) {
+            Some(v) => v,
+            None => {
+                return;
+            }
+        };
+        let lkp_rel = match rd_u16(raw, g_off + 8) {
+            Some(v) => v,
+            None => {
+                return;
+            }
+        };
         let feat_list_off = g_off + (feat_rel as usize);
         let lkp_list_off = g_off + (lkp_rel as usize);
         if feat_list_off + 2 > end_all || lkp_list_off + 2 > end_all {
@@ -354,7 +399,12 @@ impl KerningEngine {
             if (l_idx as usize) >= lkp_count {
                 continue;
             }
-            let rel = match rd_u16(raw, lkp_list_off + 2 + (l_idx as usize) * 2) { Some(v) => v, None => { continue; } };
+            let rel = match rd_u16(raw, lkp_list_off + 2 + (l_idx as usize) * 2) {
+                Some(v) => v,
+                None => {
+                    continue;
+                }
+            };
             let l_off = lkp_list_off + (rel as usize);
             if l_off + 6 > end_all {
                 continue;
@@ -362,7 +412,12 @@ impl KerningEngine {
             let l_type = rd_u16(raw, l_off).unwrap_or(0);
             let sub_count = rd_u16(raw, l_off + 4).unwrap_or(0) as usize;
             for si in 0..sub_count.min(64) {
-                let s_rel = match rd_u16(raw, l_off + 6 + si * 2) { Some(v) => v, None => { continue; } };
+                let s_rel = match rd_u16(raw, l_off + 6 + si * 2) {
+                    Some(v) => v,
+                    None => {
+                        continue;
+                    }
+                };
                 let mut sub_off = l_off + (s_rel as usize);
                 let mut eff_type = l_type;
                 if eff_type == 9 && sub_off + 8 <= end_all {
@@ -424,7 +479,12 @@ impl KerningEngine {
     }
 
     pub fn query_pair_kern_funits(&self, left_gid: u16, right_gid: u16) -> i16 {
-        let raw = match self.data.as_ref() { Some(v) => v, None => { return 0; } };
+        let raw = match self.data.as_ref() {
+            Some(v) => v,
+            None => {
+                return 0;
+            }
+        };
 
         if !self.gpos_pair_subtables.is_empty() {
             let mut total_adj: i32 = 0;

@@ -52,14 +52,16 @@ fn apply_single_blip_filter(img: &mut DecodedImage, filter: BlipFilter, emu_to_p
         BlipFilter::BiLevel { thresh_100k } => {
             let th = (((thresh_100k.clamp(0, 100_000) as i64) * 255) / 100_000) as u32;
             for px in &mut img.pixels {
-                let luma = ((px.r() as u32) * 77 + (px.g() as u32) * 150 + (px.b() as u32) * 29) >> 8;
+                let luma =
+                    ((px.r() as u32) * 77 + (px.g() as u32) * 150 + (px.b() as u32) * 29) >> 8;
                 let v = if luma >= th { 255 } else { 0 };
                 *px = PackedRgba::new(v, v, v, px.a());
             }
         }
         BlipFilter::Grayscale => {
             for px in &mut img.pixels {
-                let luma = (((px.r() as u32) * 54 + (px.g() as u32) * 183 + (px.b() as u32) * 19) >> 8) as u8;
+                let luma = (((px.r() as u32) * 54 + (px.g() as u32) * 183 + (px.b() as u32) * 19)
+                    >> 8) as u8;
                 *px = PackedRgba::new(luma, luma, luma, px.a());
             }
         }
@@ -91,10 +93,14 @@ fn apply_single_blip_filter(img: &mut DecodedImage, filter: BlipFilter, emu_to_p
         }
         BlipFilter::Duotone { dark, light } => {
             for px in &mut img.pixels {
-                let luma = ((px.r() as u32) * 54 + (px.g() as u32) * 183 + (px.b() as u32) * 19) >> 8;
-                let nr = ((((dark.r as u32) * (255 - luma)) + ((light.r as u32) * luma)) / 255) as u8;
-                let ng = ((((dark.g as u32) * (255 - luma)) + ((light.g as u32) * luma)) / 255) as u8;
-                let nb = ((((dark.b as u32) * (255 - luma)) + ((light.b as u32) * luma)) / 255) as u8;
+                let luma =
+                    ((px.r() as u32) * 54 + (px.g() as u32) * 183 + (px.b() as u32) * 19) >> 8;
+                let nr =
+                    ((((dark.r as u32) * (255 - luma)) + ((light.r as u32) * luma)) / 255) as u8;
+                let ng =
+                    ((((dark.g as u32) * (255 - luma)) + ((light.g as u32) * luma)) / 255) as u8;
+                let nb =
+                    ((((dark.b as u32) * (255 - luma)) + ((light.b as u32) * luma)) / 255) as u8;
                 *px = PackedRgba::new(nr, ng, nb, px.a());
             }
         }
@@ -167,9 +173,15 @@ fn apply_single_blip_filter(img: &mut DecodedImage, filter: BlipFilter, emu_to_p
                 let br = blend_channel(px.r(), rgb.r, blend);
                 let bg = blend_channel(px.g(), rgb.g, blend);
                 let bb = blend_channel(px.b(), rgb.b, blend);
-                let nr = ((px.r() as f64) * (1.0 - oa) + (br as f64) * oa).round().clamp(0.0, 255.0) as u8;
-                let ng = ((px.g() as f64) * (1.0 - oa) + (bg as f64) * oa).round().clamp(0.0, 255.0) as u8;
-                let nb = ((px.b() as f64) * (1.0 - oa) + (bb as f64) * oa).round().clamp(0.0, 255.0) as u8;
+                let nr = ((px.r() as f64) * (1.0 - oa) + (br as f64) * oa)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                let ng = ((px.g() as f64) * (1.0 - oa) + (bg as f64) * oa)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                let nb = ((px.b() as f64) * (1.0 - oa) + (bb as f64) * oa)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
                 *px = PackedRgba::new(nr, ng, nb, px.a());
             }
         }
@@ -278,7 +290,8 @@ fn box_blur_rgba_in_place(img: &mut DecodedImage, rad: usize) {
                 let mut sb = 0u32;
                 let mut sa = 0u32;
                 for k in 0..=(2 * rad) {
-                    let sx = ((x as isize) + (k as isize) - (rad as isize)).clamp(0, (w - 1) as isize) as usize;
+                    let sx = ((x as isize) + (k as isize) - (rad as isize))
+                        .clamp(0, (w - 1) as isize) as usize;
                     let p = img.pixels[row + sx];
                     sr += p.r() as u32;
                     sg += p.g() as u32;
@@ -300,7 +313,8 @@ fn box_blur_rgba_in_place(img: &mut DecodedImage, rad: usize) {
                 let mut sb = 0u32;
                 let mut sa = 0u32;
                 for k in 0..=(2 * rad) {
-                    let sy = ((y as isize) + (k as isize) - (rad as isize)).clamp(0, (h - 1) as isize) as usize;
+                    let sy = ((y as isize) + (k as isize) - (rad as isize))
+                        .clamp(0, (h - 1) as isize) as usize;
                     let p = temp[sy * w + x];
                     sr += p.r() as u32;
                     sg += p.g() as u32;
@@ -367,7 +381,11 @@ mod tests {
         };
         let chain = vec![
             BlipFilter::ClrChange {
-                from_rgb: RgbColor { r: 255, g: 255, b: 255 },
+                from_rgb: RgbColor {
+                    r: 255,
+                    g: 255,
+                    b: 255,
+                },
                 from_alpha: 255,
                 to_rgb: RgbColor { r: 0, g: 0, b: 0 },
                 to_alpha: 0,

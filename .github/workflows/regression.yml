@@ -1,0 +1,62 @@
+name: Regression & LibreOffice Impress Visual Parity
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pptx5-regression-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  libreoffice-impress-parity:
+    name: Upstream PPTX Corpus & Headless LibreOffice Visual Regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install LibreOffice Impress, Poppler & Reference Fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libreoffice-impress poppler-utils \
+            fonts-liberation fonts-dejavu-core fonts-noto-cjk
+          fc-cache -f
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Verify Upstream Corpus SHA-256 Manifest & Clean-Room Gate
+        run: python3 scripts/cleanroom_audit.py
+
+      - name: Build Release pptx5_cli
+        run: cargo build --release -p pptx5-engine --bin pptx5_cli --locked
+
+      - name: Run External Visual Parity vs LibreOffice Impress
+        run: |
+          python3 scripts/visual_parity_libreoffice.py \
+            --cli ./target/release/pptx5_cli \
+            --out-dir target/visual-regression
+
+      - name: Upload Visual Regression Artifacts
+        if: always()
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: pptx5-visual-regression
+          path: target/visual-regression/
+          if-no-files-found: ignore
+          retention-days: 7
