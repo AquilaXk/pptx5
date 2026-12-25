@@ -294,9 +294,7 @@ impl ClipMaskRow {
             self.words[w0] |= mask;
         } else {
             self.words[w0] |= u64::MAX << b0;
-            for w in (w0 + 1)..w1 {
-                self.words[w] = u64::MAX;
-            }
+            self.words[(w0 + 1)..w1].fill(u64::MAX);
             let tail = if b1 == 63 {
                 u64::MAX
             } else {

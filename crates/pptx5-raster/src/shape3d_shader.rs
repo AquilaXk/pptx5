@@ -47,8 +47,7 @@ pub fn evaluate_blinn_phong_rgb(
     let bb = (base.b() as f64) / 255.0;
 
     let mut ref_front = rig.ambient[1] * mat.ambient;
-    for i in 0..rig.light_count {
-        let l = &rig.lights[i];
+    for l in &rig.lights[..rig.light_count] {
         let f_ndotl = l.dir[2].max(0.0);
         ref_front += f_ndotl * l.intensity * mat.diffuse;
     }
@@ -61,8 +60,7 @@ pub fn evaluate_blinn_phong_rgb(
     let view_dir = [0.0, 0.0, 1.0];
     let n = normal_cam;
 
-    for i in 0..rig.light_count {
-        let l = &rig.lights[i];
+    for l in &rig.lights[..rig.light_count] {
         let ndotl = (n[0] * l.dir[0] + n[1] * l.dir[1] + n[2] * l.dir[2]).max(0.0);
         if ndotl > 0.0 {
             let diff = ndotl * l.intensity * mat.diffuse * gain;
