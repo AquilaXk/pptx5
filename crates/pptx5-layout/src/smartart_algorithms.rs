@@ -358,9 +358,9 @@ fn layout_hierarchy_org_chart(
     let usable_h = (hf - pad_y * 2.0).max(50_800.0);
 
     let level_h = usable_h / (max_depth as f64);
-    let node_h = (level_h * 0.56).min(hf * 0.28).max(76_200.0);
+    let node_h = (level_h * 0.72).min(hf * 0.30).max(76_200.0);
     let slot_w = usable_w / (total_leaves as f64);
-    let node_w = (slot_w * 0.80).min(wf * 0.30).max(95_250.0);
+    let node_w = (slot_w * 0.86).min(wf * 0.44).max(95_250.0);
 
     let mut out = Vec::new();
     let conn_color = RgbColor {
@@ -778,26 +778,34 @@ fn layout_matrix_quadrant(
     color_mode: DiagramColorCycleMode,
 ) -> Vec<PlacedSmartArtShape> {
     let n = roots.len();
-    let cols = if n <= 4 {
-        2
+    let cols = if n <= 6 {
+        2.min(n).max(1)
     } else {
         (n as f64).sqrt().ceil() as usize
     };
     let rows = n.div_ceil(cols);
-    let pad_x = wf * 0.06;
-    let pad_y = hf * 0.06;
-    let gap = wf.min(hf) * 0.03;
-    let cw =
-        ((wf - pad_x * 2.0 - gap * (cols.saturating_sub(1) as f64)) / (cols as f64)).max(76_200.0);
-    let ch =
-        ((hf - pad_y * 2.0 - gap * (rows.saturating_sub(1) as f64)) / (rows as f64)).max(76_200.0);
+    let pad_x = wf * 0.04;
+    let pad_y = hf * 0.04;
+    let gap_x = wf * 0.04;
+    let gap_y = hf * 0.05;
+    let cw = ((wf - pad_x * 2.0 - gap_x * (cols.saturating_sub(1) as f64)) / (cols as f64))
+        .max(76_200.0);
+    let ch = ((hf - pad_y * 2.0 - gap_y * (rows.saturating_sub(1) as f64)) / (rows as f64))
+        .max(76_200.0);
 
     let mut out = Vec::with_capacity(n);
     for (i, node) in roots.iter().enumerate() {
         let r = i / cols;
         let c = i % cols;
-        let x = pad_x + (c as f64) * (cw + gap);
-        let y = pad_y + (r as f64) * (ch + gap);
+        let items_in_row = if r + 1 == rows && n % cols != 0 {
+            n % cols
+        } else {
+            cols
+        };
+        let row_w = (items_in_row as f64) * cw + (items_in_row.saturating_sub(1) as f64) * gap_x;
+        let row_start_x = (wf - row_w) * 0.5;
+        let x = row_start_x + (c as f64) * (cw + gap_x);
+        let y = pad_y + (r as f64) * (ch + gap_y);
         let clr = resolve_diagram_cycle_color(palette, i, n, color_mode);
         out.push(PlacedSmartArtShape {
             node_id: node.id.clone(),

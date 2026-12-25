@@ -381,10 +381,11 @@ fn sample_slide_blip_pixel(
         let sy = ((tl.sy_100k as f64) / 100_000.0).abs().max(0.01);
         let crop_w = (cr - cl).abs().max(0.01);
         let crop_h = (cb - ct).abs().max(0.01);
+        let render_dpi = (emu_to_px * 914_400.0).max(1.0);
         let dpi_scale = if spec.dpi > 0 {
-            96.0 / (spec.dpi as f64)
+            render_dpi / (spec.dpi as f64)
         } else {
-            1.0
+            render_dpi / 96.0
         };
         let tile_w = ((image.width as f64) * crop_w * sx * dpi_scale).max(1.0);
         let tile_h = ((image.height as f64) * crop_h * sy * dpi_scale).max(1.0);

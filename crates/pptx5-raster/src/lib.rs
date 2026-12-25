@@ -66,6 +66,7 @@ pub use effects_pipeline::{
 pub use image_codecs::decode_image_rgba_sized;
 pub use image_codecs::{
     decode_bmp_rgba, decode_gif_rgba, decode_image_rgba, decode_jpeg_rgba, decode_tiff_rgba,
+    probe_image_dpi,
 };
 pub use png_codec::{decode_png_rgba, encode_png_rgba, DecodedImage};
 pub use shape3d_shader::{build_camera_projector_for_shape, evaluate_blinn_phong_rgb};
@@ -230,10 +231,11 @@ fn sample_blip_shader(
         let sy = ((tl.sy_100k as f64) / 100_000.0).abs().max(0.01);
         let crop_w = (cr - cl).abs().max(0.01);
         let crop_h = (cb - ct).abs().max(0.01);
+        let render_dpi = (emu_to_px * 914_400.0).max(1.0);
         let dpi_scale = if spec.dpi > 0 {
-            96.0 / (spec.dpi as f64)
+            render_dpi / (spec.dpi as f64)
         } else {
-            1.0
+            render_dpi / 96.0
         };
         let tile_w = ((image.width as f64) * crop_w * sx * dpi_scale).max(1.0);
         let tile_h = ((image.height as f64) * crop_h * sy * dpi_scale).max(1.0);

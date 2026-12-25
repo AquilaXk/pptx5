@@ -54,7 +54,7 @@ pub use chart::{
     ChartDataArena, ChartFlags, ChartPlotGroup, ChartSeriesModel, ChartSpaceModel, ChartTitleModel,
     ErrorBarAmount, ErrorBarDir, ErrorBarSpec, LegendPos, ManualLayoutNorm, MarkerSpec,
     MarkerSymbol, OfPieKind, OfPieSplitType, PlotKind, RawChartRef, SeriesFlags, TrendlineKind,
-    TrendlineSpec, View3DSpec,
+    TrendlineSpec, UpDownBarsSpec, View3DSpec,
 };
 pub use color_presets::{
     lookup_preset_color, lookup_system_color, PRESET_COLOR_TABLE, SYSTEM_COLOR_DEFAULTS,

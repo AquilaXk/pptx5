@@ -40,6 +40,7 @@ pub struct DiagramPoint {
     pub model_id: String,
     pub kind: DiagramPointKind,
     pub paragraphs: Vec<ParagraphModel>,
+    pub fill_override: Option<(RgbColor, u8)>,
     pub children: Vec<usize>,
     pub assistants: Vec<usize>,
     pub parent: Option<usize>,
@@ -78,33 +79,14 @@ impl DiagramDataGraph {
             }
             let model_id = pt.attr("modelId").unwrap_or("").to_string();
             let kind = DiagramPointKind::from_xml(pt.attr("type"));
-            let mut paragraphs = pt
+            let paragraphs = pt
                 .find_child("t")
                 .map(|t| parse_paragraphs(t, theme, color_map))
                 .unwrap_or_default();
-            let has_text = paragraphs
-                .iter()
-                .any(|p| p.runs.iter().any(|r| !r.text.trim().is_empty()));
-            if !has_text && matches!(kind, DiagramPointKind::Node | DiagramPointKind::Assistant) {
-                if let Some(phldr_t) = pt
-                    .find_child("prSet")
-                    .and_then(|pr| pr.attr("phldrT"))
-                    .filter(|s| !s.trim().is_empty())
-                {
-                    paragraphs = vec![ParagraphModel {
-                        level: 0,
-                        p_style: TextLevelStyle::default(),
-                        end_rpr: None,
-                        runs: vec![TextRunModel {
-                            text: phldr_t.to_string(),
-                            is_line_break: false,
-                            field_type: None,
-                            style: RunStylePatch::default(),
-                            math_ast: None,
-                        }],
-                    }];
-                }
-            }
+            let fill_override = pt.find_child("spPr").and_then(|sp| {
+                sp.find_child("solidFill")
+                    .and_then(|sf| resolve_color_with_ph(sf, theme, color_map, None))
+            });
             let idx = points.len();
             if kind == DiagramPointKind::Doc && doc_idx.is_none() {
                 doc_idx = Some(idx);
@@ -116,6 +98,7 @@ impl DiagramDataGraph {
                 model_id,
                 kind,
                 paragraphs,
+                fill_override,
                 children: Vec::new(),
                 assistants: Vec::new(),
                 parent: None,
@@ -570,16 +553,24 @@ impl SmartArtLayoutSpec {
                 spec.family = SmartArtAlgorithmFamily::VennRings;
                 spec.resolved_family = SmartArtFamily::VennOverlap;
                 spec.node_preset = PresetId::from_name("ellipse").unwrap_or(PresetId::RECT);
-            } else if uid_low.contains("matrix") || cat_low.contains("matrix") {
+            } else if uid_low.contains("matrix")
+                || cat_low.contains("matrix")
+                || uid_low.contains("hexagon")
+            {
                 spec.family = SmartArtAlgorithmFamily::MatrixGrid;
                 spec.resolved_family = SmartArtFamily::MatrixQuadrant;
             } else if alg_counts.contains_key("snake")
                 || uid_low.contains("snake")
                 || uid_low.contains("bending")
             {
-                spec.family = SmartArtAlgorithmFamily::SnakeFlow;
-                spec.resolved_family = SmartArtFamily::BendingSnakeProcess;
-                spec.snake_cols = if flat_count <= 4 { 2 } else { 3 };
+                if !has_conn && (cat_low.contains("list") || uid_low.ends_with("/default")) {
+                    spec.family = SmartArtAlgorithmFamily::MatrixGrid;
+                    spec.resolved_family = SmartArtFamily::MatrixQuadrant;
+                } else {
+                    spec.family = SmartArtAlgorithmFamily::SnakeFlow;
+                    spec.resolved_family = SmartArtFamily::BendingSnakeProcess;
+                    spec.snake_cols = if flat_count <= 4 { 2 } else { 3 };
+                }
             } else if uid_low.contains("chevron") {
                 spec.family = SmartArtAlgorithmFamily::ChevronSteps;
                 spec.resolved_family = SmartArtFamily::ChevronProcess;
@@ -645,22 +636,49 @@ pub fn parse_diagram_colors_palette(
 ) -> Vec<(RgbColor, u8)> {
     let mut palette = Vec::new();
     if let Some(root) = colors_root {
-        for sd in root.child_elements() {
-            if sd.local_name() == "styleLbl" {
-                if let Some(fl) = sd.find_child("fillClrLst") {
-                    for clr_child in fl.child_elements() {
-                        let mut wrap = XmlElement::new("w");
-                        wrap.children
-                            .push(pptx5_xml::XmlNode::Element(clr_child.clone()));
-                        if let Some(ca) = resolve_color_with_ph(&wrap, theme, color_map, None) {
-                            palette.push(ca);
-                        }
-                    }
-                    if !palette.is_empty() {
-                        break;
+        let extract_fill_list = |sd: &XmlElement| -> Vec<(RgbColor, u8)> {
+            let mut cols = Vec::new();
+            if let Some(fl) = sd.find_child("fillClrLst") {
+                for clr_child in fl.child_elements() {
+                    let mut wrap = XmlElement::new("w");
+                    wrap.children
+                        .push(pptx5_xml::XmlNode::Element(clr_child.clone()));
+                    if let Some(ca) = resolve_color_with_ph(&wrap, theme, color_map, None) {
+                        cols.push(ca);
                     }
                 }
             }
+            cols
+        };
+        // Prefer primary data-node color definitions (`node1`, `vennNode1`) over `node0`
+        // (which is often a neutral/outline accent in colorful styles) and collect multi-node accents.
+        let mut style_labels: Vec<(&str, Vec<(RgbColor, u8)>)> = Vec::new();
+        for sd in root.child_elements() {
+            if sd.local_name() == "styleLbl" {
+                let name = sd.attr("name").unwrap_or("");
+                let cols = extract_fill_list(sd);
+                if !cols.is_empty() {
+                    style_labels.push((name, cols));
+                }
+            }
+        }
+        // Collect `node1`, `node2`, `node3`, `node4` if they form a multi-color sequence
+        let mut numbered: Vec<(RgbColor, u8)> = Vec::new();
+        for target in ["node1", "node2", "node3", "node4", "node5", "node6"] {
+            if let Some((_, cols)) = style_labels.iter().find(|(n, _)| *n == target) {
+                for &c in cols {
+                    if !numbered.contains(&c) {
+                        numbered.push(c);
+                    }
+                }
+            }
+        }
+        if numbered.len() >= 2 {
+            palette = numbered;
+        } else if let Some((_, cols)) = style_labels.iter().find(|(n, _)| *n == "node1") {
+            palette = cols.clone();
+        } else if let Some((_, cols)) = style_labels.first() {
+            palette = cols.clone();
         }
     }
     if palette.is_empty() {
@@ -788,10 +806,14 @@ fn placed_shape_to_raw_nodes(
     placed: &PlacedSmartArtShape,
     spec: &SmartArtLayoutSpec,
     rich_paragraphs: &HashMap<String, &[ParagraphModel]>,
+    fill_overrides: &HashMap<String, (RgbColor, u8)>,
     max_font_100pt: u32,
     next_id: &mut u32,
     out: &mut Vec<RawSceneNode>,
 ) {
+    if placed.role == SmartArtShapeRole::ConnectorArrow && !spec.show_connectors {
+        return;
+    }
     if placed.role == SmartArtShapeRole::ConnectorElbow && placed.custom_points_emu.len() >= 2 {
         let clr = placed.stroke_color.unwrap_or(placed.fill_color);
         for seg in placed.custom_points_emu.windows(2) {
@@ -811,10 +833,14 @@ fn placed_shape_to_raw_nodes(
     if placed.role == SmartArtShapeRole::PrimaryNode
         && placed.preset == "roundRect"
         && spec.node_preset != PresetId::from_name("roundRect").unwrap_or(PresetId::RECT)
-        && spec.node_preset != PresetId::RECT
     {
         preset = spec.node_preset;
     }
+
+    let (fill_color, fill_alpha) = fill_overrides
+        .get(&placed.node_id)
+        .copied()
+        .unwrap_or((placed.fill_color, placed.fill_alpha));
 
     let mut adjustments = Vec::new();
     if placed.preset == "trapezoid" {
@@ -860,8 +886,8 @@ fn placed_shape_to_raw_nodes(
         placed.xfrm,
         preset,
         adjustments,
-        placed.fill_color,
-        placed.fill_alpha,
+        fill_color,
+        fill_alpha,
         placed.stroke_color,
         &paragraphs,
         placed.text_color,
@@ -895,6 +921,7 @@ pub fn compile_smartart_diagram(
     let total_h = gf_xfrm.cy.0.max(457_200);
 
     let mut rich_paragraphs: HashMap<String, &[ParagraphModel]> = HashMap::new();
+    let mut fill_overrides: HashMap<String, (RgbColor, u8)> = HashMap::new();
     for (idx, pt) in graph.points.iter().enumerate() {
         let key = if pt.model_id.is_empty() {
             format!("pt_{}", idx)
@@ -902,7 +929,10 @@ pub fn compile_smartart_diagram(
             pt.model_id.clone()
         };
         if pt.has_visible_text() {
-            rich_paragraphs.insert(key, &pt.paragraphs);
+            rich_paragraphs.insert(key.clone(), &pt.paragraphs);
+        }
+        if let Some(fo) = pt.fill_override {
+            fill_overrides.insert(key, fo);
         }
     }
 
@@ -960,6 +990,7 @@ pub fn compile_smartart_diagram(
             sh,
             &spec,
             &rich_paragraphs,
+            &fill_overrides,
             max_font_100pt,
             &mut next_id,
             &mut children,

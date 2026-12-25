@@ -479,73 +479,116 @@ fn main() {
                     ("builtin:init-sample".to_string(), b)
                 };
 
-                let t_parse = Instant::now();
+                let median_f64 = |vals: &mut Vec<f64>| -> f64 {
+                    vals.sort_by(|a, b| a.total_cmp(b));
+                    let n = vals.len();
+                    if n == 0 {
+                        0.0
+                    } else if n % 2 == 1 {
+                        vals[n / 2]
+                    } else {
+                        0.5 * (vals[n / 2 - 1] + vals[n / 2])
+                    }
+                };
+
+                // Warm-up open + parse
+                let warm_session = PresentationSession::open(&raw_bytes, ArchiveLimits::default())
+                    .unwrap_or_else(|e| exit_err(&format!("bench warmup open failed: {}", e)));
+                let _ = warm_session.query(0).full_render().run();
+                let _ = warm_session
+                    .query(0)
+                    .in_rect_emu(0, 0, 2_286_000, 1_714_500)
+                    .projection(Projection::BOUNDS_ONLY)
+                    .run();
+                let _ = warm_session.render_slide_png(0, 96.0);
+                let _ = warm_session.render_slide_svg(0);
+                let _ = warm_session.export_vector_pdf();
+
+                let samples = iters.max(5);
+                let mut parse_samples = Vec::with_capacity(samples);
                 let mut last_slides = 0usize;
-                for _ in 0..iters {
+                for _ in 0..samples {
+                    let t0 = Instant::now();
                     let s = PresentationSession::open(&raw_bytes, ArchiveLimits::default())
                         .unwrap_or_else(|e| exit_err(&format!("bench open failed: {}", e)));
                     last_slides = s.slide_count();
+                    parse_samples.push(t0.elapsed().as_secs_f64() * 1000.0);
                 }
-                let parse_ms = (t_parse.elapsed().as_secs_f64() * 1000.0) / (iters as f64);
+                let parse_ms = median_f64(&mut parse_samples);
 
                 let session = PresentationSession::open(&raw_bytes, ArchiveLimits::default())
                     .unwrap_or_else(|e| exit_err(&format!("bench open failed: {}", e)));
 
-                let t_full = Instant::now();
+                let mut full_samples = Vec::with_capacity(samples);
                 let mut full_rows = 0usize;
-                for _ in 0..iters {
+                for _ in 0..samples {
+                    let t0 = Instant::now();
                     let out = session
                         .query(0)
                         .full_render()
                         .run()
                         .unwrap_or_else(|e| exit_err(&format!("bench full failed: {}", e)));
                     full_rows += out.nodes.len();
+                    full_samples.push(t0.elapsed().as_secs_f64() * 1_000_000.0);
                 }
-                let full_us = t_full.elapsed().as_micros() as f64 / (iters as f64);
+                let full_us = median_f64(&mut full_samples);
 
-                let t_opt = Instant::now();
+                // Batch inner calls for sub-microsecond query_opt_us stability
+                let opt_inner = 200usize;
+                let mut opt_samples = Vec::with_capacity(samples);
                 let mut opt_rows = 0usize;
-                for _ in 0..iters {
-                    let out = session
-                        .query(0)
-                        .in_rect_emu(0, 0, 2_286_000, 1_714_500)
-                        .projection(Projection::BOUNDS_ONLY)
-                        .run()
-                        .unwrap_or_else(|e| exit_err(&format!("bench opt failed: {}", e)));
-                    opt_rows += out.nodes.len();
+                for _ in 0..samples {
+                    let t0 = Instant::now();
+                    for _ in 0..opt_inner {
+                        let out = session
+                            .query(0)
+                            .in_rect_emu(0, 0, 2_286_000, 1_714_500)
+                            .projection(Projection::BOUNDS_ONLY)
+                            .run()
+                            .unwrap_or_else(|e| exit_err(&format!("bench opt failed: {}", e)));
+                        opt_rows += out.nodes.len();
+                    }
+                    opt_samples
+                        .push((t0.elapsed().as_secs_f64() * 1_000_000.0) / (opt_inner as f64));
                 }
-                let opt_us = t_opt.elapsed().as_micros() as f64 / (iters as f64);
+                let opt_us = median_f64(&mut opt_samples);
 
-                let render_iters = iters.clamp(1, 5);
-                let t_png = Instant::now();
+                let render_samples_n = samples.clamp(3, 7);
+                let mut png_samples = Vec::with_capacity(render_samples_n);
                 let mut png_bytes = 0usize;
-                for _ in 0..render_iters {
+                for _ in 0..render_samples_n {
+                    let t0 = Instant::now();
                     let png = session
                         .render_slide_png(0, 96.0)
                         .unwrap_or_else(|e| exit_err(&format!("bench png failed: {}", e)));
                     png_bytes = png.len();
+                    png_samples.push(t0.elapsed().as_secs_f64() * 1000.0);
                 }
-                let png_ms = (t_png.elapsed().as_secs_f64() * 1000.0) / (render_iters as f64);
+                let png_ms = median_f64(&mut png_samples);
 
-                let t_svg = Instant::now();
+                let mut svg_samples = Vec::with_capacity(render_samples_n);
                 let mut svg_bytes = 0usize;
-                for _ in 0..render_iters {
+                for _ in 0..render_samples_n {
+                    let t0 = Instant::now();
                     let svg = session
                         .render_slide_svg(0)
                         .unwrap_or_else(|e| exit_err(&format!("bench svg failed: {}", e)));
                     svg_bytes = svg.len();
+                    svg_samples.push(t0.elapsed().as_secs_f64() * 1000.0);
                 }
-                let svg_ms = (t_svg.elapsed().as_secs_f64() * 1000.0) / (render_iters as f64);
+                let svg_ms = median_f64(&mut svg_samples);
 
-                let t_pdf = Instant::now();
+                let mut pdf_samples = Vec::with_capacity(render_samples_n);
                 let mut pdf_bytes = 0usize;
-                for _ in 0..render_iters {
+                for _ in 0..render_samples_n {
+                    let t0 = Instant::now();
                     let pdf = session
                         .export_vector_pdf()
                         .unwrap_or_else(|e| exit_err(&format!("bench pdf failed: {}", e)));
                     pdf_bytes = pdf.len();
+                    pdf_samples.push(t0.elapsed().as_secs_f64() * 1000.0);
                 }
-                let pdf_ms = (t_pdf.elapsed().as_secs_f64() * 1000.0) / (render_iters as f64);
+                let pdf_ms = median_f64(&mut pdf_samples);
 
                 let escaped_source = source_label.replace('\\', "\\\\").replace('"', "\\\"");
                 println!(

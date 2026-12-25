@@ -402,8 +402,34 @@ pub(super) fn render_cartesian_plots(
         }
 
         if need_fill_stroke {
-            emit_line_segment_primitive(prims, arena, px0, py0, px0, py0 + ph, axis_st);
-            emit_line_segment_primitive(prims, arena, px0, py0 + ph, px0 + pw, py0 + ph, axis_st);
+            let cat_ax = model
+                .axes
+                .iter()
+                .find(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS));
+            let y_ax_stroke = y_val_ax.and_then(|a| a.line_stroke);
+            let x_ax_stroke = cat_ax.and_then(|a| a.line_stroke);
+            if y_ax_stroke.map_or(true, |st| st.alpha > 0) {
+                emit_line_segment_primitive(
+                    prims,
+                    arena,
+                    px0,
+                    py0,
+                    px0,
+                    py0 + ph,
+                    y_ax_stroke.unwrap_or(axis_st),
+                );
+            }
+            if x_ax_stroke.map_or(true, |st| st.alpha > 0) {
+                emit_line_segment_primitive(
+                    prims,
+                    arena,
+                    px0,
+                    py0 + ph,
+                    px0 + pw,
+                    py0 + ph,
+                    x_ax_stroke.unwrap_or(axis_st),
+                );
+            }
             if sec_val_scale.is_some() {
                 emit_line_segment_primitive(
                     prims,
@@ -569,6 +595,12 @@ pub(super) fn render_cartesian_plots(
                 gap_width_pct,
                 ..
             } => {
+                let overlap_ratio = match pg.kind {
+                    PlotKind::Bar { overlap_pct, .. } => {
+                        (overlap_pct.clamp(-100, 100) as f64) / 100.0
+                    }
+                    _ => 0.0,
+                };
                 let bar_3d_shape = match pg.kind {
                     PlotKind::Bar3D { shape, .. } => Some(shape),
                     _ => None,
@@ -678,10 +710,13 @@ pub(super) fn render_cartesian_plots(
                                 let pad = (slot_span - bh) * 0.5;
                                 (slot_bottom - pad - bh, bh)
                             } else {
-                                let bw_unit = slot_span / ((s_count as f64) + gap_ratio);
-                                let grp_h = bw_unit * (s_count as f64);
+                                let eff_units = (s_count as f64)
+                                    - ((s_count.saturating_sub(1)) as f64) * overlap_ratio;
+                                let bw_unit = slot_span / (eff_units.max(0.5) + gap_ratio);
+                                let step = bw_unit * (1.0 - overlap_ratio);
+                                let grp_h = bw_unit + ((s_count.saturating_sub(1)) as f64) * step;
                                 let pad = (slot_span - grp_h) * 0.5;
-                                (slot_bottom - pad - ((si + 1) as f64) * bw_unit, bw_unit)
+                                (slot_bottom - pad - bw_unit - (si as f64) * step, bw_unit)
                             };
                             let x0 = px0
                                 + pw * val_scale
@@ -721,10 +756,13 @@ pub(super) fn render_cartesian_plots(
                                 let bw = slot_span / (1.0 + gap_ratio);
                                 (slot_left + (slot_span - bw) * 0.5, bw)
                             } else {
-                                let bw_unit = slot_span / ((s_count as f64) + gap_ratio);
-                                let grp_w = bw_unit * (s_count as f64);
+                                let eff_units = (s_count as f64)
+                                    - ((s_count.saturating_sub(1)) as f64) * overlap_ratio;
+                                let bw_unit = slot_span / (eff_units.max(0.5) + gap_ratio);
+                                let step = bw_unit * (1.0 - overlap_ratio);
+                                let grp_w = bw_unit + ((s_count.saturating_sub(1)) as f64) * step;
                                 let pad = (slot_span - grp_w) * 0.5;
-                                (slot_left + pad + (si as f64) * bw_unit, bw_unit)
+                                (slot_left + pad + (si as f64) * step, bw_unit)
                             };
                             let y_top = py0 + ph * (1.0 - val_scale.norm(v_hi));
                             let y_bot = py0 + ph * (1.0 - val_scale.norm(v_lo));
@@ -853,6 +891,34 @@ pub(super) fn render_cartesian_plots(
                 for (poly, fill, stroke) in area_polys {
                     emit_polyline_primitive(prims, arena, &poly, false, true, fill, stroke);
                 }
+                if need_fill_stroke {
+                    if let Some(dl_st) = pg.drop_lines {
+                        let base_y = (py0 + ph * (1.0 - val_scale.norm(0.0))).clamp(py0, py0 + ph);
+                        let mut drop_stack = vec![0.0f64; max_cats];
+                        for ser in &pg.series {
+                            let yv = model.arena.values_of(ser.y_slice);
+                            for (ci, stack_slot) in drop_stack.iter_mut().enumerate().take(max_cats)
+                            {
+                                let cx = if is_mid_cat {
+                                    px0 + (ci as f64) * step_w
+                                } else {
+                                    px0 + (ci as f64 + 0.5) * slot_w
+                                };
+                                let raw_v = yv.get(ci).copied().unwrap_or(0.0);
+                                let hi_v = if grouping == BarGrouping::Stacked {
+                                    *stack_slot += raw_v;
+                                    *stack_slot
+                                } else {
+                                    raw_v
+                                };
+                                let cy = py0 + ph * (1.0 - val_scale.norm(hi_v));
+                                emit_line_segment_primitive(
+                                    prims, arena, cx, cy, cx, base_y, dl_st,
+                                );
+                            }
+                        }
+                    }
+                }
             }
             PlotKind::Line { grouping } | PlotKind::Line3D { grouping } => {
                 if max_cats == 0 {
@@ -907,7 +973,7 @@ pub(super) fn render_cartesian_plots(
                             let st = ser.stroke.unwrap_or(StrokeStyle {
                                 color: clr,
                                 alpha: 255,
-                                width: Emu(22_225),
+                                width: Emu(28_575),
                                 dash: DashPreset::Solid,
                                 head_end: ArrowEndKind::None,
                                 tail_end: ArrowEndKind::None,
@@ -950,6 +1016,113 @@ pub(super) fn render_cartesian_plots(
                                         .clone()
                                         .unwrap_or_else(|| FillStyle::solid_opaque(clr)),
                                     ser.marker.stroke,
+                                );
+                            }
+                        }
+                    }
+                }
+                if need_fill_stroke {
+                    if let Some(dl_st) = pg.drop_lines {
+                        let base_y = (py0 + ph * (1.0 - val_scale.norm(0.0))).clamp(py0, py0 + ph);
+                        let mut drop_stack = vec![0.0f64; max_cats];
+                        for ser in &pg.series {
+                            let yv = model.arena.values_of(ser.y_slice);
+                            for (ci, stack_slot) in
+                                drop_stack.iter_mut().enumerate().take(cat_hi).skip(cat_lo)
+                            {
+                                let cx = px0 + (ci as f64 + 0.5) * slot_w;
+                                let raw_v = yv.get(ci).copied().unwrap_or(0.0);
+                                let eff_v = if grouping == BarGrouping::Stacked {
+                                    *stack_slot += raw_v;
+                                    *stack_slot
+                                } else {
+                                    raw_v
+                                };
+                                let cy = py0 + ph * (1.0 - val_scale.norm(eff_v));
+                                emit_line_segment_primitive(
+                                    prims, arena, cx, cy, cx, base_y, dl_st,
+                                );
+                            }
+                        }
+                    }
+                    if let Some(hl_st) = pg.hi_low_lines {
+                        if pg.series.len() >= 2 {
+                            for ci in cat_lo..cat_hi {
+                                let mut mn = f64::INFINITY;
+                                let mut mx = f64::NEG_INFINITY;
+                                for ser in &pg.series {
+                                    if let Some(&v) = model.arena.values_of(ser.y_slice).get(ci) {
+                                        mn = mn.min(v);
+                                        mx = mx.max(v);
+                                    }
+                                }
+                                if mn.is_finite() && mx.is_finite() {
+                                    let cx = px0 + (ci as f64 + 0.5) * slot_w;
+                                    let y_hi = py0 + ph * (1.0 - val_scale.norm(mx));
+                                    let y_lo = py0 + ph * (1.0 - val_scale.norm(mn));
+                                    emit_line_segment_primitive(
+                                        prims, arena, cx, y_hi, cx, y_lo, hl_st,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    if let Some(ref udb) = pg.up_down_bars {
+                        if pg.series.len() >= 2 {
+                            let open_vals = model.arena.values_of(pg.series[0].y_slice);
+                            let close_vals = model
+                                .arena
+                                .values_of(pg.series[pg.series.len() - 1].y_slice);
+                            let gap_ratio = (udb.gap_width_pct as f64) / 100.0;
+                            let bar_w = (slot_w / (1.0 + gap_ratio)).clamp(19_050.0, slot_w * 0.85);
+                            let def_stroke = StrokeStyle {
+                                color: RgbColor {
+                                    r: 64,
+                                    g: 64,
+                                    b: 64,
+                                },
+                                alpha: 255,
+                                width: Emu(9_525),
+                                dash: DashPreset::Solid,
+                                head_end: ArrowEndKind::None,
+                                tail_end: ArrowEndKind::None,
+                            };
+                            for ci in cat_lo..cat_hi {
+                                let open_v = open_vals.get(ci).copied().unwrap_or(0.0);
+                                let close_v = close_vals.get(ci).copied().unwrap_or(0.0);
+                                let cx = px0 + (ci as f64 + 0.5) * slot_w;
+                                let yo = py0 + ph * (1.0 - val_scale.norm(open_v));
+                                let yc = py0 + ph * (1.0 - val_scale.norm(close_v));
+                                let is_up = close_v >= open_v;
+                                let fill = if is_up {
+                                    udb.up_fill
+                                        .clone()
+                                        .unwrap_or_else(|| FillStyle::solid_opaque(RgbColor::WHITE))
+                                } else {
+                                    udb.down_fill.clone().unwrap_or_else(|| {
+                                        FillStyle::solid_opaque(RgbColor {
+                                            r: 64,
+                                            g: 64,
+                                            b: 64,
+                                        })
+                                    })
+                                };
+                                let st = if is_up {
+                                    udb.up_stroke.unwrap_or(def_stroke)
+                                } else {
+                                    udb.down_stroke.unwrap_or(def_stroke)
+                                };
+                                emit_rect_primitive(
+                                    prims,
+                                    arena,
+                                    [
+                                        cx - bar_w * 0.5,
+                                        yo.min(yc),
+                                        bar_w,
+                                        (yc - yo).abs().max(6_350.0),
+                                    ],
+                                    fill,
+                                    Some(st),
                                 );
                             }
                         }
@@ -1134,15 +1307,19 @@ pub(super) fn render_cartesian_plots(
                     let lv = model.arena.values_of(low_s.y_slice);
                     let cv = model.arena.values_of(close_s.y_slice);
                     let ov = open_opt.map(|o| model.arena.values_of(o.y_slice));
-                    let st = StrokeStyle {
+                    let st = pg.hi_low_lines.unwrap_or(StrokeStyle {
                         color: RgbColor::BLACK,
                         alpha: 255,
                         width: Emu(12_700),
                         dash: DashPreset::Solid,
                         head_end: ArrowEndKind::None,
                         tail_end: ArrowEndKind::None,
-                    };
+                    });
                     let tick_w = (slot_w * 0.16).clamp(38_100.0, 140_000.0);
+                    let udb_bar_w = pg.up_down_bars.as_ref().map(|udb| {
+                        let gap_ratio = (udb.gap_width_pct as f64) / 100.0;
+                        (slot_w / (1.0 + gap_ratio)).clamp(19_050.0, slot_w * 0.85)
+                    });
                     for ci in 0..max_cats {
                         *points_compiled += 1;
                         if !need_fill_stroke {
@@ -1153,23 +1330,69 @@ pub(super) fn render_cartesian_plots(
                             py0 + ph * (1.0 - val_scale.norm(hv.get(ci).copied().unwrap_or(0.0)));
                         let yl =
                             py0 + ph * (1.0 - val_scale.norm(lv.get(ci).copied().unwrap_or(0.0)));
-                        let yc =
-                            py0 + ph * (1.0 - val_scale.norm(cv.get(ci).copied().unwrap_or(0.0)));
+                        let close_v = cv.get(ci).copied().unwrap_or(0.0);
+                        let yc = py0 + ph * (1.0 - val_scale.norm(close_v));
                         emit_line_segment_primitive(prims, arena, cx, yh, cx, yl, st);
-                        emit_line_segment_primitive(
-                            prims,
-                            arena,
-                            cx - tick_w,
-                            yc,
-                            cx + tick_w,
-                            yc,
-                            st,
-                        );
-                        if let Some(o_slice) = ov {
-                            let yo = py0
-                                + ph * (1.0
-                                    - val_scale.norm(o_slice.get(ci).copied().unwrap_or(0.0)));
-                            emit_line_segment_primitive(prims, arena, cx - tick_w, yo, cx, yo, st);
+                        if let (Some(o_slice), Some(udb), Some(bar_w)) =
+                            (ov, pg.up_down_bars.as_ref(), udb_bar_w)
+                        {
+                            let open_v = o_slice.get(ci).copied().unwrap_or(0.0);
+                            let yo = py0 + ph * (1.0 - val_scale.norm(open_v));
+                            let is_up = close_v >= open_v;
+                            let fill = if is_up {
+                                udb.up_fill
+                                    .clone()
+                                    .unwrap_or_else(|| FillStyle::solid_opaque(RgbColor::WHITE))
+                            } else {
+                                udb.down_fill.clone().unwrap_or_else(|| {
+                                    FillStyle::solid_opaque(RgbColor {
+                                        r: 64,
+                                        g: 64,
+                                        b: 64,
+                                    })
+                                })
+                            };
+                            let bar_st = if is_up {
+                                udb.up_stroke.unwrap_or(st)
+                            } else {
+                                udb.down_stroke.unwrap_or(st)
+                            };
+                            emit_rect_primitive(
+                                prims,
+                                arena,
+                                [
+                                    cx - bar_w * 0.5,
+                                    yo.min(yc),
+                                    bar_w,
+                                    (yc - yo).abs().max(6_350.0),
+                                ],
+                                fill,
+                                Some(bar_st),
+                            );
+                        } else {
+                            emit_line_segment_primitive(
+                                prims,
+                                arena,
+                                cx - tick_w,
+                                yc,
+                                cx + tick_w,
+                                yc,
+                                st,
+                            );
+                            if let Some(o_slice) = ov {
+                                let yo = py0
+                                    + ph * (1.0
+                                        - val_scale.norm(o_slice.get(ci).copied().unwrap_or(0.0)));
+                                emit_line_segment_primitive(
+                                    prims,
+                                    arena,
+                                    cx - tick_w,
+                                    yo,
+                                    cx,
+                                    yo,
+                                    st,
+                                );
+                            }
                         }
                     }
                 }
