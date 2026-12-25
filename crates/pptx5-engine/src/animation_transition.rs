@@ -1,6 +1,7 @@
 //! PresentationML SMIL Animation (`p:timing`) and Slide Transition (`p:transition` + `p159:morph`)
 //! Engine with Arbitrary `(click_step, elapsed_ms)` Seeking and Smoothstep Morph Interpolation.
 
+use crate::smil_runtime::{evaluate_channels_at, CompiledSmilChannel, EvaluatedShapeAnimState};
 use crate::{
     decode_image_rgba, encode_png_rgba, mime_for_media_path, svg_writer, Affine2D,
     CompiledSceneNode, Emu, EngineError, FillStyle, PackedRgba, PixelScissor, PresentationSession,
@@ -451,121 +452,74 @@ fn rotate_node_about_center(node: &mut CompiledSceneNode, deg: f64) {
     node.world_affine = r_aff.compose(&node.world_affine);
 }
 
-fn apply_timeline_to_nodes(
+fn apply_smil_states_to_nodes(
     nodes: &[CompiledSceneNode],
     slide_dims: (Emu, Emu),
-    timeline: &SlideTimingTimeline,
-    click_step: usize,
-    elapsed_ms: u32,
+    states: &HashMap<u32, EvaluatedShapeAnimState>,
 ) -> Vec<CompiledSceneNode> {
-    if timeline.effects.is_empty() {
+    if states.is_empty() {
         return nodes.to_vec();
     }
-    let sw = slide_dims.0 .0 as f64;
-    let sh = slide_dims.1 .0 as f64;
+    let sw = (slide_dims.0 .0.max(1)) as f64;
+    let sh = (slide_dims.1 .0.max(1)) as f64;
     let mut out = Vec::with_capacity(nodes.len());
 
     for orig in nodes {
-        let shape_effects: Vec<&SlideAnimEffect> = timeline
-            .effects
-            .iter()
-            .filter(|e| e.shape_id == orig.id)
-            .collect();
-        if shape_effects.is_empty() {
+        let Some(st) = states.get(&orig.id) else {
             out.push(orig.clone());
             continue;
+        };
+        if !st.visible || st.opacity <= 1e-4 {
+            continue;
         }
-
         let mut node = orig.clone();
-        let mut visible = !shape_effects
-            .iter()
-            .any(|e| e.class == AnimPresetClass::Entrance);
-
-        for eff in shape_effects {
-            let progress = if eff.click_step < click_step {
-                1.0
-            } else if eff.click_step > click_step || elapsed_ms <= eff.delay_ms {
-                0.0
-            } else {
-                (((elapsed_ms - eff.delay_ms) as f64) / (eff.duration_ms.max(1) as f64))
-                    .clamp(0.0, 1.0)
+        if let Some(fill_c) = st.fill_color_override {
+            let alpha = match node.fill {
+                FillStyle::Solid { alpha, .. } => alpha,
+                _ => 255,
             };
-
-            match eff.class {
-                AnimPresetClass::Entrance => {
-                    if progress <= 0.0 {
-                        continue;
-                    }
-                    visible = true;
-                    if progress < 1.0 {
-                        match eff.filter {
-                            AnimFilterKind::Appear => {}
-                            AnimFilterKind::Fade
-                            | AnimFilterKind::Wipe(_)
-                            | AnimFilterKind::Split { .. } => {
-                                scale_node_opacity(&mut node, progress);
-                            }
-                            AnimFilterKind::Fly(dir) => {
-                                let rem = 1.0 - progress;
-                                let (dx, dy) = match dir {
-                                    TransitionDir::Left => (-sw * 0.35 * rem, 0.0),
-                                    TransitionDir::Right => (sw * 0.35 * rem, 0.0),
-                                    TransitionDir::Up => (0.0, -sh * 0.35 * rem),
-                                    TransitionDir::Down => (0.0, sh * 0.35 * rem),
-                                };
-                                translate_node_emu(&mut node, dx, dy);
-                                scale_node_opacity(&mut node, (progress * 1.5).min(1.0));
-                            }
-                            AnimFilterKind::Zoom => {
-                                let sc = 0.2 + 0.8 * progress;
-                                scale_node_about_center(&mut node, sc, sc);
-                                scale_node_opacity(&mut node, progress);
-                            }
-                            _ => scale_node_opacity(&mut node, progress),
-                        }
-                    }
-                }
-                AnimPresetClass::Exit => {
-                    if progress >= 1.0 {
-                        visible = false;
-                    } else if progress > 0.0 {
-                        scale_node_opacity(&mut node, 1.0 - progress);
-                    }
-                }
-                AnimPresetClass::Emphasis => {
-                    if progress > 0.0 {
-                        match eff.filter {
-                            AnimFilterKind::Rotate { by_deg } => {
-                                rotate_node_about_center(&mut node, by_deg * progress);
-                            }
-                            AnimFilterKind::Scale { sx, sy } => {
-                                let cur_sx = 1.0 + (sx - 1.0) * progress;
-                                let cur_sy = 1.0 + (sy - 1.0) * progress;
-                                scale_node_about_center(&mut node, cur_sx, cur_sy);
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                AnimPresetClass::Motion => {
-                    if progress > 0.0 {
-                        if let AnimFilterKind::Motion { dx_norm, dy_norm } = eff.filter {
-                            translate_node_emu(
-                                &mut node,
-                                dx_norm * sw * progress,
-                                dy_norm * sh * progress,
-                            );
-                        }
-                    }
-                }
+            node.fill = FillStyle::Solid {
+                color: fill_c,
+                alpha,
+            };
+        }
+        if let Some(stroke_c) = st.stroke_color_override {
+            if let Some(ref mut stroke) = node.stroke {
+                stroke.color = stroke_c;
             }
         }
-
-        if visible {
-            out.push(node);
+        if (st.scale_x - 1.0).abs() > 1e-6 || (st.scale_y - 1.0).abs() > 1e-6 {
+            scale_node_about_center(&mut node, st.scale_x.max(0.01), st.scale_y.max(0.01));
         }
+        if st.rotation_deg.abs() > 1e-6 {
+            rotate_node_about_center(&mut node, st.rotation_deg);
+        }
+        if st.offset_dx_norm.abs() > 1e-6 || st.offset_dy_norm.abs() > 1e-6 {
+            translate_node_emu(&mut node, st.offset_dx_norm * sw, st.offset_dy_norm * sh);
+        }
+        if st.opacity < 0.999 {
+            scale_node_opacity(&mut node, st.opacity);
+        }
+        out.push(node);
     }
     out
+}
+
+fn build_normalized_shape_geometry(
+    nodes: &[CompiledSceneNode],
+    slide_dims: (Emu, Emu),
+) -> HashMap<u32, (f64, f64, f64, f64)> {
+    let sw = (slide_dims.0 .0.max(1)) as f64;
+    let sh = (slide_dims.1 .0.max(1)) as f64;
+    let mut map = HashMap::with_capacity(nodes.len());
+    for n in nodes {
+        let w = ((n.world_aabb.max_x - n.world_aabb.min_x).max(1)) as f64 / sw;
+        let h = ((n.world_aabb.max_y - n.world_aabb.min_y).max(1)) as f64 / sh;
+        let cx = 0.5 * ((n.world_aabb.min_x + n.world_aabb.max_x) as f64) / sw;
+        let cy = 0.5 * ((n.world_aabb.min_y + n.world_aabb.max_y) as f64) / sh;
+        map.insert(n.id, (cx, cy, w, h));
+    }
+    map
 }
 
 fn lerp_f64(a: f64, b: f64, t: f64) -> f64 {
@@ -688,7 +642,42 @@ impl PresentationSession {
     }
 
     pub fn animation_step_count(&self, slide_index: usize) -> Result<usize, EngineError> {
-        Ok(self.parse_slide_timing(slide_index)?.total_clicks)
+        let prog = self.compile_slide_smil_program(slide_index)?;
+        if prog.main_click_steps > 0 {
+            Ok(prog.main_click_steps)
+        } else {
+            Ok(self.parse_slide_timing(slide_index)?.total_clicks)
+        }
+    }
+
+    fn evaluate_animated_scene_nodes(
+        &self,
+        slide_index: usize,
+        nodes: &[CompiledSceneNode],
+        click_step: usize,
+        elapsed_ms: u32,
+        triggered_shape_id: Option<u32>,
+    ) -> Result<Vec<CompiledSceneNode>, EngineError> {
+        let prog = self.compile_slide_smil_program(slide_index)?;
+        let channels: &[CompiledSmilChannel] = match triggered_shape_id {
+            Some(tsp) => prog
+                .interactive_triggers
+                .get(&tsp)
+                .map(|v| v.as_slice())
+                .unwrap_or(&[]),
+            None => &prog.main_channels,
+        };
+        if channels.is_empty() {
+            return Ok(nodes.to_vec());
+        }
+        let geom_norm =
+            build_normalized_shape_geometry(nodes, (self.slide_width, self.slide_height));
+        let states = evaluate_channels_at(channels, &geom_norm, click_step, elapsed_ms);
+        Ok(apply_smil_states_to_nodes(
+            nodes,
+            (self.slide_width, self.slide_height),
+            &states,
+        ))
     }
 
     pub fn seek_animation_raster(
@@ -698,16 +687,26 @@ impl PresentationSession {
         elapsed_ms: u32,
         dpi: f64,
     ) -> Result<RasterSurface, EngineError> {
-        let timeline = self.parse_slide_timing(slide_index)?;
+        self.seek_animation_raster_with_trigger(slide_index, click_step, elapsed_ms, None, dpi)
+    }
+
+    pub fn seek_animation_raster_with_trigger(
+        &self,
+        slide_index: usize,
+        click_step: usize,
+        elapsed_ms: u32,
+        triggered_shape_id: Option<u32>,
+        dpi: f64,
+    ) -> Result<RasterSurface, EngineError> {
         let ctx = self.get_cached_slide_context(slide_index)?;
         let out = self.execute_render_query(slide_index, &SceneQuery::full_render())?;
-        let animated_nodes = apply_timeline_to_nodes(
+        let animated_nodes = self.evaluate_animated_scene_nodes(
+            slide_index,
             &out.nodes,
-            (self.slide_width, self.slide_height),
-            &timeline,
             click_step,
             elapsed_ms,
-        );
+            triggered_shape_id,
+        )?;
         let decoded_media = self.decode_slide_media_map_at_dpi(slide_index, dpi)?;
         Ok(rasterize_compiled_scene(
             (self.slide_width, self.slide_height),
@@ -725,16 +724,25 @@ impl PresentationSession {
         click_step: usize,
         elapsed_ms: u32,
     ) -> Result<String, EngineError> {
-        let timeline = self.parse_slide_timing(slide_index)?;
+        self.seek_animation_svg_with_trigger(slide_index, click_step, elapsed_ms, None)
+    }
+
+    pub fn seek_animation_svg_with_trigger(
+        &self,
+        slide_index: usize,
+        click_step: usize,
+        elapsed_ms: u32,
+        triggered_shape_id: Option<u32>,
+    ) -> Result<String, EngineError> {
         let ctx = self.get_cached_slide_context(slide_index)?;
         let out = self.execute_render_query(slide_index, &SceneQuery::full_render())?;
-        let animated_nodes = apply_timeline_to_nodes(
+        let animated_nodes = self.evaluate_animated_scene_nodes(
+            slide_index,
             &out.nodes,
-            (self.slide_width, self.slide_height),
-            &timeline,
             click_step,
             elapsed_ms,
-        );
+            triggered_shape_id,
+        )?;
         let mut raw_media = HashMap::new();
         for (rid, (_, target_path)) in &ctx.slide_rels {
             if let Some(bytes) = self.package.get_part(target_path) {

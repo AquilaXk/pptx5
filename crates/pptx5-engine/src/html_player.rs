@@ -215,6 +215,13 @@ impl PresentationSession {
                     SmilBehaviorOp::Rotation { .. } => "rotate",
                     SmilBehaviorOp::ColorFade { .. } => "color",
                     SmilBehaviorOp::PropertyTrack { .. } => "prop",
+                    SmilBehaviorOp::EffectFilter { is_exit, .. } => {
+                        if is_exit {
+                            "exit"
+                        } else {
+                            "entr"
+                        }
+                    }
                     SmilBehaviorOp::MediaCommand { .. } => "media",
                 };
                 smil_steps_json.push(format!(

@@ -183,3 +183,244 @@ fn pr7_standalone_html_player_and_odp_exporter_parity() {
         .contains("<office:presentation>"));
     assert!(odp_pkg.get_part("META-INF/manifest.xml").is_some());
 }
+
+#[test]
+fn unified_smil_seek_handles_sequences_delays_repeat_autoreverse_and_triggers() {
+    let mut sess = PresentationSession::new_widescreen_16x9().expect("new 16x9");
+    let shape_a = sess
+        .add_preset_shape(
+            0,
+            PresetId::RECT,
+            Emu(1_000_000),
+            Emu(1_000_000),
+            Emu(1_500_000),
+            Emu(1_500_000),
+            Some(RgbColor {
+                r: 220,
+                g: 40,
+                b: 40,
+            }),
+            None,
+        )
+        .expect("shape a");
+    let shape_b = sess
+        .add_preset_shape(
+            0,
+            PresetId::RECT,
+            Emu(4_000_000),
+            Emu(1_000_000),
+            Emu(1_500_000),
+            Emu(1_500_000),
+            Some(RgbColor {
+                r: 40,
+                g: 120,
+                b: 220,
+            }),
+            None,
+        )
+        .expect("shape b");
+    let trigger_btn = sess
+        .add_preset_shape(
+            0,
+            PresetId::RECT,
+            Emu(7_500_000),
+            Emu(1_000_000),
+            Emu(1_500_000),
+            Emu(1_500_000),
+            Some(RgbColor {
+                r: 30,
+                g: 160,
+                b: 80,
+            }),
+            None,
+        )
+        .expect("trigger btn");
+
+    // Inject complex SMIL <p:timing> combining:
+    // - clickEffect on shape_a (fade in 400ms, delay 100ms)
+    // - withEffect concurrent animClr on shape_a (red -> blue over 400ms, autoRev="1")
+    // - afterEffect sequential entrance on shape_b (starts after shape_a completes at 500ms!)
+    // - interactiveSeq triggered by trigger_btn moving trigger_btn along a motion path with repeatCount="2000"
+    let timing_xml = format!(
+        r#"<p:timing xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <p:tnLst>
+    <p:par>
+      <p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">
+        <p:childTnLst>
+          <p:seq concurrent="1" nextAc="seek">
+            <p:cTn id="2" dur="indefinite" nodeType="mainSeq">
+              <p:childTnLst>
+                <p:par>
+                  <p:cTn id="3" fill="hold">
+                    <p:childTnLst>
+                      <p:par>
+                        <p:cTn id="4" fill="hold" nodeType="clickEffect" presetClass="entr">
+                          <p:stCondLst><p:cond delay="100"/></p:stCondLst>
+                          <p:childTnLst>
+                            <p:set>
+                              <p:cBhvr>
+                                <p:cTn id="5" dur="1" fill="hold"/>
+                                <p:tgtEl><p:spTgt spid="{a}"/></p:tgtEl>
+                                <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>
+                              </p:cBhvr>
+                              <p:to><p:strVal val="visible"/></p:to>
+                            </p:set>
+                            <p:animEffect transition="in" filter="fade">
+                              <p:cBhvr>
+                                <p:cTn id="6" dur="400" fill="hold"/>
+                                <p:tgtEl><p:spTgt spid="{a}"/></p:tgtEl>
+                              </p:cBhvr>
+                            </p:animEffect>
+                          </p:childTnLst>
+                        </p:cTn>
+                      </p:par>
+                      <p:par>
+                        <p:cTn id="7" fill="hold" nodeType="withEffect">
+                          <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                          <p:childTnLst>
+                            <p:animClr clrSpc="rgb">
+                              <p:cBhvr>
+                                <p:cTn id="8" dur="400" autoRev="1" fill="hold"/>
+                                <p:tgtEl><p:spTgt spid="{a}"/></p:tgtEl>
+                                <p:attrNameLst><p:attrName>fillcolor</p:attrName></p:attrNameLst>
+                              </p:cBhvr>
+                              <p:from><a:srgbClr val="DC2828"/></p:from>
+                              <p:to><a:srgbClr val="2828DC"/></p:to>
+                            </p:animClr>
+                          </p:childTnLst>
+                        </p:cTn>
+                      </p:par>
+                      <p:par>
+                        <p:cTn id="9" fill="hold" nodeType="afterEffect" presetClass="entr">
+                          <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                          <p:childTnLst>
+                            <p:set>
+                              <p:cBhvr>
+                                <p:cTn id="10" dur="1" fill="hold"/>
+                                <p:tgtEl><p:spTgt spid="{b}"/></p:tgtEl>
+                                <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>
+                              </p:cBhvr>
+                              <p:to><p:strVal val="visible"/></p:to>
+                            </p:set>
+                            <p:animEffect transition="in" filter="fade">
+                              <p:cBhvr>
+                                <p:cTn id="11" dur="300" fill="hold"/>
+                                <p:tgtEl><p:spTgt spid="{b}"/></p:tgtEl>
+                              </p:cBhvr>
+                            </p:animEffect>
+                          </p:childTnLst>
+                        </p:cTn>
+                      </p:par>
+                    </p:childTnLst>
+                  </p:cTn>
+                </p:par>
+              </p:childTnLst>
+            </p:cTn>
+          </p:seq>
+          <p:seq concurrent="1" nextAc="seek">
+            <p:cTn id="20" dur="indefinite" nodeType="interactiveSeq">
+              <p:stCondLst>
+                <p:cond evt="onClick" delay="0">
+                  <p:tgtEl><p:spTgt spid="{t}"/></p:tgtEl>
+                </p:cond>
+              </p:stCondLst>
+              <p:childTnLst>
+                <p:par>
+                  <p:cTn id="21" fill="hold" nodeType="clickEffect">
+                    <p:childTnLst>
+                      <p:animMotion path="M 0 0 L 0 0.25">
+                        <p:cBhvr>
+                          <p:cTn id="22" dur="500" repeatCount="2000" fill="hold"/>
+                          <p:tgtEl><p:spTgt spid="{t}"/></p:tgtEl>
+                        </p:cBhvr>
+                      </p:animMotion>
+                    </p:childTnLst>
+                  </p:cTn>
+                </p:par>
+              </p:childTnLst>
+            </p:cTn>
+          </p:seq>
+        </p:childTnLst>
+      </p:cTn>
+    </p:par>
+  </p:tnLst>
+</p:timing>"#,
+        a = shape_a,
+        b = shape_b,
+        t = trigger_btn,
+    );
+
+    let raw = sess.export_pptx().expect("export");
+    let mut pkg =
+        pptx5_engine::OpcPackage::from_bytes(&raw, ArchiveLimits::default()).expect("pkg");
+    let mut doc = parse_xml(pkg.get_part_str("ppt/slides/slide1.xml").unwrap()).unwrap();
+    doc.root.children.push(pptx5_xml::XmlNode::Element(
+        parse_xml(&timing_xml).unwrap().root,
+    ));
+    pkg.set_part("ppt/slides/slide1.xml", serialize_xml(&doc).into_bytes());
+    let sess = PresentationSession::open(&pkg.to_bytes().unwrap(), ArchiveLimits::default())
+        .expect("reopen");
+
+    assert_eq!(sess.animation_step_count(0).expect("steps"), 1);
+
+    // At click 1, t=50ms (< 100ms delay): both shape_a and shape_b must still be hidden.
+    let s_50 = sess
+        .evaluate_slide_smil_snapshot(0, 1, 50, None)
+        .expect("snap 50");
+    assert!(!s_50[&shape_a].visible);
+    assert!(!s_50[&shape_b].visible);
+
+    // At click 1, t=300ms: shape_a is mid-fade (opacity ~0.5) & halfway to blue; shape_b still hidden (<500ms).
+    let s_300 = sess
+        .evaluate_slide_smil_snapshot(0, 1, 300, None)
+        .expect("snap 300");
+    assert!(s_300[&shape_a].visible);
+    assert!((s_300[&shape_a].opacity - 0.5).abs() < 0.05);
+    let mid_fill = s_300[&shape_a].fill_color_override.expect("mid color");
+    assert!(mid_fill.b > 100 && mid_fill.r > 100);
+    assert!(!s_300[&shape_b].visible);
+
+    // At click 1, t=900ms: shape_a finished autoReverse back to red (DC2828); shape_b now visible & fully faded in!
+    let s_900 = sess
+        .evaluate_slide_smil_snapshot(0, 1, 900, None)
+        .expect("snap 900");
+    assert!(s_900[&shape_a].visible);
+    let end_fill = s_900[&shape_a].fill_color_override.expect("end color");
+    assert!(
+        end_fill.r > 200 && end_fill.b < 60,
+        "autoRev must return to start color: {:?}",
+        end_fill
+    );
+    assert!(s_900[&shape_b].visible);
+    assert!((s_900[&shape_b].opacity - 1.0).abs() < 0.01);
+
+    // Raster & SVG seek MUST reflect the unified SMIL runtime evaluation (including interactive trigger!).
+    let r_pre = sess
+        .seek_animation_raster(0, 1, 50, 48.0)
+        .expect("raster 50");
+    let r_mid = sess
+        .seek_animation_raster(0, 1, 300, 48.0)
+        .expect("raster 300");
+    let r_end = sess
+        .seek_animation_raster(0, 1, 900, 48.0)
+        .expect("raster 900");
+    assert_ne!(r_pre.pixels, r_mid.pixels);
+    assert_ne!(r_mid.pixels, r_end.pixels);
+
+    let svg_pre = sess.seek_animation_svg(0, 1, 50).expect("svg 50");
+    let svg_end = sess.seek_animation_svg(0, 1, 900).expect("svg 900");
+    assert_ne!(svg_pre, svg_end);
+
+    // Triggered interactiveSeq: at t=250ms (mid 1st cycle) vs t=750ms (mid 2nd cycle of repeatCount=2) vs t=0ms.
+    let trig_0 = sess
+        .seek_animation_raster_with_trigger(0, 1, 0, Some(trigger_btn), 48.0)
+        .expect("trig 0");
+    let trig_250 = sess
+        .seek_animation_raster_with_trigger(0, 1, 250, Some(trigger_btn), 48.0)
+        .expect("trig 250");
+    let trig_750 = sess
+        .seek_animation_raster_with_trigger(0, 1, 750, Some(trigger_btn), 48.0)
+        .expect("trig 750");
+    assert_ne!(trig_0.pixels, trig_250.pixels);
+    assert_eq!(trig_250.pixels, trig_750.pixels);
+}

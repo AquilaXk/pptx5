@@ -794,11 +794,12 @@ pub fn apply_smil_time_envelope(
 ) -> f64 {
     let total_cycles = repeat_count.max(1.0);
     let scaled = (raw_t.clamp(0.0, 1.0) * total_cycles).min(total_cycles);
-    let cycle_idx = scaled.floor() as u64;
-    let mut u = scaled - (cycle_idx as f64);
-    if (scaled - total_cycles).abs() < 1e-9 && raw_t >= 1.0 {
-        u = 1.0;
-    }
+    let (cycle_idx, mut u) = if (scaled - total_cycles).abs() < 1e-9 && raw_t >= 1.0 {
+        ((total_cycles.ceil() as u64).saturating_sub(1), 1.0)
+    } else {
+        let idx = scaled.floor() as u64;
+        (idx, scaled - (idx as f64))
+    };
     if auto_reverse && (cycle_idx % 2 == 1) {
         u = 1.0 - u;
     }
@@ -864,6 +865,10 @@ pub enum SmilBehaviorOp {
     Rotation {
         by_deg: f64,
         to_deg: Option<f64>,
+    },
+    EffectFilter {
+        is_exit: bool,
+        filter: String,
     },
     MediaCommand {
         verb: String,
@@ -971,12 +976,12 @@ fn parse_ctn_timing_attrs(ctn: &XmlElement) -> (u32, u32, u32, bool, f64) {
     let accel = ctn.attr_u32("accel").unwrap_or(0);
     let decel = ctn.attr_u32("decel").unwrap_or(0);
     let auto_rev = ctn.attr_bool("autoRev").unwrap_or(false);
-    let rep = ctn
-        .attr("repeatCount")
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(1000.0)
-        / 1000.0;
-    (dur, accel, decel, auto_rev, rep.max(1.0))
+    let rep = match ctn.attr("repeatCount") {
+        Some("indefinite") => f64::INFINITY,
+        Some(s) => (s.parse::<f64>().unwrap_or(1000.0) / 1000.0).max(1.0),
+        None => 1.0,
+    };
+    (dur, accel, decel, auto_rev, rep)
 }
 
 fn collect_behaviors_in_subtree(
@@ -1288,6 +1293,42 @@ fn collect_behaviors_in_subtree(
             }
             return;
         }
+        "animEffect" => {
+            if let Some(cb) = el.find_child("cBhvr") {
+                if let Some((spid, prg, _)) = extract_target_from_cbhvr(cb) {
+                    let (dur, accel, decel, auto_rev, rep) = cb
+                        .find_child("cTn")
+                        .map(parse_ctn_timing_attrs)
+                        .unwrap_or((500, 0, 0, false, 1.0));
+                    let is_exit = el
+                        .attr("transition")
+                        .map(|s| s.eq_ignore_ascii_case("out"))
+                        .unwrap_or(false);
+                    let filter = el.attr("filter").unwrap_or("fade").to_string();
+                    let (b_gran, rev) = build_map
+                        .get(&spid)
+                        .copied()
+                        .unwrap_or((local_iter.0, false));
+                    out.push(CompiledSmilChannel {
+                        shape_id: spid,
+                        paragraph_range: prg,
+                        trigger_shape_id: trigger_spid,
+                        click_step,
+                        delay_ms: local_delay,
+                        duration_ms: dur,
+                        accel_100k: accel,
+                        decel_100k: decel,
+                        auto_reverse: auto_rev,
+                        repeat_count: rep,
+                        iterate_granularity: b_gran,
+                        iterate_interval_ms: local_iter.1,
+                        reverse_paragraph_order: rev,
+                        behavior: SmilBehaviorOp::EffectFilter { is_exit, filter },
+                    });
+                }
+            }
+            return;
+        }
         "cmd" => {
             if let Some(cb) = el.find_child("cBhvr") {
                 if let Some((spid, prg, _)) = extract_target_from_cbhvr(cb) {
@@ -1336,6 +1377,151 @@ fn collect_behaviors_in_subtree(
             build_map,
             out,
         );
+    }
+}
+
+fn extract_ctn_delay_ms(ctn: &XmlElement) -> u32 {
+    ctn.find_child("stCondLst")
+        .and_then(|s| s.find_child("cond"))
+        .and_then(|c| c.attr("delay"))
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(0)
+}
+
+fn max_subtree_duration_ms(el: &XmlElement) -> u32 {
+    let mut best = 0u32;
+    if let Some(ctn) = el.find_child("cTn") {
+        if let Some(dur) = ctn.attr("dur").and_then(|v| v.parse::<u32>().ok()) {
+            let rep = match ctn.attr("repeatCount") {
+                Some("indefinite") => 1.0,
+                Some(s) => (s.parse::<f64>().unwrap_or(1000.0) / 1000.0).clamp(1.0, 100.0),
+                None => 1.0,
+            };
+            let eff = ((dur as f64) * rep).round() as u32;
+            best = best.max(eff);
+        }
+    }
+    for ch in el.child_elements() {
+        best = best.max(max_subtree_duration_ms(ch));
+    }
+    best
+}
+
+fn has_direct_behavior_child(el: &XmlElement) -> bool {
+    let Some(ct_lst) = el
+        .find_child("cTn")
+        .and_then(|c| c.find_child("childTnLst"))
+    else {
+        return false;
+    };
+    ct_lst.child_elements().any(|ch| {
+        matches!(
+            ch.local_name(),
+            "set"
+                | "anim"
+                | "animEffect"
+                | "animMotion"
+                | "animClr"
+                | "animScale"
+                | "animRot"
+                | "cmd"
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_seq_steps(
+    el: &XmlElement,
+    trigger_spid: Option<u32>,
+    click_counter: &mut usize,
+    last_start_delay: &mut u32,
+    running_after_delay: &mut u32,
+    inherited_delay: u32,
+    build_map: &HashMap<u32, (TextBuildGranularity, bool)>,
+    out: &mut Vec<CompiledSmilChannel>,
+) {
+    let ctn = el.find_child("cTn");
+    let ntype = ctn.and_then(|c| c.attr("nodeType"));
+    let own_delay = ctn.map(extract_ctn_delay_ms).unwrap_or(0);
+
+    let is_effect_group = matches!(
+        ntype,
+        Some("clickEffect" | "withEffect" | "afterEffect" | "clickPar" | "withPar" | "afterPar")
+    ) || has_direct_behavior_child(el);
+
+    if is_effect_group {
+        let base_delay = match ntype {
+            Some("withEffect" | "withPar") => {
+                if *click_counter == 0 {
+                    *click_counter = 1;
+                }
+                last_start_delay.saturating_add(own_delay)
+            }
+            Some("afterEffect" | "afterPar") => {
+                if *click_counter == 0 {
+                    *click_counter = 1;
+                }
+                running_after_delay.saturating_add(own_delay)
+            }
+            _ => {
+                *click_counter += 1;
+                *last_start_delay = 0;
+                *running_after_delay = 0;
+                inherited_delay.saturating_add(own_delay)
+            }
+        };
+        let dur_ms = max_subtree_duration_ms(el).max(1);
+        *last_start_delay = base_delay;
+        *running_after_delay = (*running_after_delay).max(base_delay.saturating_add(dur_ms));
+
+        if let Some(ct_lst) = ctn.and_then(|c| c.find_child("childTnLst")) {
+            let mut local_iter = (TextBuildGranularity::AllAtOnce, 0u32);
+            if let Some(it) = ctn.and_then(|c| c.find_child("iterate")) {
+                let gran = match it.attr("type").unwrap_or("el") {
+                    "wd" => TextBuildGranularity::ByWord,
+                    "lt" => TextBuildGranularity::ByCharacter,
+                    _ => TextBuildGranularity::ByParagraph,
+                };
+                let iv = it
+                    .find_child("tmAbs")
+                    .and_then(|t| t.attr_u32("val"))
+                    .or_else(|| {
+                        it.find_child("tmPct")
+                            .and_then(|t| t.attr_u32("val"))
+                            .map(|p| (p / 100).max(20))
+                    })
+                    .unwrap_or(80);
+                local_iter = (gran, iv);
+            }
+            for child in ct_lst.child_elements() {
+                collect_behaviors_in_subtree(
+                    child,
+                    *click_counter,
+                    trigger_spid,
+                    base_delay,
+                    local_iter,
+                    build_map,
+                    out,
+                );
+            }
+        }
+        return;
+    }
+
+    let next_delay = inherited_delay.saturating_add(own_delay);
+    if let Some(ct_lst) = ctn.and_then(|c| c.find_child("childTnLst")) {
+        for child in ct_lst.child_elements() {
+            collect_seq_steps(
+                child,
+                trigger_spid,
+                click_counter,
+                last_start_delay,
+                running_after_delay,
+                next_delay,
+                build_map,
+                out,
+            );
+        }
     }
 }
 
@@ -1388,15 +1574,17 @@ pub fn compile_smil_timing_element(timing_el: &XmlElement) -> CompiledSmilProgra
             if let Some(tsp) = trig_spid {
                 let mut channels = Vec::new();
                 let mut step_idx = 0usize;
+                let mut last_start = 0u32;
+                let mut running_after = 0u32;
                 if let Some(ct_lst) = seq_ctn.find_child("childTnLst") {
                     for par in ct_lst.child_elements() {
-                        step_idx += 1;
-                        collect_behaviors_in_subtree(
+                        collect_seq_steps(
                             par,
-                            step_idx,
                             Some(tsp),
+                            &mut step_idx,
+                            &mut last_start,
+                            &mut running_after,
                             0,
-                            (TextBuildGranularity::AllAtOnce, 0),
                             &prog.build_map,
                             &mut channels,
                         );
@@ -1406,37 +1594,75 @@ pub fn compile_smil_timing_element(timing_el: &XmlElement) -> CompiledSmilProgra
             }
         } else {
             let mut click_counter = 0usize;
+            let mut last_start = 0u32;
+            let mut running_after = 0u32;
             if let Some(ct_lst) = seq_ctn.find_child("childTnLst") {
                 for click_group in ct_lst.child_elements() {
-                    if let Some(inner_lst) = click_group
-                        .find_child("cTn")
-                        .and_then(|c| c.find_child("childTnLst"))
-                    {
-                        for effect_wrap in inner_lst.child_elements() {
-                            let ntype = effect_wrap
-                                .find_child("cTn")
-                                .and_then(|c| c.attr("nodeType"))
-                                .unwrap_or("clickEffect");
-                            if ntype == "clickEffect" || click_counter == 0 {
-                                click_counter += 1;
-                            }
-                            collect_behaviors_in_subtree(
-                                effect_wrap,
-                                click_counter,
-                                None,
-                                0,
-                                (TextBuildGranularity::AllAtOnce, 0),
-                                &prog.build_map,
-                                &mut prog.main_channels,
-                            );
-                        }
-                    }
+                    collect_seq_steps(
+                        click_group,
+                        None,
+                        &mut click_counter,
+                        &mut last_start,
+                        &mut running_after,
+                        0,
+                        &prog.build_map,
+                        &mut prog.main_channels,
+                    );
                 }
             }
             prog.main_click_steps = click_counter;
         }
     }
     prog
+}
+
+fn eval_channel_progress(
+    ch: &CompiledSmilChannel,
+    click_step: usize,
+    elapsed_ms_in_step: u32,
+) -> (f64, f64, bool) {
+    if ch.click_step < click_step {
+        let env_t = if ch.repeat_count.is_infinite() {
+            if ch.auto_reverse {
+                0.0
+            } else {
+                1.0
+            }
+        } else {
+            apply_smil_time_envelope(
+                1.0,
+                ch.accel_100k,
+                ch.decel_100k,
+                ch.auto_reverse,
+                ch.repeat_count,
+            )
+        };
+        return (1.0, env_t, true);
+    }
+    if elapsed_ms_in_step < ch.delay_ms {
+        return (0.0, 0.0, false);
+    }
+    let dt_ms = (elapsed_ms_in_step - ch.delay_ms) as f64;
+    let single_dur = (ch.duration_ms.max(1)) as f64;
+    if ch.repeat_count.is_infinite() {
+        let cycle_idx = (dt_ms / single_dur).floor() as u64;
+        let mut u = (dt_ms - (cycle_idx as f64) * single_dur) / single_dur;
+        if ch.auto_reverse && (cycle_idx % 2 == 1) {
+            u = 1.0 - u;
+        }
+        let env_t = apply_smil_time_envelope(u, ch.accel_100k, ch.decel_100k, false, 1.0);
+        return ((dt_ms / single_dur).min(1.0), env_t, true);
+    }
+    let cycles = if ch.auto_reverse {
+        (ch.repeat_count.max(1.0) * 2.0).max(2.0)
+    } else {
+        ch.repeat_count.max(1.0)
+    };
+    let total_dur = single_dur * cycles;
+    let raw_t = (dt_ms / total_dur).clamp(0.0, 1.0);
+    let env_t =
+        apply_smil_time_envelope(raw_t, ch.accel_100k, ch.decel_100k, ch.auto_reverse, cycles);
+    (raw_t, env_t, true)
 }
 
 pub fn evaluate_channels_at(
@@ -1454,26 +1680,26 @@ pub fn evaluate_channels_at(
                 ..EvaluatedShapeAnimState::default()
             });
         if ch.click_step > click_step {
-            if let SmilBehaviorOp::SetVisibility { visible: true } = ch.behavior {
-                entry.visible = false;
+            match ch.behavior {
+                SmilBehaviorOp::SetVisibility { visible: true }
+                | SmilBehaviorOp::EffectFilter { is_exit: false, .. } => {
+                    entry.visible = false;
+                }
+                _ => {}
             }
             continue;
         }
-        let local_t = if ch.click_step < click_step {
-            1.0
-        } else if elapsed_ms_in_step <= ch.delay_ms {
-            0.0
-        } else {
-            ((elapsed_ms_in_step - ch.delay_ms) as f64 / (ch.duration_ms.max(1) as f64))
-                .clamp(0.0, 1.0)
-        };
-        let env_t = apply_smil_time_envelope(
-            local_t,
-            ch.accel_100k,
-            ch.decel_100k,
-            ch.auto_reverse,
-            ch.repeat_count,
-        );
+        let (local_t, env_t, started) = eval_channel_progress(ch, click_step, elapsed_ms_in_step);
+        if !started {
+            match ch.behavior {
+                SmilBehaviorOp::SetVisibility { visible: true }
+                | SmilBehaviorOp::EffectFilter { is_exit: false, .. } => {
+                    entry.visible = false;
+                }
+                _ => {}
+            }
+            continue;
+        }
         let &(px, py, pw, ph) = shape_geometry_norm
             .get(&ch.shape_id)
             .unwrap_or(&(0.5, 0.5, 0.25, 0.20));
@@ -1484,8 +1710,51 @@ pub fn evaluate_channels_at(
 
         match ch.behavior {
             SmilBehaviorOp::SetVisibility { visible } => {
-                if local_t > 0.0 || ch.delay_ms == 0 {
+                if local_t > 0.0 || ch.delay_ms == 0 || elapsed_ms_in_step >= ch.delay_ms {
                     entry.visible = visible;
+                }
+            }
+            SmilBehaviorOp::EffectFilter {
+                is_exit,
+                ref filter,
+            } => {
+                let filt = filter.to_ascii_lowercase();
+                if is_exit {
+                    if local_t >= 1.0 && !ch.auto_reverse && !ch.repeat_count.is_infinite() {
+                        entry.visible = false;
+                    } else if env_t > 0.0 {
+                        entry.opacity = (entry.opacity * (1.0 - env_t)).clamp(0.0, 1.0);
+                    }
+                } else {
+                    entry.visible = true;
+                    if env_t < 1.0 {
+                        if filt.starts_with("slide") || filt.starts_with("fly") {
+                            let rem = 1.0 - env_t;
+                            let (dx, dy) = if filt.contains("right") {
+                                (0.35 * rem, 0.0)
+                            } else if filt.contains("up") || filt.contains("top") {
+                                (0.0, -0.35 * rem)
+                            } else if filt.contains("down") || filt.contains("bottom") {
+                                (0.0, 0.35 * rem)
+                            } else {
+                                (-0.35 * rem, 0.0)
+                            };
+                            entry.offset_dx_norm += dx;
+                            entry.offset_dy_norm += dy;
+                            entry.opacity =
+                                (entry.opacity * (env_t * 1.5).min(1.0)).clamp(0.0, 1.0);
+                        } else if filt.starts_with("box")
+                            || filt.starts_with("zoom")
+                            || filt.starts_with("circle")
+                        {
+                            let sc = 0.2 + 0.8 * env_t;
+                            entry.scale_x *= sc;
+                            entry.scale_y *= sc;
+                            entry.opacity = (entry.opacity * env_t).clamp(0.0, 1.0);
+                        } else {
+                            entry.opacity = (entry.opacity * env_t).clamp(0.0, 1.0);
+                        }
+                    }
                 }
             }
             SmilBehaviorOp::PropertyTrack {
