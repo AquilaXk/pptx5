@@ -302,10 +302,11 @@ impl GsubEngine {
             let in_len = rule.input_covs.len();
             let bt_len = rule.backtrack_covs.len();
             let la_len = rule.lookahead_covs.len();
-            if in_len == 0 || in_len > n {
+            if in_len == 0 || bt_len.saturating_add(in_len).saturating_add(la_len) > n {
                 continue;
             }
-            for pos in bt_len..=n.saturating_sub(in_len + la_len) {
+            let max_pos = n - in_len - la_len;
+            for pos in bt_len..=max_pos {
                 let mut ok = true;
                 for (bi, cov) in rule.backtrack_covs.iter().enumerate() {
                     // OpenType backtrack sequence is stored in reverse order from pos - 1 backwards.

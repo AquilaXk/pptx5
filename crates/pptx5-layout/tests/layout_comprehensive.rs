@@ -740,6 +740,61 @@ fn p1_6_contextual_gsub_gpos_marks_indic_and_arabic_diacritic_shaping() {
     let mut seq_nomatch = vec![10u16, 20, 99];
     assert_eq!(gsub.apply_contextual(&mut seq_nomatch), 0);
     assert_eq!(seq_nomatch, vec![10, 20, 99]);
+    // Short slices (n < bt_len + in_len + la_len) must never panic (including bt_len == 0).
+    assert_eq!(gsub.apply_contextual(&mut [20u16]), 0);
+    assert_eq!(gsub.apply_contextual(&mut [10u16, 20]), 0);
+
+    // Explicit bt_len=0, in_len=1, la_len=1 rule on a len-1 slice must never underflow/panic.
+    let mut gsub_la = vec![0u8; 200];
+    gsub_la[0..4].copy_from_slice(&[0x00, 0x01, 0x00, 0x00]);
+    gsub_la[4..6].copy_from_slice(&10u16.to_be_bytes());
+    gsub_la[6..8].copy_from_slice(&14u16.to_be_bytes());
+    gsub_la[8..10].copy_from_slice(&30u16.to_be_bytes());
+    gsub_la[14..16].copy_from_slice(&1u16.to_be_bytes());
+    gsub_la[16..20].copy_from_slice(b"calt");
+    gsub_la[20..22].copy_from_slice(&8u16.to_be_bytes());
+    gsub_la[24..26].copy_from_slice(&1u16.to_be_bytes());
+    gsub_la[26..28].copy_from_slice(&0u16.to_be_bytes());
+    gsub_la[30..32].copy_from_slice(&2u16.to_be_bytes());
+    gsub_la[32..34].copy_from_slice(&6u16.to_be_bytes());
+    gsub_la[34..36].copy_from_slice(&90u16.to_be_bytes());
+    gsub_la[36..38].copy_from_slice(&6u16.to_be_bytes());
+    gsub_la[40..42].copy_from_slice(&1u16.to_be_bytes());
+    gsub_la[42..44].copy_from_slice(&8u16.to_be_bytes());
+    // Subtable at 44 (Format 3): bt=0, in=1 (+22=66), la=1 (+28=72), subst=1 (0 -> lookup 1)
+    let sub_la = 44usize;
+    gsub_la[sub_la..sub_la + 2].copy_from_slice(&3u16.to_be_bytes());
+    gsub_la[sub_la + 2..sub_la + 4].copy_from_slice(&0u16.to_be_bytes()); // bt=0
+    gsub_la[sub_la + 4..sub_la + 6].copy_from_slice(&1u16.to_be_bytes()); // in=1
+    gsub_la[sub_la + 6..sub_la + 8].copy_from_slice(&22u16.to_be_bytes());
+    gsub_la[sub_la + 8..sub_la + 10].copy_from_slice(&1u16.to_be_bytes()); // la=1
+    gsub_la[sub_la + 10..sub_la + 12].copy_from_slice(&28u16.to_be_bytes());
+    gsub_la[sub_la + 12..sub_la + 14].copy_from_slice(&1u16.to_be_bytes()); // subst=1
+    gsub_la[sub_la + 14..sub_la + 16].copy_from_slice(&0u16.to_be_bytes());
+    gsub_la[sub_la + 16..sub_la + 18].copy_from_slice(&1u16.to_be_bytes());
+    for (off, gid) in [(66usize, 20u16), (72, 30)] {
+        gsub_la[off..off + 2].copy_from_slice(&1u16.to_be_bytes());
+        gsub_la[off + 2..off + 4].copy_from_slice(&1u16.to_be_bytes());
+        gsub_la[off + 4..off + 6].copy_from_slice(&gid.to_be_bytes());
+    }
+    gsub_la[120..122].copy_from_slice(&1u16.to_be_bytes());
+    gsub_la[124..126].copy_from_slice(&1u16.to_be_bytes());
+    gsub_la[126..128].copy_from_slice(&8u16.to_be_bytes());
+    gsub_la[128..130].copy_from_slice(&2u16.to_be_bytes());
+    gsub_la[130..132].copy_from_slice(&10u16.to_be_bytes());
+    gsub_la[132..134].copy_from_slice(&1u16.to_be_bytes());
+    gsub_la[134..136].copy_from_slice(&200u16.to_be_bytes());
+    gsub_la[138..140].copy_from_slice(&1u16.to_be_bytes());
+    gsub_la[140..142].copy_from_slice(&1u16.to_be_bytes());
+    gsub_la[142..144].copy_from_slice(&20u16.to_be_bytes());
+    let gsub_zero_bt = GsubEngine::parse(Arc::from(gsub_la), Some((0, 200)));
+    assert_eq!(gsub_zero_bt.contextual_rule_count(), 1);
+    let mut single_gid = vec![20u16];
+    assert_eq!(gsub_zero_bt.apply_contextual(&mut single_gid), 0);
+    assert_eq!(single_gid, vec![20]);
+    let mut pair_gid = vec![20u16, 30];
+    assert_eq!(gsub_zero_bt.apply_contextual(&mut pair_gid), 1);
+    assert_eq!(pair_gid, vec![200, 30]);
 
     // 4. Synthetic OpenType GPOS LookupType 4 (Mark-to-Base) Format 1
     // Base gid 50 anchor=(300, 700), Mark gid 80 anchor=(100, 550) => delta=(200, 150)
