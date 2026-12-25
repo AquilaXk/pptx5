@@ -19,10 +19,8 @@
 //! # Ok::<(), XmlError>(())
 //! ```
 
-/// OOXML schema child-element canonicalizer for ECMA-376 serialization order.
-pub mod schema_order;
-/// SWAR 64-bit accelerated XML byte scanners, entity decoders, and tag Bloom filters.
-pub mod swar_scan;
+mod schema_order;
+mod swar_scan;
 pub use schema_order::canonicalize_ooxml_element;
 pub use swar_scan::{
     byte_offset_to_line_col, decode_xml_entities_fast, parse_hex_rgb24_fast, parse_i64_fast,

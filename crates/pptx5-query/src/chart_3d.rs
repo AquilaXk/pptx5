@@ -1,14 +1,14 @@
 use crate::chart_compile::{
     emit_chart_label, emit_line_segment_primitive, emit_polyline_primitive, emit_rect_primitive,
-    series_primary_color, ChartPrimitive,
+    ChartPrimitive,
 };
 use crate::{ExplainPlan, TextQueryContext};
 use pptx5_geom::{ArenaPathRef, PathArena};
 use pptx5_layout::GlyphCacheKey;
 use pptx5_model::{
-    ArrowEndKind, Bar3DShape, BarGrouping, ChartPlotGroup, ChartSpaceModel, DashPreset, Emu,
-    FillStyle, NumFmtFormatter, OfPieKind, OfPieSplitType, RgbColor, SeriesFlags, StrokeStyle,
-    TextAlign, TextAnchor, TextVerticalMode, View3DSpec,
+    ArrowEndKind, Bar3DShape, ChartPlotGroup, ChartSpaceModel, DashPreset, Emu, FillStyle,
+    NumFmtFormatter, OfPieKind, OfPieSplitType, RgbColor, SeriesFlags, StrokeStyle, TextAlign,
+    TextAnchor, TextVerticalMode, View3DSpec,
 };
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -871,78 +871,6 @@ pub fn render_surface_3d_chart(
             }
         }
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn emit_3d_line_or_area_ribbon(
-    prims: &mut Vec<ChartPrimitive>,
-    arena: &mut PathArena,
-    proj: &ChartIsometricProjector,
-    pts_front: &[(f64, f64)],
-    baseline_y: f64,
-    z_layer: f64,
-    is_area: bool,
-    color: RgbColor,
-) {
-    if pts_front.len() < 2 {
-        return;
-    }
-    let z0 = z_layer;
-    let z1 = z_layer + 0.75;
-    let top_c = shade_rgb(color, 1.20);
-    let front_c = color;
-    let side_c = shade_rgb(color, 0.74);
-
-    for w in pts_front.windows(2) {
-        let f0 = proj.project(w[0].0, w[0].1, z0);
-        let f1 = proj.project(w[1].0, w[1].1, z0);
-        let b1 = proj.project(w[1].0, w[1].1, z1);
-        let b0 = proj.project(w[0].0, w[0].1, z1);
-        emit_polyline_primitive(
-            prims,
-            arena,
-            &[f0, f1, b1, b0],
-            false,
-            true,
-            FillStyle::solid_opaque(top_c),
-            None,
-        );
-    }
-
-    if is_area {
-        let last = *pts_front.last().unwrap_or(&pts_front[0]);
-        let r_top_f = proj.project(last.0, last.1, z0);
-        let r_top_b = proj.project(last.0, last.1, z1);
-        let r_bot_b = proj.project(last.0, baseline_y, z1);
-        let r_bot_f = proj.project(last.0, baseline_y, z0);
-        emit_polyline_primitive(
-            prims,
-            arena,
-            &[r_top_f, r_top_b, r_bot_b, r_bot_f],
-            false,
-            true,
-            FillStyle::solid_opaque(side_c),
-            None,
-        );
-
-        let mut poly = Vec::with_capacity(pts_front.len() + 2);
-        let first_x = pts_front[0].0;
-        poly.push(proj.project(first_x, baseline_y, z0));
-        for &(x, y) in pts_front {
-            poly.push(proj.project(x, y, z0));
-        }
-        poly.push(proj.project(last.0, baseline_y, z0));
-        emit_polyline_primitive(
-            prims,
-            arena,
-            &poly,
-            false,
-            true,
-            FillStyle::solid_opaque(front_c),
-            None,
-        );
-    }
-    let _ = (BarGrouping::Standard, series_primary_color);
 }
 
 #[cfg(test)]

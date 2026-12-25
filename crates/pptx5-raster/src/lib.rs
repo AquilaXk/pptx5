@@ -17,16 +17,12 @@
 //! # Ok::<(), OpcError>(())
 //! ```
 
-#[doc(hidden)]
-pub mod background_shader;
-#[doc(hidden)]
-pub mod blip_filters;
-#[doc(hidden)]
-pub mod canvas_svg_painter;
+mod background_shader;
+mod blip_filters;
+mod canvas_svg_painter;
 #[doc(hidden)]
 pub mod color_management;
-#[doc(hidden)]
-pub mod effects_pipeline;
+mod effects_pipeline;
 
 pub use color_management::{
     apply_bayer4x4_dither, compare_raster_surfaces, convert_working_space_to_srgb,
@@ -39,13 +35,11 @@ pub use canvas_svg_painter::{
     resample_rgba_image, sample_conic_gradient, sdf_capsule, sdf_rounded_rect, sdf_to_coverage_q8,
     ImageResampleFilter,
 };
-#[doc(hidden)]
-pub mod image_codecs;
+mod image_codecs;
 #[doc(hidden)]
 pub mod png_codec;
 mod scene_raster;
-#[doc(hidden)]
-pub mod shape3d_shader;
+mod shape3d_shader;
 #[doc(hidden)]
 pub mod swar_blend;
 #[doc(hidden)]

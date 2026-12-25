@@ -13,22 +13,14 @@
 //! assert!(ThemePalette::default().colors.contains_key("accent1"));
 //! ```
 
-#[doc(hidden)]
-pub mod affine;
-#[doc(hidden)]
-pub mod bitpack;
-#[doc(hidden)]
-pub mod chart;
-#[doc(hidden)]
-pub mod color_presets;
-#[doc(hidden)]
-pub mod fills_strokes;
-#[doc(hidden)]
-pub mod formula_eval;
-#[doc(hidden)]
-pub mod numfmt;
-#[doc(hidden)]
-pub mod scene3d;
+mod affine;
+mod bitpack;
+mod chart;
+mod color_presets;
+mod fills_strokes;
+mod formula_eval;
+mod numfmt;
+mod scene3d;
 
 pub use formula_eval::{CellCoord, CellRange, ChartSheetGrid};
 pub use scene3d::{
@@ -38,16 +30,12 @@ pub use scene3d::{
     PresetMaterialType, Rotation3D, ThreeDProperties, ALL_12_BEVEL_PRESETS, ALL_15_MATERIALS,
     ALL_27_LIGHT_RIGS, ALL_62_PRESET_CAMERAS,
 };
-#[doc(hidden)]
-pub mod omath;
+mod omath;
 #[doc(hidden)]
 pub mod predefined_table_styles;
-#[doc(hidden)]
-pub mod table_smartart;
-#[doc(hidden)]
-pub mod text_style;
-#[doc(hidden)]
-pub mod theme_cascade;
+mod table_smartart;
+mod text_style;
+mod theme_cascade;
 
 pub use theme_cascade::{
     dark_inverted_color_map, default_ooxml_color_map, delta_e_2000,

@@ -22,12 +22,6 @@ pub const fn has_zero_byte_mask(word: u64) -> u64 {
     !(lo | word | MASK_7F) & HI_BITS
 }
 
-/// Returns a bitmask with the MSB (0x80) set in every byte lane of `word` equal to `target`.
-#[inline(always)]
-pub const fn eq_byte_mask(word: u64, target: u8) -> u64 {
-    has_zero_byte_mask(word ^ splat_byte(target))
-}
-
 /// Converts a SWAR MSB-mask into the lowest matching byte offset (0..=7) on little-endian
 /// and big-endian platforms alike.
 #[inline(always)]

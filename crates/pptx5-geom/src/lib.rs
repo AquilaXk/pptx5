@@ -16,29 +16,22 @@
 //! # Ok::<(), GeomError>(())
 //! ```
 
-#[doc(hidden)]
-pub mod arena;
-#[doc(hidden)]
-pub mod custom_geom;
-#[doc(hidden)]
-pub mod extrusion3d;
-#[doc(hidden)]
-pub mod mesh3d_pipeline;
-#[doc(hidden)]
-pub mod path_ops;
+mod arena;
+mod custom_geom;
+mod extrusion3d;
+mod mesh3d_pipeline;
+mod path_ops;
 
 pub use mesh3d_pipeline::{
     build_regular_polygon, extrude_and_shade_polygon_3d, triangulate_polygon_ear_clipping, Mat4,
     Material3D, ProjectedShadedTriangle, Vec3,
 };
-#[doc(hidden)]
-pub mod preset_id;
+mod preset_id;
 pub(crate) mod presets_3d_arcs_callouts;
 pub(crate) mod presets_arrows;
 pub(crate) mod presets_flowchart;
 pub(crate) mod presets_rects_polys;
-#[doc(hidden)]
-pub mod text_warps;
+mod text_warps;
 
 pub use arena::{
     ArenaPathRef, CmdOpcode, FlattenedContour, PackedCmd, PathArena, SubpathBuilder, SubpathFlags,

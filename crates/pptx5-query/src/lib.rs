@@ -14,24 +14,18 @@
 //! assert!(!query.projection.has(Projection::TEXT));
 //! ```
 
-#[doc(hidden)]
-pub mod chart_3d;
-#[doc(hidden)]
-pub mod chart_analytics;
+mod chart_3d;
+mod chart_analytics;
 #[doc(hidden)]
 pub mod chart_compile;
-#[doc(hidden)]
-pub mod chart_layout;
+mod chart_layout;
 #[doc(hidden)]
 pub mod cost_optimizer;
-#[doc(hidden)]
-pub mod spatial_exec;
-#[doc(hidden)]
-pub mod table_compile;
+mod spatial_exec;
+mod table_compile;
 
 pub use spatial_exec::{SpatialQueryExecution, SpatialSlideIndex};
-#[doc(hidden)]
-pub mod text_search;
+mod text_search;
 
 pub use chart_compile::compile_chart_node;
 pub use chart_layout::{

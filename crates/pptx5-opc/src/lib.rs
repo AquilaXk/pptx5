@@ -18,10 +18,9 @@
 //! ```
 
 pub(crate) mod deflate_pure;
-/// OLE 1.0 Native stream and CFBF Compound File Binary container codec.
+#[doc(hidden)]
 pub mod ole_package;
-/// Structural OPC package relationship and content-type validator.
-pub mod package_validator;
+mod package_validator;
 pub use ole_package::{
     build_cfbf_ole10_container, extract_cfbf_ole10_payload, synthesize_ole_icon_rgba,
     unwrap_ole10_native_stream, wrap_ole10_native_stream, DecodedOle10Payload, OleObjectKind,

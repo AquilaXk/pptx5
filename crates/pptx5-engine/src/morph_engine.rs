@@ -283,14 +283,6 @@ impl MotionPathSampler {
     }
 }
 
-/// Morph matching granularity (`p159:morph option="byObject|byWord|byChar"`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MorphGranularity {
-    ByObject,
-    ByWord,
-    ByChar,
-}
-
 /// Descriptor for a slide shape participating in a `p159:morph` transition.
 #[derive(Debug, Clone)]
 pub struct MorphShapeItem {

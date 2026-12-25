@@ -25,44 +25,28 @@
 //! # Ok::<(), EngineError>(())
 //! ```
 
-#[doc(hidden)]
-pub mod accessibility_search;
-#[doc(hidden)]
-pub mod animation_transition;
+mod accessibility_search;
+mod animation_transition;
 
 pub use accessibility_search::{
     audit_presentation_accessibility, export_presentation_markdown_outline, A11yFinding,
     A11ySeverity, AccessibilityAuditReport, Bm25SearchHit, SlideBm25Index,
 };
 pub use pptx5_layout::{HeaderFooterVisibility, SharedFontDb, SlideFieldContext};
-#[doc(hidden)]
-pub mod authoring;
-#[doc(hidden)]
-pub mod chart_authoring;
-#[doc(hidden)]
-pub mod dom_groups;
-#[doc(hidden)]
-pub mod dom_masters;
-#[doc(hidden)]
-pub mod dom_placeholders;
-#[doc(hidden)]
-pub mod html_player;
-#[doc(hidden)]
-pub mod modern_parts;
-#[doc(hidden)]
-pub mod odp_exporter;
-#[doc(hidden)]
-pub mod pdf_exporter;
-#[doc(hidden)]
-pub mod pdf_vector_writer;
-#[doc(hidden)]
-pub mod presentation_parts;
-#[doc(hidden)]
-pub mod smil_runtime;
-#[doc(hidden)]
-pub mod speaker_script;
-#[doc(hidden)]
-pub mod table_authoring;
+mod authoring;
+mod chart_authoring;
+mod dom_groups;
+mod dom_masters;
+mod dom_placeholders;
+mod html_player;
+mod modern_parts;
+mod odp_exporter;
+mod pdf_exporter;
+mod pdf_vector_writer;
+mod presentation_parts;
+mod smil_runtime;
+mod speaker_script;
+mod table_authoring;
 #[doc(hidden)]
 pub mod transitions_52;
 pub use html_player::HtmlPlayerExportOptions;
@@ -83,22 +67,15 @@ pub use animation_transition::{
     AnimFilterKind, AnimPresetClass, SlideAnimEffect, SlideTimingTimeline, SlideTransitionSpec,
     TransitionDir, TransitionKind,
 };
-#[doc(hidden)]
-pub mod dx;
-#[doc(hidden)]
-pub mod dx_builder;
-#[doc(hidden)]
-pub mod incremental;
-#[doc(hidden)]
-pub mod morph_engine;
+mod dx;
+mod dx_builder;
+mod incremental;
+mod morph_engine;
 mod session_edit;
 mod session_resolve;
-#[doc(hidden)]
-pub mod svg_writer;
-#[doc(hidden)]
-pub mod template_merge;
-#[doc(hidden)]
-pub mod xlsx_sync;
+mod svg_writer;
+mod template_merge;
+mod xlsx_sync;
 mod xml_builders;
 pub(crate) use xml_builders::{
     append_slide_relationship, find_shape_recursive_mut, find_shape_recursive_ref,
