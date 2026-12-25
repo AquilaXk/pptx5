@@ -168,6 +168,7 @@ pub struct LayoutCseStats {
 
 struct ShapedToken {
     display_ch: char,
+    ligature_extra_text: Option<String>,
     brk: BreakClassBits,
     metrics: ResolvedGlyphMetrics,
     font_size_emu: f64,
@@ -486,6 +487,7 @@ fn shape_and_wrap_paragraphs(
                 );
                 tokens.push(ShapedToken {
                     display_ch: '\n',
+                    ligature_extra_text: None,
                     brk: BreakClassBits(BreakClassBits::HARD_BR),
                     metrics: m,
                     font_size_emu: base_sz,
@@ -515,6 +517,7 @@ fn shape_and_wrap_paragraphs(
                 let adv = shaped_mb.width_emu;
                 tokens.push(ShapedToken {
                     display_ch: '\u{FFFC}',
+                    ligature_extra_text: None,
                     brk: BreakClassBits(0),
                     metrics: m,
                     font_size_emu: base_sz,
@@ -677,6 +680,7 @@ fn shape_and_wrap_paragraphs(
 
                 tokens.push(ShapedToken {
                     display_ch: disp_ch,
+                    ligature_extra_text: None,
                     brk,
                     metrics,
                     font_size_emu: eff_sz_emu,
@@ -743,6 +747,16 @@ fn shape_and_wrap_paragraphs(
                             if let Some((lig_gid, consumed)) =
                                 fonts.substitute_ligature_gsub(fid, &rem_gids)
                             {
+                                let drop_n = (consumed - 1).min(seg_len - k - 1);
+                                let mut extra = String::with_capacity(drop_n);
+                                for dropped in
+                                    &tokens[seg_start + k + 1..seg_start + k + 1 + drop_n]
+                                {
+                                    extra.push(dropped.display_ch);
+                                    if let Some(ref nested) = dropped.ligature_extra_text {
+                                        extra.push_str(nested);
+                                    }
+                                }
                                 let tok = &mut tokens[seg_start + k];
                                 tok.metrics = fonts.metrics_for_glyph_id(fid, lig_gid, tok.metrics);
                                 if vert_mode != TextVerticalMode::WordArtVert {
@@ -751,7 +765,11 @@ fn shape_and_wrap_paragraphs(
                                         + tracking_emu_run)
                                         .max(0.0);
                                 }
-                                let drop_n = (consumed - 1).min(seg_len - k - 1);
+                                if !extra.is_empty() {
+                                    tok.ligature_extra_text
+                                        .get_or_insert_with(String::new)
+                                        .push_str(&extra);
+                                }
                                 tokens.drain(seg_start + k + 1..seg_start + k + 1 + drop_n);
                                 seg_len -= drop_n;
                             }
@@ -1552,6 +1570,9 @@ fn emit_positioned_layout(
                 } else {
                     tok.display_ch
                 });
+                if let Some(ref extra) = tok.ligature_extra_text {
+                    active_span_text.push_str(extra);
+                }
 
                 pen_x += tok_adv;
             }

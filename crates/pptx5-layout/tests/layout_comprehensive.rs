@@ -1073,4 +1073,8 @@ fn end_to_end_layout_applies_opentype_contextual_gsub_and_ligatures_from_font_ta
         layout_liga.glyphs[0].path_ref, layout_ref_w.glyphs[0].path_ref,
         "ligature glyph must use target 'W' path_ref"
     );
+    assert_eq!(
+        layout_liga.svg_spans[0].text, "XY",
+        "ligature glyph collapse must preserve original searchable text 'XY'"
+    );
 }
