@@ -187,7 +187,7 @@ jobs:
         run: |
           cargo build --release -p pptx5-cli --bin pptx5_cli --locked
           mkdir -p ci_bench_out
-          ./target/release/pptx5_cli bench --json 10 > ci_bench_out/bench.json
+          ./target/release/pptx5_cli bench --json 11 > ci_bench_out/bench.json
           cat ci_bench_out/bench.json
           python3 scripts/check_bench_regression.py --measured ci_bench_out/bench.json
           python3 - <<'PY'

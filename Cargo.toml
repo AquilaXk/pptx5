@@ -16,7 +16,7 @@ exclude = ["fuzz"]
 resolver = "2"
 
 [workspace.package]
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 rust-version = "1.80"
 license = "MIT OR Apache-2.0"
@@ -28,16 +28,16 @@ keywords = ["pptx", "presentationml", "ooxml", "ecma-376", "slides"]
 categories = ["parsing", "rendering", "encoding"]
 
 [workspace.dependencies]
-pptx5-opc = { path = "crates/pptx5-opc", version = "0.7.0" }
-pptx5-xml = { path = "crates/pptx5-xml", version = "0.7.0" }
-pptx5-geom = { path = "crates/pptx5-geom", version = "0.7.0" }
-pptx5-model = { path = "crates/pptx5-model", version = "0.7.0" }
-pptx5-layout = { path = "crates/pptx5-layout", version = "0.7.0" }
-pptx5-query = { path = "crates/pptx5-query", version = "0.7.0" }
-pptx5-raster = { path = "crates/pptx5-raster", version = "0.7.0" }
-pptx5-engine = { path = "crates/pptx5-engine", version = "0.7.0" }
-pptx5-wasm = { path = "crates/pptx5-wasm", version = "0.7.0" }
-pptx5 = { path = "crates/pptx5", version = "0.7.0" }
+pptx5-opc = { path = "crates/pptx5-opc", version = "0.8.0" }
+pptx5-xml = { path = "crates/pptx5-xml", version = "0.8.0" }
+pptx5-geom = { path = "crates/pptx5-geom", version = "0.8.0" }
+pptx5-model = { path = "crates/pptx5-model", version = "0.8.0" }
+pptx5-layout = { path = "crates/pptx5-layout", version = "0.8.0" }
+pptx5-query = { path = "crates/pptx5-query", version = "0.8.0" }
+pptx5-raster = { path = "crates/pptx5-raster", version = "0.8.0" }
+pptx5-engine = { path = "crates/pptx5-engine", version = "0.8.0" }
+pptx5-wasm = { path = "crates/pptx5-wasm", version = "0.8.0" }
+pptx5 = { path = "crates/pptx5", version = "0.8.0" }
 
 [workspace.lints.rust]
 unexpected_cfgs = "warn"

@@ -194,6 +194,50 @@ PY
 GIT_BASELINE_REF="$(resolve_git_baseline)"
 GIT_BASELINE_SHA="$(git rev-parse "${GIT_BASELINE_REF}^{commit}")"
 
+# SemVer governance guard: verify docs/api/semver-baseline.txt version boundary matches
+# Cargo.toml [workspace.package].version AND is documented in CHANGELOG.md (no silent resets).
+verify_semver_governance_policy() {
+  python3 - "${BASELINE_FILE}" <<'PY'
+import pathlib, re, sys
+
+baseline_path = pathlib.Path(sys.argv[1])
+cargo_toml = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
+m_ver = re.search(r'^\[workspace\.package\][\s\S]*?^version\s*=\s*"([^"]+)"', cargo_toml, flags=re.M)
+if not m_ver:
+    sys.stderr.write("ERROR: could not read [workspace.package].version from Cargo.toml\n")
+    sys.exit(1)
+ws_ver = m_ver.group(1)
+
+changelog_path = pathlib.Path("CHANGELOG.md")
+if not changelog_path.is_file():
+    sys.stderr.write("ERROR: CHANGELOG.md is missing\n")
+    sys.exit(1)
+changelog = changelog_path.read_text(encoding="utf-8")
+if not re.search(rf"^## \[{re.escape(ws_ver)}\]", changelog, flags=re.M):
+    sys.stderr.write(
+        f"ERROR: workspace version {ws_ver} has no matching '## [{ws_ver}]' entry in CHANGELOG.md\n"
+    )
+    sys.exit(1)
+
+if baseline_path.is_file():
+    base_txt = baseline_path.read_text(encoding="utf-8")
+    m_bv = re.search(r"^#\s*baseline-version:\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$", base_txt, flags=re.M)
+    if not m_bv:
+        sys.stderr.write(
+            f"ERROR: {baseline_path} must declare '# baseline-version: X.Y.Z' matching a documented CHANGELOG.md entry\n"
+        )
+        sys.exit(1)
+    base_ver = m_bv.group(1)
+    if not re.search(rf"^## \[{re.escape(base_ver)}\]", changelog, flags=re.M):
+        sys.stderr.write(
+            f"ERROR: {baseline_path} baseline-version {base_ver} is not documented in CHANGELOG.md (silent baseline reset forbidden)\n"
+        )
+        sys.exit(1)
+    print(f"SEMVER_GOVERNANCE_POLICY=PASS workspace_version={ws_ver} baseline_version={base_ver}")
+PY
+}
+verify_semver_governance_policy
+
 if [[ "${PRINT_PLAN}" -eq 1 ]]; then
   echo "SEMVER_PLAN crates=${#CRATES[@]} release_type=${RELEASE_TYPE} git_baseline_ref=${GIT_BASELINE_REF} git_baseline_sha=${GIT_BASELINE_SHA}"
 fi

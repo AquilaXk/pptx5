@@ -1,6 +1,6 @@
 {
   "name": "pptx5-web",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Pure-Rust ECMA-376 PresentationML (.pptx) local WASM Studio, WebGPU/Canvas2D sinks, React/Vue/CustomElement adapters, and host office shell MessagePort embed runtime",
   "author": "AquilaXk",
