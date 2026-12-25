@@ -1,0 +1,42 @@
+[package]
+name = "pptx5-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pptx5-opc = { path = "../crates/pptx5-opc" }
+pptx5-xml = { path = "../crates/pptx5-xml" }
+pptx5-engine = { path = "../crates/pptx5-engine" }
+
+[[bin]]
+name = "fuzz_opc_package"
+path = "fuzz_targets/fuzz_opc_package.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_xml_parse_roundtrip"
+path = "fuzz_targets/fuzz_xml_parse_roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_pptx_decode"
+path = "fuzz_targets/fuzz_pptx_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_layout_render"
+path = "fuzz_targets/fuzz_layout_render.rs"
+test = false
+doc = false
+bench = false

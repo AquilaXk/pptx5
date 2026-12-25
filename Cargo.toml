@@ -12,6 +12,7 @@ members = [
     "crates/pptx5",
     "crates/pptx5-cli",
 ]
+exclude = ["fuzz"]
 resolver = "2"
 
 [workspace.package]
