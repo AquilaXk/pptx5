@@ -1,0 +1,80 @@
+name: Rendering / Visual Bug
+description: Report a slide layout, shape, SmartArt, chart, animation, typography, or pixel-parity defect in pptx5.
+title: "[Visual]: "
+labels: ["bug", "visual-parity", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template to report slide layout shifts, missing glyphs, broken shapes/tables/charts, or visual differences across PNG, SVG, PDF, HTML Player, or WASM outputs.
+        (렌더링 깨짐, 도형·표·차트·폰트 오차, 시각적 불일치 버그 제보용 템플릿입니다. 한국어·영어 모두 환영합니다.)
+
+  - type: dropdown
+    id: format
+    attributes:
+      label: Source Format
+      description: Input presentation format being rendered.
+      options:
+        - OOXML PresentationML (.pptx)
+        - Presentation Template / Macro-Enabled (.potx / .ppsx / .pptm)
+        - ODP / Converted Presentation
+    validations:
+      required: true
+
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Affected Output / Backend
+      description: Where does the visual discrepancy appear?
+      options:
+        - PNG (4x4 MSAA rasterizer)
+        - SVG (vector export)
+        - PDF Vector Export
+        - HTML5 / SMIL Player
+        - WASM / Local Web Studio (web/)
+        - Native CLI vs. WASM Parity
+    validations:
+      required: true
+
+  - type: input
+    id: version_env
+    attributes:
+      label: pptx5 Version, OS & Fonts
+      description: Version/commit SHA, OS, and `PPTX5_FONT_DIR` / installed fonts.
+      placeholder: "pptx5 0.7.0 / Ubuntu 24.04 / bundled OFL fonts"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Command
+      description: Exact command used to render or compare slides.
+      placeholder: |
+        ```bash
+        PPTX5_FONT_DIR=assets/fonts pptx5_cli render sample.pptx 0 out.png out.svg 96
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: visual_details
+    attributes:
+      label: Expected vs. Actual Visual Result
+      description: Describe the visual defect and drag-and-drop non-confidential comparison screenshots or diff PNGs below.
+      placeholder: |
+        **Expected:** Rounded callout shape and gradient fill render inside slide bounds.
+        **Actual:** Text clips on the right edge (pixel mismatch: 3.2%).
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Verification Checklist
+      description: Do not upload confidential or copyrighted presentations.
+      options:
+        - label: I confirmed this reproduces on the latest commit on `main` (or latest release).
+          required: true
+        - label: I attached non-confidential screenshots or a minimal `.pptx` sample demonstrating the visual bug.
+          required: false
