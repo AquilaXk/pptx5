@@ -494,8 +494,9 @@ pub fn parse_graphic_frame(
             .map(RawSceneNode::Table);
     }
 
-    if uri.ends_with("/chart")
-        || uri.contains("chartEx")
+    let uri_low = uri.to_ascii_lowercase();
+    if uri_low.ends_with("/chart")
+        || uri_low.contains("chartex")
         || g_data.find_child("chart").is_some()
         || g_data.find_child("chartEx").is_some()
     {

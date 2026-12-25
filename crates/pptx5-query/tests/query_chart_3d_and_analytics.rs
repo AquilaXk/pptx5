@@ -409,6 +409,9 @@ fn chart_compile_chartex_waterfall_treemap_funnel_and_stock_families() {
         PlotKind::Waterfall,
         PlotKind::Treemap,
         PlotKind::Funnel,
+        PlotKind::Sunburst,
+        PlotKind::BoxWhisker,
+        PlotKind::Histogram { bin_count: Some(5) },
         PlotKind::Stock,
     ] {
         let model = build_chart_model(kind, true, false);

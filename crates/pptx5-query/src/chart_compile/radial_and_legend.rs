@@ -714,59 +714,7 @@ pub(super) fn render_treemap_or_funnel(
         return;
     }
 
-    let mut items: Vec<(usize, f64)> = yv
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &v)| if v > 0.0 { Some((i, v)) } else { None })
-        .collect();
-    items.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    if items.is_empty() {
-        return;
-    }
-
-    fn subdivide_treemap(
-        slice: &[(usize, f64)],
-        x: f64,
-        y: f64,
-        w: f64,
-        h: f64,
-        out: &mut Vec<(usize, f64, f64, f64, f64)>,
-    ) {
-        if slice.is_empty() || w <= 1.0 || h <= 1.0 {
-            return;
-        }
-        if slice.len() == 1 {
-            out.push((slice[0].0, x, y, w, h));
-            return;
-        }
-        let total: f64 = slice.iter().map(|p| p.1).sum();
-        if total <= 1e-12 {
-            return;
-        }
-        let mut acc = 0.0f64;
-        let mut split = 1usize;
-        for (i, item) in slice[..slice.len() - 1].iter().enumerate() {
-            acc += item.1;
-            split = i + 1;
-            if acc >= total * 0.5 {
-                break;
-            }
-        }
-        let left_sum: f64 = slice[..split].iter().map(|p| p.1).sum();
-        let ratio = (left_sum / total).clamp(0.05, 0.95);
-        if w >= h {
-            let w1 = w * ratio;
-            subdivide_treemap(&slice[..split], x, y, w1, h, out);
-            subdivide_treemap(&slice[split..], x + w1, y, w - w1, h, out);
-        } else {
-            let h1 = h * ratio;
-            subdivide_treemap(&slice[..split], x, y, w, h1, out);
-            subdivide_treemap(&slice[split..], x, y + h1, w, h - h1, out);
-        }
-    }
-
-    let mut rects = Vec::with_capacity(items.len());
-    subdivide_treemap(&items, px0, py0, pw, ph, &mut rects);
+    let tiles = crate::chart_layout::compute_squarified_treemap(yv, px0, py0, pw, ph);
     let border_st = StrokeStyle {
         color: lt1,
         alpha: 255,
@@ -775,7 +723,9 @@ pub(super) fn render_treemap_or_funnel(
         head_end: ArrowEndKind::None,
         tail_end: ArrowEndKind::None,
     };
-    for (orig_idx, rx, ry, rw, rh) in rects {
+    for tile in tiles {
+        let orig_idx = tile.index;
+        let (rx, ry, rw, rh) = (tile.x, tile.y, tile.w, tile.h);
         *points_compiled += 1;
         if need_fill_stroke {
             emit_rect_primitive(
@@ -804,6 +754,583 @@ pub(super) fn render_treemap_or_funnel(
                 ],
                 (900, true, lt1),
                 (TextAlign::Left, TextAnchor::Top, TextVerticalMode::Horz),
+                (text_ctx, arena, glyph_cse, explain),
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_sunburst_chart(
+    model: &ChartSpaceModel,
+    pg: &ChartPlotGroup,
+    px0: f64,
+    py0: f64,
+    pw: f64,
+    ph: f64,
+    palette: &[RgbColor; 6],
+    _dk1: RgbColor,
+    lt1: RgbColor,
+    need_fill_stroke: bool,
+    need_text: bool,
+    text_ctx: &mut Option<&mut TextQueryContext<'_>>,
+    arena: &mut PathArena,
+    glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
+    prims: &mut Vec<ChartPrimitive>,
+    points_compiled: &mut usize,
+    explain: &mut ExplainPlan,
+) {
+    let Some(ser) = pg.series.first() else {
+        return;
+    };
+    let yv = model.arena.values_of(ser.y_slice);
+    let cats = model.arena.categories_of(ser.cat_slice);
+    if yv.is_empty() {
+        return;
+    }
+
+    // Build hierarchical SunburstNode tree from `"Parent / Child"` category paths (or flat leaves).
+    let mut roots: Vec<crate::chart_layout::SunburstNode> = Vec::new();
+    for (i, &v) in yv.iter().enumerate() {
+        if v <= 0.0 || !v.is_finite() {
+            continue;
+        }
+        let raw_cat = cats
+            .get(i)
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .unwrap_or_else(|| format!("Item {}", i + 1));
+        let parts: Vec<&str> = raw_cat
+            .split(" / ")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.len() <= 1 {
+            roots.push(crate::chart_layout::SunburstNode {
+                label: raw_cat,
+                value: v,
+                children: Vec::new(),
+            });
+        } else {
+            fn insert_path(
+                nodes: &mut Vec<crate::chart_layout::SunburstNode>,
+                parts: &[&str],
+                val: f64,
+            ) {
+                if parts.len() == 1 {
+                    nodes.push(crate::chart_layout::SunburstNode {
+                        label: parts[0].to_string(),
+                        value: val,
+                        children: Vec::new(),
+                    });
+                    return;
+                }
+                let head = parts[0];
+                if let Some(existing) = nodes.iter_mut().find(|n| n.label == head) {
+                    insert_path(&mut existing.children, &parts[1..], val);
+                } else {
+                    let mut child_vec = Vec::new();
+                    insert_path(&mut child_vec, &parts[1..], val);
+                    nodes.push(crate::chart_layout::SunburstNode {
+                        label: head.to_string(),
+                        value: 0.0,
+                        children: child_vec,
+                    });
+                }
+            }
+            insert_path(&mut roots, &parts, v);
+        }
+    }
+
+    let cx = px0 + pw * 0.5;
+    let cy = py0 + ph * 0.5;
+    let max_r = (pw.min(ph) * 0.46).max(63_500.0);
+    let arcs = crate::chart_layout::compute_sunburst_arcs(&roots, max_r);
+    let border_st = StrokeStyle {
+        color: lt1,
+        alpha: 255,
+        width: Emu(15_875),
+        dash: DashPreset::Solid,
+        head_end: ArrowEndKind::None,
+        tail_end: ArrowEndKind::None,
+    };
+
+    let mut root_color_idx = 0usize;
+    let mut last_top_end = f64::NEG_INFINITY;
+    for arc in &arcs {
+        *points_compiled += 1;
+        if arc.depth == 0 {
+            if arc.start_rad >= last_top_end - 1e-6 && last_top_end.is_finite() {
+                root_color_idx += 1;
+            }
+            last_top_end = arc.end_rad;
+        }
+        let base_clr = palette[root_color_idx % 6];
+        let fill_clr = if arc.depth == 0 {
+            base_clr
+        } else {
+            let tint = (100_000 - (arc.depth as i32 * 18_000)).clamp(35_000, 100_000);
+            base_clr.apply_tint(tint)
+        };
+        let sweep = (arc.end_rad - arc.start_rad).max(0.01);
+        let segs = ((sweep / 0.14).ceil() as usize).clamp(4, 48);
+        if need_fill_stroke {
+            let sub_start = arena.mark_shape_start();
+            let mut sb = arena.begin_subpath(SubpathFlags::norm());
+            for s in 0..=segs {
+                let ang = arc.start_rad + sweep * ((s as f64) / (segs as f64));
+                let x = cx + arc.outer_r * ang.cos();
+                let y = cy + arc.outer_r * ang.sin();
+                if s == 0 {
+                    sb.move_to(x, y);
+                } else {
+                    sb.line_to(x, y);
+                }
+            }
+            for s in (0..=segs).rev() {
+                let ang = arc.start_rad + sweep * ((s as f64) / (segs as f64));
+                let x = cx + arc.inner_r * ang.cos();
+                let y = cy + arc.inner_r * ang.sin();
+                sb.line_to(x, y);
+            }
+            sb.close();
+            sb.finish();
+            let pref = arena.finish_shape(sub_start);
+            prims.push(ChartPrimitive::Path {
+                path_ref: pref,
+                fill: FillStyle::solid_opaque(fill_clr),
+                stroke: Some(border_st),
+            });
+        }
+        if need_text && sweep > 0.28 && (arc.outer_r - arc.inner_r) > 95_250.0 {
+            let mid_ang = 0.5 * (arc.start_rad + arc.end_rad);
+            let mid_r = 0.5 * (arc.inner_r + arc.outer_r);
+            let lx = cx + mid_r * mid_ang.cos();
+            let ly = cy + mid_r * mid_ang.sin();
+            let box_w = (mid_r * sweep * 0.85).clamp(160_000.0, 950_000.0);
+            let box_h = ((arc.outer_r - arc.inner_r) * 0.65).clamp(95_250.0, 260_000.0);
+            emit_chart_label(
+                prims,
+                &arc.label,
+                [
+                    (lx - box_w * 0.5) as i64,
+                    (ly - box_h * 0.5) as i64,
+                    box_w as i64,
+                    box_h as i64,
+                ],
+                (850, arc.depth == 0, lt1),
+                (
+                    TextAlign::Center,
+                    TextAnchor::Middle,
+                    TextVerticalMode::Horz,
+                ),
+                (text_ctx, arena, glyph_cse, explain),
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_box_whisker_chart(
+    model: &ChartSpaceModel,
+    pg: &ChartPlotGroup,
+    px0: f64,
+    py0: f64,
+    pw: f64,
+    ph: f64,
+    label_font_100pt: u32,
+    palette: &[RgbColor; 6],
+    dk1: RgbColor,
+    need_fill_stroke: bool,
+    need_text: bool,
+    text_ctx: &mut Option<&mut TextQueryContext<'_>>,
+    arena: &mut PathArena,
+    glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
+    prims: &mut Vec<ChartPrimitive>,
+    points_compiled: &mut usize,
+    explain: &mut ExplainPlan,
+) {
+    // Group samples by category (if repeated categories exist in single series) or per series.
+    let mut groups: Vec<(String, Vec<f64>, RgbColor)> = Vec::new();
+    if pg.series.len() == 1 {
+        let ser = &pg.series[0];
+        let cats = model.arena.categories_of(ser.cat_slice);
+        let yv = model.arena.values_of(ser.y_slice);
+        let mut by_cat: Vec<(String, Vec<f64>)> = Vec::new();
+        for (i, &v) in yv.iter().enumerate() {
+            if !v.is_finite() {
+                continue;
+            }
+            let key = cats
+                .get(i)
+                .filter(|s| !s.is_empty())
+                .cloned()
+                .unwrap_or_else(|| ser.name.clone());
+            if let Some((_, bucket)) = by_cat.iter_mut().find(|(k, _)| k == &key) {
+                bucket.push(v);
+            } else {
+                by_cat.push((key, vec![v]));
+            }
+        }
+        let has_grouped_cats = by_cat.len() < yv.len() && by_cat.iter().any(|(_, b)| b.len() >= 2);
+        if has_grouped_cats {
+            for (gi, (label, vals)) in by_cat.into_iter().enumerate() {
+                groups.push((label, vals, palette[gi % 6]));
+            }
+        } else {
+            let all_vals: Vec<f64> = yv.iter().copied().filter(|v| v.is_finite()).collect();
+            groups.push((
+                ser.name.clone(),
+                all_vals,
+                series_primary_color(ser, palette, 0),
+            ));
+        }
+    } else {
+        for (si, ser) in pg.series.iter().enumerate() {
+            let vals: Vec<f64> = model
+                .arena
+                .values_of(ser.y_slice)
+                .iter()
+                .copied()
+                .filter(|v| v.is_finite())
+                .collect();
+            groups.push((
+                ser.name.clone(),
+                vals,
+                series_primary_color(ser, palette, si),
+            ));
+        }
+    }
+
+    let stats_list: Vec<(String, crate::chart_layout::BoxWhiskerStats, RgbColor)> = groups
+        .into_iter()
+        .filter_map(|(lbl, vals, clr)| {
+            crate::chart_layout::compute_box_whisker_stats(&vals).map(|st| (lbl, st, clr))
+        })
+        .collect();
+    if stats_list.is_empty() {
+        return;
+    }
+
+    let mut dmin = f64::INFINITY;
+    let mut dmax = f64::NEG_INFINITY;
+    for (_, st, _) in &stats_list {
+        dmin = dmin.min(st.whisker_low);
+        dmax = dmax.max(st.whisker_high);
+        for &o in &st.outliers {
+            dmin = dmin.min(o);
+            dmax = dmax.max(o);
+        }
+    }
+    let y_scale = compute_nice_scale(dmin, dmax, false, None, None, None, true);
+    let inner_x = px0 + (pw * 0.08).max(160_000.0);
+    let inner_w = (pw - (inner_x - px0)).max(150_000.0);
+    let inner_h = (ph * 0.86).max(150_000.0);
+    let grid_st = StrokeStyle {
+        color: RgbColor {
+            r: 217,
+            g: 217,
+            b: 217,
+        },
+        alpha: 255,
+        width: Emu(9_525),
+        dash: DashPreset::Solid,
+        head_end: ArrowEndKind::None,
+        tail_end: ArrowEndKind::None,
+    };
+    let to_y = |v: f64| py0 + inner_h * (1.0 - y_scale.norm(v));
+
+    for tick in y_scale.ticks() {
+        let ty = to_y(tick);
+        if need_fill_stroke {
+            emit_line_segment_primitive(prims, arena, inner_x, ty, inner_x + inner_w, ty, grid_st);
+        }
+        if need_text {
+            let lbl = format_tick_number(tick, false);
+            emit_chart_label(
+                prims,
+                &lbl,
+                [
+                    px0 as i64,
+                    (ty - 80_000.0) as i64,
+                    (inner_x - px0 - 25_400.0).max(60_000.0) as i64,
+                    160_000,
+                ],
+                (label_font_100pt, false, dk1),
+                (TextAlign::Right, TextAnchor::Middle, TextVerticalMode::Horz),
+                (text_ctx, arena, glyph_cse, explain),
+            );
+        }
+    }
+
+    let n = stats_list.len();
+    let slot_w = inner_w / (n as f64);
+    let box_w = (slot_w * 0.48).clamp(90_000.0, 900_000.0);
+    let cap_w = box_w * 0.55;
+
+    for (i, (label, st, clr)) in stats_list.iter().enumerate() {
+        *points_compiled += 1 + st.outliers.len();
+        let cx = inner_x + ((i as f64) + 0.5) * slot_w;
+        let y_q1 = to_y(st.q1);
+        let y_q3 = to_y(st.q3);
+        let y_med = to_y(st.median);
+        let y_mean = to_y(st.mean);
+        let y_wlo = to_y(st.whisker_low);
+        let y_whi = to_y(st.whisker_high);
+        let dark_stroke = StrokeStyle {
+            color: RgbColor {
+                r: (clr.r / 2).max(20),
+                g: (clr.g / 2).max(20),
+                b: (clr.b / 2).max(20),
+            },
+            alpha: 255,
+            width: Emu(19_050),
+            dash: DashPreset::Solid,
+            head_end: ArrowEndKind::None,
+            tail_end: ArrowEndKind::None,
+        };
+        if need_fill_stroke {
+            // Vertical whisker stems + horizontal caps
+            emit_line_segment_primitive(prims, arena, cx, y_whi, cx, y_q3, dark_stroke);
+            emit_line_segment_primitive(prims, arena, cx, y_q1, cx, y_wlo, dark_stroke);
+            emit_line_segment_primitive(
+                prims,
+                arena,
+                cx - cap_w * 0.5,
+                y_whi,
+                cx + cap_w * 0.5,
+                y_whi,
+                dark_stroke,
+            );
+            emit_line_segment_primitive(
+                prims,
+                arena,
+                cx - cap_w * 0.5,
+                y_wlo,
+                cx + cap_w * 0.5,
+                y_wlo,
+                dark_stroke,
+            );
+            // IQR box [Q3..Q1]
+            let bx_top = y_q3.min(y_q1);
+            let bx_h = (y_q1 - y_q3).abs().max(19_050.0);
+            emit_rect_primitive(
+                prims,
+                arena,
+                [cx - box_w * 0.5, bx_top, box_w, bx_h],
+                FillStyle::Solid {
+                    color: *clr,
+                    alpha: 215,
+                },
+                Some(dark_stroke),
+            );
+            // Median horizontal divider
+            emit_line_segment_primitive(
+                prims,
+                arena,
+                cx - box_w * 0.5,
+                y_med,
+                cx + box_w * 0.5,
+                y_med,
+                dark_stroke,
+            );
+            // Mean cross marker
+            let mr = (box_w * 0.14).clamp(25_400.0, 63_500.0);
+            emit_line_segment_primitive(
+                prims,
+                arena,
+                cx - mr,
+                y_mean - mr,
+                cx + mr,
+                y_mean + mr,
+                dark_stroke,
+            );
+            emit_line_segment_primitive(
+                prims,
+                arena,
+                cx - mr,
+                y_mean + mr,
+                cx + mr,
+                y_mean - mr,
+                dark_stroke,
+            );
+            // Outlier circle markers
+            for &ov in &st.outliers {
+                emit_marker_primitive(
+                    prims,
+                    arena,
+                    (cx, to_y(ov)),
+                    mr * 0.85,
+                    (MarkerSymbol::Circle, i),
+                    FillStyle::solid_opaque(*clr),
+                    Some(dark_stroke),
+                );
+            }
+        }
+        if need_text {
+            emit_chart_label(
+                prims,
+                label,
+                [
+                    (inner_x + (i as f64) * slot_w) as i64,
+                    (py0 + inner_h + 25_400.0) as i64,
+                    slot_w as i64,
+                    (ph - inner_h - 25_400.0).max(120_000.0) as i64,
+                ],
+                (label_font_100pt, false, dk1),
+                (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
+                (text_ctx, arena, glyph_cse, explain),
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_histogram_chart(
+    model: &ChartSpaceModel,
+    pg: &ChartPlotGroup,
+    explicit_bins: Option<u16>,
+    px0: f64,
+    py0: f64,
+    pw: f64,
+    ph: f64,
+    label_font_100pt: u32,
+    palette: &[RgbColor; 6],
+    dk1: RgbColor,
+    need_fill_stroke: bool,
+    need_text: bool,
+    text_ctx: &mut Option<&mut TextQueryContext<'_>>,
+    arena: &mut PathArena,
+    glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
+    prims: &mut Vec<ChartPrimitive>,
+    points_compiled: &mut usize,
+    explain: &mut ExplainPlan,
+) {
+    let Some(ser) = pg.series.first() else {
+        return;
+    };
+    let vals: Vec<f64> = model
+        .arena
+        .values_of(ser.y_slice)
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .collect();
+    if vals.is_empty() {
+        return;
+    }
+
+    let vmin = vals.iter().copied().fold(f64::INFINITY, f64::min);
+    let vmax = vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let n_bins = explicit_bins
+        .map(|b| (b as usize).clamp(2, 32))
+        .unwrap_or_else(|| {
+            // Sturges rule: ceil(log2(n)) + 1, clamped to 3..=12
+            (((vals.len() as f64).log2().ceil() as usize) + 1).clamp(3, 12)
+        });
+    let span = (vmax - vmin).max(1e-6);
+    let bin_w = span / (n_bins as f64);
+    let mut counts = vec![0usize; n_bins];
+    for &v in &vals {
+        let mut bi = ((v - vmin) / bin_w).floor() as isize;
+        if bi < 0 {
+            bi = 0;
+        }
+        if bi as usize >= n_bins {
+            bi = (n_bins - 1) as isize;
+        }
+        counts[bi as usize] += 1;
+    }
+
+    let max_cnt = counts.iter().copied().max().unwrap_or(1) as f64;
+    let y_scale = compute_nice_scale(0.0, max_cnt, true, Some(0.0), None, None, false);
+    let inner_x = px0 + (pw * 0.08).max(160_000.0);
+    let inner_w = (pw - (inner_x - px0)).max(150_000.0);
+    let inner_h = (ph * 0.84).max(150_000.0);
+    let to_y = |v: f64| py0 + inner_h * (1.0 - y_scale.norm(v));
+    let grid_st = StrokeStyle {
+        color: RgbColor {
+            r: 217,
+            g: 217,
+            b: 217,
+        },
+        alpha: 255,
+        width: Emu(9_525),
+        dash: DashPreset::Solid,
+        head_end: ArrowEndKind::None,
+        tail_end: ArrowEndKind::None,
+    };
+
+    for tick in y_scale.ticks() {
+        let ty = to_y(tick);
+        if need_fill_stroke {
+            emit_line_segment_primitive(prims, arena, inner_x, ty, inner_x + inner_w, ty, grid_st);
+        }
+        if need_text {
+            let lbl = format_tick_number(tick, false);
+            emit_chart_label(
+                prims,
+                &lbl,
+                [
+                    px0 as i64,
+                    (ty - 80_000.0) as i64,
+                    (inner_x - px0 - 25_400.0).max(60_000.0) as i64,
+                    160_000,
+                ],
+                (label_font_100pt, false, dk1),
+                (TextAlign::Right, TextAnchor::Middle, TextVerticalMode::Horz),
+                (text_ctx, arena, glyph_cse, explain),
+            );
+        }
+    }
+
+    let bar_clr = series_primary_color(ser, palette, 0);
+    let bar_border = StrokeStyle {
+        color: RgbColor::WHITE,
+        alpha: 255,
+        width: Emu(12_700),
+        dash: DashPreset::Solid,
+        head_end: ArrowEndKind::None,
+        tail_end: ArrowEndKind::None,
+    };
+    let col_w = inner_w / (n_bins as f64);
+    let y0_px = to_y(0.0);
+    let stride =
+        crate::chart_layout::compute_adaptive_tick_stride(n_bins, inner_w, 10, label_font_100pt);
+
+    for (bi, &cnt) in counts.iter().enumerate() {
+        *points_compiled += 1;
+        let bx = inner_x + (bi as f64) * col_w;
+        let by = to_y(cnt as f64);
+        let bh = (y0_px - by).max(0.0);
+        if need_fill_stroke && bh > 1.0 {
+            emit_rect_primitive(
+                prims,
+                arena,
+                [bx, by, col_w, bh],
+                FillStyle::solid_opaque(bar_clr),
+                Some(bar_border),
+            );
+        }
+        if need_text && (bi % stride == 0) {
+            let lo = vmin + (bi as f64) * bin_w;
+            let hi = lo + bin_w;
+            let lbl = format!(
+                "[{}, {}]",
+                format_tick_number(lo, false),
+                format_tick_number(hi, false)
+            );
+            emit_chart_label(
+                prims,
+                &lbl,
+                [
+                    bx as i64,
+                    (py0 + inner_h + 25_400.0) as i64,
+                    (col_w * (stride as f64)) as i64,
+                    (ph - inner_h - 25_400.0).max(120_000.0) as i64,
+                ],
+                ((label_font_100pt * 85) / 100, false, dk1),
+                (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
                 (text_ctx, arena, glyph_cse, explain),
             );
         }

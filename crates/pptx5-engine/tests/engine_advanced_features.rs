@@ -354,3 +354,274 @@ fn speaker_notes_masters_hyperlink_audit_and_single_framebuffer_editor_work_end_
     session.delete_slide(0).expect("delete");
     assert_eq!(session.slide_count(), 1);
 }
+
+fn compile_chart_for_test(model: &pptx5_model::ChartSpaceModel) -> pptx5_layout::CompiledChart {
+    use pptx5_geom::PathArena;
+    use pptx5_layout::FontRegistry;
+    use pptx5_model::{default_ooxml_color_map, Affine2D, ThemePalette};
+    use pptx5_query::{
+        compile_chart_node, ExplainPlan, PhysicalAccessPath, Projection, SceneQuery,
+        TextQueryContext,
+    };
+    use std::collections::HashMap;
+
+    let theme = ThemePalette::default();
+    let cmap = default_ooxml_color_map();
+    let mut fonts = FontRegistry::new();
+    let mut arena = PathArena::with_capacity(256, 4096);
+    let mut glyph_cse = HashMap::new();
+    let mut explain = ExplainPlan {
+        access_path: PhysicalAccessPath::SequentialZOrderScan,
+        projection: Projection::FULL_RENDER,
+        selectivity: 1.0,
+        estimated_cost: 0.0,
+        total_leaf_candidates: 0,
+        groups_visited: 0,
+        groups_pruned_by_bbox: 0,
+        leaves_skipped_in_pruned_groups: 0,
+        leaves_pruned_by_flags: 0,
+        leaves_pruned_by_bbox: 0,
+        inheritance_short_circuits: 0,
+        inheritance_parent_lookups: 0,
+        geom_cse_compiles: 0,
+        geom_cse_hits: 0,
+        geom_skipped_by_projection: 0,
+        glyph_cse_compiles: 0,
+        glyph_cse_hits: 0,
+        positioned_glyphs: 0,
+        text_skipped_by_projection: 0,
+        table_cells_compiled: 0,
+        table_cells_pruned_by_viewport: 0,
+        tables_skipped_by_projection: 0,
+        chart_points_compiled: 0,
+        chart_points_pruned_by_viewport: 0,
+        charts_skipped_by_projection: 0,
+        output_rows: 0,
+    };
+    let mut tctx_inner = TextQueryContext {
+        slide_number: 1,
+        default_text_style: None,
+        master_tx_styles: None,
+        slide_rels: None,
+        chart_models: None,
+        table_styles: None,
+        theme: Some(&theme),
+        color_map: Some(&cmap),
+        theme_minor_font: "Carlito",
+        theme_major_font: "Carlito",
+        fonts: &mut fonts,
+    };
+    let mut tctx = Some(&mut tctx_inner);
+    let q = SceneQuery::full_render();
+    compile_chart_node(
+        model,
+        ((5_486_400, 3_657_600), &Affine2D::IDENTITY),
+        &q,
+        &mut tctx,
+        &mut arena,
+        &mut glyph_cse,
+        &mut explain,
+    )
+}
+
+#[test]
+fn all_73_xl_chart_types_author_parse_and_compile_end_to_end() {
+    use pptx5_engine::{
+        build_bubble_chart_document_73, build_category_chart_document_73,
+        build_xy_chart_document_73, BubbleChartData, CategoryChartData, CategorySeriesAuthor,
+        ChartAuthorLayoutOpts, XlChartType, XyChartData, XL_CHART_TYPE_ALL_73,
+    };
+    use pptx5_model::{default_ooxml_color_map, parse_chart_space_xml, ThemePalette};
+    use pptx5_query::ChartPrimitive;
+
+    assert_eq!(XL_CHART_TYPE_ALL_73.len(), 73);
+    let theme = ThemePalette::default();
+    let cmap = default_ooxml_color_map();
+    let opts = ChartAuthorLayoutOpts::default();
+
+    let mk_ser = |name: &str, vals: &[f64]| CategorySeriesAuthor {
+        name: name.to_string(),
+        values: vals.iter().copied().map(Some).collect(),
+        color: None,
+        number_format: None,
+        show_data_labels: false,
+    };
+    let cat_data = CategoryChartData::new(vec![
+        "Q1".to_string(),
+        "Q2".to_string(),
+        "Q3".to_string(),
+        "Q4".to_string(),
+    ])
+    .add_series(mk_ser("High", &[40.0, 52.0, 48.0, 65.0]))
+    .add_series(mk_ser("Low", &[20.0, 28.0, 25.0, 35.0]))
+    .add_series(mk_ser("Close", &[32.0, 44.0, 39.0, 55.0]))
+    .add_series(mk_ser("Open", &[28.0, 36.0, 31.0, 47.0]));
+    let xy_data = XyChartData::new().add_series(
+        "XY",
+        vec![(1.0, 10.0), (2.0, 25.0), (3.0, 18.0), (4.0, 36.0)],
+        None,
+    );
+    let bubble_data = BubbleChartData::new().add_series(
+        "Bubbles",
+        vec![(1.0, 10.0, 5.0), (2.0, 22.0, 12.0), (3.5, 18.0, 8.0)],
+        None,
+    );
+
+    for ct in XL_CHART_TYPE_ALL_73 {
+        let doc = if matches!(ct, XlChartType::Bubble | XlChartType::Bubble3DEffect) {
+            build_bubble_chart_document_73(ct, &bubble_data, &opts)
+        } else if matches!(
+            ct,
+            XlChartType::XYScatter
+                | XlChartType::XYScatterLines
+                | XlChartType::XYScatterLinesNoMarkers
+                | XlChartType::XYScatterSmooth
+                | XlChartType::XYScatterSmoothNoMarkers
+        ) {
+            build_xy_chart_document_73(ct, &xy_data, &opts)
+        } else {
+            build_category_chart_document_73(ct, &cat_data, &opts)
+        };
+
+        let model = parse_chart_space_xml(&doc.root, &theme, &cmap)
+            .unwrap_or_else(|| panic!("parse_chart_space_xml failed for {:?}", ct));
+        let compiled = compile_chart_for_test(&model);
+        let path_cnt = compiled
+            .primitives
+            .iter()
+            .filter(|p| matches!(p, ChartPrimitive::Path { .. }))
+            .count();
+        assert!(
+            path_cnt >= 2,
+            "XlChartType {:?} compiled only {} path primitives",
+            ct,
+            path_cnt
+        );
+    }
+}
+
+#[test]
+fn chartex_all_6_modern_xml_types_and_dtable_flags_parse_and_compile() {
+    use pptx5_model::{default_ooxml_color_map, parse_chart_space_xml, ChartFlags, ThemePalette};
+    use pptx5_query::ChartPrimitive;
+    use pptx5_xml::parse_xml;
+
+    let theme = ThemePalette::default();
+    let cmap = default_ooxml_color_map();
+
+    let chartex_cases: &[(&str, &str)] = &[
+        (
+            "waterfall",
+            r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+              <cx:chartData><cx:data id="0">
+                <cx:strDim type="cat"><cx:lvl ptCount="4"><cx:pt idx="0">Start</cx:pt><cx:pt idx="1">Rev</cx:pt><cx:pt idx="2">Cost</cx:pt><cx:pt idx="3">Net</cx:pt></cx:lvl></cx:strDim>
+                <cx:numDim type="val"><cx:lvl ptCount="4"><cx:pt idx="0">100</cx:pt><cx:pt idx="1">45</cx:pt><cx:pt idx="2">-30</cx:pt><cx:pt idx="3">115</cx:pt></cx:lvl></cx:numDim>
+              </cx:data></cx:chartData>
+              <cx:chart><cx:title><cx:tx><cx:txData><cx:v>Cash Bridge</cx:v></cx:txData></cx:tx></cx:title>
+                <cx:plotArea><cx:plotAreaRegion><cx:series layoutId="waterfall"><cx:dataId val="0"/><cx:layoutPr><cx:subtotals><cx:idx val="3"/></cx:subtotals></cx:layoutPr></cx:series></cx:plotAreaRegion></cx:plotArea>
+              </cx:chart></cx:chartSpace>"#,
+        ),
+        (
+            "funnel",
+            r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+              <cx:chartData><cx:data id="0">
+                <cx:strDim type="cat"><cx:lvl ptCount="4"><cx:pt idx="0">Leads</cx:pt><cx:pt idx="1">Qualified</cx:pt><cx:pt idx="2">Proposal</cx:pt><cx:pt idx="3">Closed</cx:pt></cx:lvl></cx:strDim>
+                <cx:numDim type="val"><cx:lvl ptCount="4"><cx:pt idx="0">1000</cx:pt><cx:pt idx="1">420</cx:pt><cx:pt idx="2">180</cx:pt><cx:pt idx="3">65</cx:pt></cx:lvl></cx:numDim>
+              </cx:data></cx:chartData>
+              <cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="funnel"><cx:dataId val="0"/></cx:series></cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>"#,
+        ),
+        (
+            "treemap",
+            r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+              <cx:chartData><cx:data id="0">
+                <cx:strDim type="cat"><cx:lvl ptCount="4"><cx:pt idx="0">Core</cx:pt><cx:pt idx="1">Edge</cx:pt><cx:pt idx="2">Cloud</cx:pt><cx:pt idx="3">Services</cx:pt></cx:lvl></cx:strDim>
+                <cx:numDim type="val"><cx:lvl ptCount="4"><cx:pt idx="0">50</cx:pt><cx:pt idx="1">30</cx:pt><cx:pt idx="2">15</cx:pt><cx:pt idx="3">5</cx:pt></cx:lvl></cx:numDim>
+              </cx:data></cx:chartData>
+              <cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="treemap"><cx:dataId val="0"/></cx:series></cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>"#,
+        ),
+        (
+            "sunburst",
+            r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+              <cx:chartData><cx:data id="0">
+                <cx:strDim type="cat">
+                  <cx:lvl ptCount="4"><cx:pt idx="0">Q1</cx:pt><cx:pt idx="1">Q2</cx:pt><cx:pt idx="2">Q3</cx:pt><cx:pt idx="3">Q4</cx:pt></cx:lvl>
+                  <cx:lvl ptCount="4"><cx:pt idx="0">H1</cx:pt><cx:pt idx="1">H1</cx:pt><cx:pt idx="2">H2</cx:pt><cx:pt idx="3">H2</cx:pt></cx:lvl>
+                </cx:strDim>
+                <cx:numDim type="val"><cx:lvl ptCount="4"><cx:pt idx="0">25</cx:pt><cx:pt idx="1">35</cx:pt><cx:pt idx="2">20</cx:pt><cx:pt idx="3">40</cx:pt></cx:lvl></cx:numDim>
+              </cx:data></cx:chartData>
+              <cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="sunburst"><cx:dataId val="0"/></cx:series></cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>"#,
+        ),
+        (
+            "boxWhisker",
+            r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+              <cx:chartData><cx:data id="0">
+                <cx:strDim type="cat"><cx:lvl ptCount="8"><cx:pt idx="0">A</cx:pt><cx:pt idx="1">A</cx:pt><cx:pt idx="2">A</cx:pt><cx:pt idx="3">A</cx:pt><cx:pt idx="4">B</cx:pt><cx:pt idx="5">B</cx:pt><cx:pt idx="6">B</cx:pt><cx:pt idx="7">B</cx:pt></cx:lvl></cx:strDim>
+                <cx:numDim type="val"><cx:lvl ptCount="8"><cx:pt idx="0">10</cx:pt><cx:pt idx="1">14</cx:pt><cx:pt idx="2">18</cx:pt><cx:pt idx="3">45</cx:pt><cx:pt idx="4">20</cx:pt><cx:pt idx="5">25</cx:pt><cx:pt idx="6">30</cx:pt><cx:pt idx="7">32</cx:pt></cx:lvl></cx:numDim>
+              </cx:data></cx:chartData>
+              <cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="boxWhisker"><cx:dataId val="0"/></cx:series></cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>"#,
+        ),
+        (
+            "histogram",
+            r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+              <cx:chartData><cx:data id="0">
+                <cx:numDim type="val"><cx:lvl ptCount="10"><cx:pt idx="0">12</cx:pt><cx:pt idx="1">14</cx:pt><cx:pt idx="2">15</cx:pt><cx:pt idx="3">21</cx:pt><cx:pt idx="4">23</cx:pt><cx:pt idx="5">27</cx:pt><cx:pt idx="6">31</cx:pt><cx:pt idx="7">34</cx:pt><cx:pt idx="8">42</cx:pt><cx:pt idx="9">48</cx:pt></cx:lvl></cx:numDim>
+              </cx:data></cx:chartData>
+              <cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="clusteredColumn"><cx:dataId val="0"/></cx:series></cx:plotAreaRegion><cx:axis id="1"><cx:catScaling><cx:binning><cx:binCount val="4"/></cx:binning></cx:catScaling></cx:axis></cx:plotArea></cx:chart></cx:chartSpace>"#,
+        ),
+    ];
+
+    for &(label, xml) in chartex_cases {
+        let doc = parse_xml(xml).expect("parse chartex xml");
+        let model = parse_chart_space_xml(&doc.root, &theme, &cmap)
+            .unwrap_or_else(|| panic!("parse_chart_space_xml failed on {}", label));
+        let compiled = compile_chart_for_test(&model);
+        let path_cnt = compiled
+            .primitives
+            .iter()
+            .filter(|p| matches!(p, ChartPrimitive::Path { .. }))
+            .count();
+        assert!(
+            path_cnt >= 4,
+            "ChartEx '{}' emitted only {} paths",
+            label,
+            path_cnt
+        );
+    }
+
+    let dtable_full_xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">
+      <c:chart><c:plotArea>
+        <c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>
+          <c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>Sales</c:v></c:tx>
+            <c:cat><c:strLit><c:ptCount val="2"/><c:pt idx="0"><c:v>Q1</c:v></c:pt><c:pt idx="1"><c:v>Q2</c:v></c:pt></c:strLit></c:cat>
+            <c:val><c:numLit><c:ptCount val="2"/><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>25</c:v></c:pt></c:numLit></c:val>
+          </c:ser>
+        </c:barChart>
+        <c:dTable><c:showHorzBorder val="1"/><c:showVertBorder val="1"/><c:showOutline val="1"/><c:showKeys val="1"/></c:dTable>
+      </c:plotArea><c:legend><c:legendPos val="b"/></c:legend></c:chart></c:chartSpace>"#;
+    let dtable_minimal_xml = dtable_full_xml
+        .replace(
+            r#"<c:showHorzBorder val="1"/>"#,
+            r#"<c:showHorzBorder val="0"/>"#,
+        )
+        .replace(
+            r#"<c:showVertBorder val="1"/>"#,
+            r#"<c:showVertBorder val="0"/>"#,
+        )
+        .replace(r#"<c:showKeys val="1"/>"#, r#"<c:showKeys val="0"/>"#);
+
+    let full_model =
+        parse_chart_space_xml(&parse_xml(dtable_full_xml).unwrap().root, &theme, &cmap).unwrap();
+    let min_model =
+        parse_chart_space_xml(&parse_xml(dtable_minimal_xml).unwrap().root, &theme, &cmap).unwrap();
+    assert!(full_model.flags.has(ChartFlags::SHOW_DATA_TABLE));
+    assert!(full_model.flags.has(ChartFlags::DATA_TABLE_KEYS));
+    assert!(!min_model.flags.has(ChartFlags::DATA_TABLE_KEYS));
+    let full_c = compile_chart_for_test(&full_model);
+    let min_c = compile_chart_for_test(&min_model);
+    assert!(
+        full_c.primitives.len() > min_c.primitives.len(),
+        "disabling dTable borders/keys must emit fewer primitives ({} vs {})",
+        full_c.primitives.len(),
+        min_c.primitives.len()
+    );
+}

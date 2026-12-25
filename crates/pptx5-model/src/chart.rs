@@ -30,6 +30,14 @@ impl ChartFlags {
     pub const SHOW_DATA_TABLE: u16 = 1 << 4;
     /// Plot only visible worksheet cells (`c:plotVisOnly`).
     pub const PLOT_VIS_ONLY: u16 = 1 << 5;
+    /// Show horizontal cell borders inside `c:dTable` (`c:showHorzBorder`).
+    pub const DATA_TABLE_HORZ_BORDER: u16 = 1 << 6;
+    /// Show vertical cell borders inside `c:dTable` (`c:showVertBorder`).
+    pub const DATA_TABLE_VERT_BORDER: u16 = 1 << 7;
+    /// Show outer frame outline around `c:dTable` (`c:showOutline`).
+    pub const DATA_TABLE_OUTLINE: u16 = 1 << 8;
+    /// Show series legend key swatches inside `c:dTable` (`c:showKeys`).
+    pub const DATA_TABLE_KEYS: u16 = 1 << 9;
 
     /// Returns `true` when the specified chart flag bit is set.
     #[inline(always)]
@@ -394,6 +402,11 @@ pub enum PlotKind {
     Waterfall,
     Treemap,
     Funnel,
+    Sunburst,
+    BoxWhisker,
+    Histogram {
+        bin_count: Option<u16>,
+    },
     Bar3D {
         horizontal: bool,
         grouping: BarGrouping,
@@ -1069,6 +1082,30 @@ fn parse_manual_layout(layout_el: Option<&XmlElement>) -> Option<ManualLayoutNor
     }
 }
 
+fn extract_chartex_text(
+    parent: &XmlElement,
+    theme: &ThemePalette,
+    color_map: &BTreeMap<String, String>,
+) -> Option<ExtractedRichText> {
+    if let Some(res) = extract_rich_or_v_text(parent, theme, color_map) {
+        return Some(res);
+    }
+    let tx = if parent.local_name() == "tx" {
+        parent
+    } else {
+        parent.find_child("tx")?
+    };
+    if let Some(tx_data) = tx.find_child("txData") {
+        if let Some(v) = tx_data.find_child("v") {
+            let s = v.text_content().trim().to_string();
+            if !s.is_empty() {
+                return Some((s, None, None, None));
+            }
+        }
+    }
+    None
+}
+
 fn parse_chartex_space_xml(
     root: &XmlElement,
     theme: &ThemePalette,
@@ -1083,7 +1120,15 @@ fn parse_chartex_space_xml(
             let mut vals = Vec::new();
             for dim in d_el.child_elements() {
                 if dim.local_name() == "strDim" {
-                    if let Some(lvl) = dim.find_child("lvl") {
+                    // ChartEx hierarchical charts (Sunburst / Treemap) may have multiple `<cx:lvl>`
+                    // levels ordered from leaf (first) to root (last); compose as `"Parent / Child"`.
+                    let lvls: Vec<&XmlElement> = dim
+                        .child_elements()
+                        .filter(|e| e.local_name() == "lvl")
+                        .collect();
+                    let mut max_n = 0usize;
+                    let mut per_lvl: Vec<Vec<String>> = Vec::with_capacity(lvls.len());
+                    for lvl in &lvls {
                         let cnt = lvl.attr_u32("ptCount").unwrap_or(0) as usize;
                         let mut pts = Vec::new();
                         for pt in lvl.child_elements().filter(|e| e.local_name() == "pt") {
@@ -1096,11 +1141,28 @@ fn parse_chartex_space_xml(
                         let n = cnt
                             .min(MAX_CHART_POINTS)
                             .max(pts.iter().map(|p| p.0 + 1).max().unwrap_or(0));
-                        cats = vec![String::new(); n];
+                        max_n = max_n.max(n);
+                        let mut row = vec![String::new(); n];
                         for (i, s) in pts {
-                            if i < cats.len() {
-                                cats[i] = s;
+                            if i < row.len() {
+                                row[i] = s;
                             }
+                        }
+                        per_lvl.push(row);
+                    }
+                    if per_lvl.len() == 1 {
+                        cats = per_lvl.remove(0);
+                    } else if per_lvl.len() > 1 {
+                        cats = Vec::with_capacity(max_n);
+                        for i in 0..max_n {
+                            // Reverse so outer (parent) level precedes leaf level.
+                            let mut parts = Vec::new();
+                            for row in per_lvl.iter().rev() {
+                                if let Some(s) = row.get(i).filter(|s| !s.is_empty()) {
+                                    parts.push(s.as_str());
+                                }
+                            }
+                            cats.push(parts.join(" / "));
                         }
                     }
                 } else if dim.local_name() == "numDim" {
@@ -1137,7 +1199,7 @@ fn parse_chartex_space_xml(
     let chart_el = root.find_child("chart")?;
     let title = chart_el
         .find_child("title")
-        .and_then(|t| extract_rich_or_v_text(t, theme, color_map))
+        .and_then(|t| extract_chartex_text(t, theme, color_map))
         .map(|(text, sz, bold, color)| ChartTitleModel {
             text,
             font_size_hundredths_pt: sz.unwrap_or(1400),
@@ -1161,9 +1223,30 @@ fn parse_chartex_space_xml(
         _ => LegendPos::Top,
     };
 
-    let region = chart_el
-        .find_child("plotArea")
-        .and_then(|pa| pa.find_child("plotAreaRegion"))?;
+    let plot_area_el = chart_el.find_child("plotArea")?;
+    let mut hist_bin_count: Option<u16> = None;
+    for ax in plot_area_el
+        .child_elements()
+        .filter(|e| e.local_name() == "axis")
+    {
+        if let Some(cat_sc) = ax.find_child("catScaling") {
+            let _ = cat_sc;
+        }
+        if let Some(binning) = ax
+            .find_child("catScaling")
+            .and_then(|c| c.find_child("binning"))
+            .or_else(|| ax.find_child("binning"))
+        {
+            if let Some(bc) = binning
+                .find_child("binCount")
+                .and_then(|b| b.attr_u32("val"))
+            {
+                hist_bin_count = Some(bc.clamp(2, 64) as u16);
+            }
+        }
+    }
+
+    let region = plot_area_el.find_child("plotAreaRegion")?;
     let mut plots = Vec::new();
     for (s_idx, ser_el) in region
         .child_elements()
@@ -1171,9 +1254,24 @@ fn parse_chartex_space_xml(
         .enumerate()
     {
         let layout_id = ser_el.attr("layoutId").unwrap_or("waterfall");
+        let lp = ser_el.find_child("layoutPr");
+        let ser_bin_count = lp
+            .and_then(|l| l.find_child("binning"))
+            .and_then(|b| b.find_child("binCount"))
+            .and_then(|c| c.attr_u32("val"))
+            .map(|v| v.clamp(2, 64) as u16)
+            .or(hist_bin_count);
         let kind = match layout_id {
             "treemap" => PlotKind::Treemap,
             "funnel" => PlotKind::Funnel,
+            "sunburst" => PlotKind::Sunburst,
+            "boxWhisker" => PlotKind::BoxWhisker,
+            "histogram" | "clusteredColumn" => PlotKind::Histogram {
+                bin_count: ser_bin_count,
+            },
+            "paretoLine" => PlotKind::Line {
+                grouping: BarGrouping::Standard,
+            },
             _ => PlotKind::Waterfall,
         };
         let did = ser_el
@@ -1194,7 +1292,7 @@ fn parse_chartex_space_xml(
             });
 
         let mut subtotal_indices = Vec::new();
-        if let Some(lp) = ser_el.find_child("layoutPr") {
+        if let Some(lp) = lp {
             if let Some(subs) = lp.find_child("subtotals") {
                 for idx_el in subs.child_elements().filter(|e| e.local_name() == "idx") {
                     if let Some(iv) = idx_el.attr_u32("val") {
@@ -1213,13 +1311,16 @@ fn parse_chartex_space_xml(
         }
         let (fill, stroke, _) =
             parse_sp_pr_fill_stroke(ser_el.find_child("spPr"), theme, color_map);
-        let name = extract_rich_or_v_text(ser_el, theme, color_map)
+        let name = extract_chartex_text(ser_el, theme, color_map)
             .map(|t| t.0)
             .unwrap_or_else(|| format!("Series {}", s_idx + 1));
 
         plots.push(ChartPlotGroup {
             kind,
-            vary_colors: matches!(kind, PlotKind::Treemap | PlotKind::Funnel),
+            vary_colors: matches!(
+                kind,
+                PlotKind::Treemap | PlotKind::Funnel | PlotKind::Sunburst
+            ),
             axis_ids: Vec::new(),
             series: vec![ChartSeriesModel {
                 idx: s_idx as u32,
@@ -1349,8 +1450,24 @@ pub fn parse_chart_space_xml(
         right_angle_axes: child_val_bool(v3, "rAngAx", true),
     });
     let plot_area = chart_el.find_child("plotArea")?;
-    if plot_area.find_child("dTable").is_some() {
+    if let Some(d_tbl) = plot_area.find_child("dTable") {
         flags.set(ChartFlags::SHOW_DATA_TABLE, true);
+        flags.set(
+            ChartFlags::DATA_TABLE_HORZ_BORDER,
+            child_val_bool(d_tbl, "showHorzBorder", true),
+        );
+        flags.set(
+            ChartFlags::DATA_TABLE_VERT_BORDER,
+            child_val_bool(d_tbl, "showVertBorder", true),
+        );
+        flags.set(
+            ChartFlags::DATA_TABLE_OUTLINE,
+            child_val_bool(d_tbl, "showOutline", true),
+        );
+        flags.set(
+            ChartFlags::DATA_TABLE_KEYS,
+            child_val_bool(d_tbl, "showKeys", true),
+        );
     }
     let manual_plot_rect = parse_manual_layout(plot_area.find_child("layout"));
     let (plot_bg, plot_border, _) =

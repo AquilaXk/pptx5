@@ -800,7 +800,14 @@ pub fn compile_chart_node(
     );
     let is_surface = matches!(first_kind, PlotKind::Surface { .. });
     let is_radar = matches!(first_kind, PlotKind::Radar { .. });
-    let is_treemap_or_funnel = matches!(first_kind, PlotKind::Treemap | PlotKind::Funnel);
+    let is_treemap_or_funnel = matches!(
+        first_kind,
+        PlotKind::Treemap
+            | PlotKind::Funnel
+            | PlotKind::Sunburst
+            | PlotKind::BoxWhisker
+            | PlotKind::Histogram { .. }
+    );
     let is_horiz_bar = matches!(
         first_kind,
         PlotKind::Bar {
@@ -908,7 +915,9 @@ pub fn compile_chart_node(
         if has_legend && !model.flags.has(pptx5_model::ChartFlags::LEGEND_OVERLAY) {
             match model.legend_pos {
                 LegendPos::Bottom => {
-                    bottom = if is_pie || is_radar || is_treemap_or_funnel {
+                    bottom = if has_data_table {
+                        hf * 0.62
+                    } else if is_pie || is_radar || is_treemap_or_funnel {
                         hf * 0.855
                     } else {
                         hf * 0.818
@@ -1121,6 +1130,67 @@ pub fn compile_chart_node(
                 explain,
             ),
         );
+    } else if matches!(first_kind, PlotKind::Sunburst) {
+        render_sunburst_chart(
+            model,
+            &model.plots[0],
+            px0,
+            py0,
+            pw,
+            ph,
+            &palette,
+            dk1,
+            lt1,
+            need_fill_stroke,
+            need_text,
+            text_ctx,
+            arena,
+            glyph_cse,
+            &mut prims,
+            &mut points_compiled,
+            explain,
+        );
+    } else if matches!(first_kind, PlotKind::BoxWhisker) {
+        render_box_whisker_chart(
+            model,
+            &model.plots[0],
+            px0,
+            py0,
+            pw,
+            ph,
+            label_font_100pt,
+            &palette,
+            dk1,
+            need_fill_stroke,
+            need_text,
+            text_ctx,
+            arena,
+            glyph_cse,
+            &mut prims,
+            &mut points_compiled,
+            explain,
+        );
+    } else if let PlotKind::Histogram { bin_count } = first_kind {
+        render_histogram_chart(
+            model,
+            &model.plots[0],
+            bin_count,
+            px0,
+            py0,
+            pw,
+            ph,
+            label_font_100pt,
+            &palette,
+            dk1,
+            need_fill_stroke,
+            need_text,
+            text_ctx,
+            arena,
+            glyph_cse,
+            &mut prims,
+            &mut points_compiled,
+            explain,
+        );
     } else if is_treemap_or_funnel {
         render_treemap_or_funnel(
             model,
@@ -1179,12 +1249,21 @@ pub fn compile_chart_node(
     }
 
     if has_data_table {
+        let dt_top = py0 + ph + 38_100.0;
+        let dt_bottom = if has_legend
+            && !model.flags.has(pptx5_model::ChartFlags::LEGEND_OVERLAY)
+            && model.legend_pos == LegendPos::Bottom
+        {
+            hf * 0.84
+        } else {
+            hf * 0.94
+        };
         crate::chart_analytics::render_chart_data_table(
             model,
             px0,
-            py0 + ph + 38_100.0,
+            dt_top,
             pw,
-            (hf * 0.92 - (py0 + ph + 38_100.0)).max(152_400.0),
+            (dt_bottom - dt_top).max(152_400.0),
             label_font_100pt,
             &palette,
             dk1,

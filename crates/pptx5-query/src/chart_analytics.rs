@@ -361,6 +361,24 @@ pub fn render_chart_data_table(
     let key_col_w = (px0 * 0.86).clamp(180_000.0, 820_000.0);
     let key_x = (px0 - key_col_w).max(12_700.0);
 
+    let explicit_dt_flags = model.flags.0
+        & (pptx5_model::ChartFlags::DATA_TABLE_HORZ_BORDER
+            | pptx5_model::ChartFlags::DATA_TABLE_VERT_BORDER
+            | pptx5_model::ChartFlags::DATA_TABLE_OUTLINE
+            | pptx5_model::ChartFlags::DATA_TABLE_KEYS);
+    let default_all_on = explicit_dt_flags == 0;
+    let show_horz = default_all_on
+        || model
+            .flags
+            .has(pptx5_model::ChartFlags::DATA_TABLE_HORZ_BORDER);
+    let show_vert = default_all_on
+        || model
+            .flags
+            .has(pptx5_model::ChartFlags::DATA_TABLE_VERT_BORDER);
+    let show_outline =
+        default_all_on || model.flags.has(pptx5_model::ChartFlags::DATA_TABLE_OUTLINE);
+    let show_keys = default_all_on || model.flags.has(pptx5_model::ChartFlags::DATA_TABLE_KEYS);
+
     let grid_st = StrokeStyle {
         color: RgbColor {
             r: 205,
@@ -377,20 +395,33 @@ pub fn render_chart_data_table(
 
     if need_fill_stroke {
         for r in 0..=row_cnt {
+            let is_outer = r == 0 || r == row_cnt;
+            if (is_outer && !show_outline) || (!is_outer && !show_horz) {
+                continue;
+            }
             let y = table_top_y + (r as f64) * row_h;
             let x_left = if r == 0 { px0 } else { key_x };
             emit_line_segment_primitive(prims, arena, x_left, y, px0 + pw, y, grid_st);
         }
-        emit_line_segment_primitive(
-            prims,
-            arena,
-            key_x,
-            table_top_y + row_h,
-            key_x,
-            table_top_y + table_h,
-            grid_st,
-        );
+        if show_outline {
+            emit_line_segment_primitive(
+                prims,
+                arena,
+                key_x,
+                table_top_y + row_h,
+                key_x,
+                table_top_y + table_h,
+                grid_st,
+            );
+        }
         for c in 0..=col_cnt {
+            let is_outer = c == col_cnt || (c == 0 && !show_outline);
+            if (c == col_cnt && !show_outline)
+                || (c < col_cnt && !show_vert && !(c == 0 && show_outline))
+            {
+                continue;
+            }
+            let _ = is_outer;
             let x = px0 + (c as f64) * col_w;
             emit_line_segment_primitive(
                 prims,
@@ -434,8 +465,12 @@ pub fn render_chart_data_table(
     for (si, ser) in all_series.iter().enumerate() {
         let ry = table_top_y + ((si + 1) as f64) * row_h;
         let clr = series_primary_color(ser, palette, si);
-        let sw_sz = (row_h * 0.42).clamp(45_720.0, 95_250.0);
-        if need_fill_stroke {
+        let sw_sz = if show_keys {
+            (row_h * 0.42).clamp(45_720.0, 95_250.0)
+        } else {
+            0.0
+        };
+        if need_fill_stroke && show_keys {
             emit_rect_primitive(
                 prims,
                 arena,

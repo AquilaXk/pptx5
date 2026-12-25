@@ -1255,7 +1255,10 @@ pub(super) fn render_cartesian_plots(
             | PlotKind::Surface { .. }
             | PlotKind::Radar { .. }
             | PlotKind::Treemap
-            | PlotKind::Funnel => {}
+            | PlotKind::Funnel
+            | PlotKind::Sunburst
+            | PlotKind::BoxWhisker
+            | PlotKind::Histogram { .. } => {}
         }
         for (si, ser) in pg.series.iter().enumerate() {
             if ser.trendlines.is_empty() || matches!(pg.kind, PlotKind::Scatter { .. }) {
