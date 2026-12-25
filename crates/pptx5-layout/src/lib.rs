@@ -36,9 +36,11 @@ pub use font_metrics_engine::{
 pub mod gpos_kern;
 pub mod gsub_shaper;
 pub use breaker::{can_break_between_with_korean, classify_char_break, KoreanWordBreak};
+pub use gpos_kern::{is_combining_mark, KerningEngine};
 pub use gsub_shaper::{
-    has_arabic_joining_chars, map_cjk_vertical_presentation_char, shape_arabic_contextual_chars,
-    ArabicJoinForm, GsubEngine,
+    has_arabic_joining_chars, has_indic_chars, map_cjk_vertical_presentation_char,
+    shape_arabic_contextual_chars, shape_indic_syllables, ArabicJoinForm, ContextualSubstRule,
+    GsubEngine,
 };
 pub mod math_layout;
 pub mod opentype_var;
@@ -70,7 +72,6 @@ pub use breaker::{AutoNumberTracker, BreakClassBits};
 pub use cascade::{sanitize_hyperlink_url, ResolvedParaStyle, ResolvedRunStyle, TextStyleCascade};
 pub use eot_mtx::{decode_embedded_font_bytes, deobfuscate_odttf_bytes};
 pub use font_registry::{FontRegistry, GlyphCacheKey, ResolvedGlyphMetrics, SharedFontDb};
-pub use gpos_kern::KerningEngine;
 use math_layout::{emit_math_box_into_layout, shape_math_ast};
 pub use math_layout::{ShapedMathBox, SvgMathPath};
 pub use sfnt::SfntFont;
@@ -170,6 +171,8 @@ struct ShapedToken {
     font_size_emu: f64,
     advance_emu: f64,
     baseline_shift_emu: f64,
+    mark_dx_emu: f64,
+    mark_dy_emu: f64,
     run_idx: usize,
     math_box: Option<Box<ShapedMathBox>>,
 }
@@ -486,6 +489,8 @@ fn shape_and_wrap_paragraphs(
                     font_size_emu: base_sz,
                     advance_emu: 0.0,
                     baseline_shift_emu: 0.0,
+                    mark_dx_emu: 0.0,
+                    mark_dy_emu: 0.0,
                     run_idx: r_idx,
                     math_box: None,
                 });
@@ -513,6 +518,8 @@ fn shape_and_wrap_paragraphs(
                     font_size_emu: base_sz,
                     advance_emu: adv,
                     baseline_shift_emu: 0.0,
+                    mark_dx_emu: 0.0,
+                    mark_dy_emu: 0.0,
                     run_idx: r_idx,
                     math_box: Some(Box::new(shaped_mb)),
                 });
@@ -534,18 +541,22 @@ fn shape_and_wrap_paragraphs(
                 }
                 None => &run.text,
             };
-            let arabic_shaped_buf: Option<String> = if has_arabic_joining_chars(effective_text) {
+            let shaped_script_buf: Option<String> = if has_arabic_joining_chars(effective_text) {
                 Some(
                     shape_arabic_contextual_chars(effective_text)
                         .into_iter()
                         .map(|(c, _)| c)
                         .collect(),
                 )
+            } else if has_indic_chars(effective_text) {
+                Some(shape_indic_syllables(effective_text).into_iter().collect())
             } else {
                 None
             };
-            let iter_text = arabic_shaped_buf.as_deref().unwrap_or(effective_text);
+            let iter_text = shaped_script_buf.as_deref().unwrap_or(effective_text);
             let mut prev_fid_gid: Option<(Option<u16>, u16)> = None;
+            let mut prev_base_fid_gid: Option<(Option<u16>, u16, f64)> = None;
+            let mut prev_was_mark = false;
             for raw_ch in iter_text.chars() {
                 if !raw_ch.is_whitespace() {
                     has_visible = true;
@@ -595,31 +606,67 @@ fn shape_and_wrap_paragraphs(
                     metrics = fonts.apply_vertical_gsub(metrics);
                 }
 
-                if let Some((pfid, pgid)) = prev_fid_gid {
-                    if pfid == metrics.font_id && metrics.glyph_id != 0 {
-                        let kern_n = fonts.kern_norm(pfid, pgid, metrics.glyph_id);
-                        if kern_n.abs() > 1e-6 {
-                            if let Some(last_tok) = tokens.last_mut() {
-                                last_tok.advance_emu =
-                                    (last_tok.advance_emu + kern_n * eff_sz_emu).max(0.0);
+                let is_mark = is_combining_mark(disp_ch);
+                let mut mark_dx_emu = 0.0f64;
+                let mut mark_dy_emu = 0.0f64;
+
+                if is_mark {
+                    if let Some((bfid, bgid, base_adv)) = prev_base_fid_gid {
+                        if bfid == metrics.font_id && metrics.glyph_id != 0 {
+                            let target_gid = if prev_was_mark {
+                                prev_fid_gid.map(|(_, g)| g).unwrap_or(bgid)
+                            } else {
+                                bgid
+                            };
+                            if let Some((dx, dy)) = fonts.query_mark_offset_emu(
+                                bfid,
+                                target_gid,
+                                metrics.glyph_id,
+                                prev_was_mark,
+                                eff_sz_emu,
+                            ) {
+                                mark_dx_emu = dx - base_adv;
+                                mark_dy_emu = dy;
+                            } else {
+                                mark_dx_emu = -base_adv * 0.5;
+                            }
+                        } else {
+                            mark_dx_emu = -base_adv * 0.5;
+                        }
+                    }
+                    prev_fid_gid = Some((metrics.font_id, metrics.glyph_id));
+                    prev_was_mark = true;
+                } else {
+                    if let Some((pfid, pgid)) = prev_fid_gid {
+                        if !prev_was_mark && pfid == metrics.font_id && metrics.glyph_id != 0 {
+                            let kern_n = fonts.kern_norm(pfid, pgid, metrics.glyph_id);
+                            if kern_n.abs() > 1e-6 {
+                                if let Some(last_tok) = tokens.last_mut() {
+                                    last_tok.advance_emu =
+                                        (last_tok.advance_emu + kern_n * eff_sz_emu).max(0.0);
+                                }
                             }
                         }
                     }
+                    prev_fid_gid = Some((metrics.font_id, metrics.glyph_id));
+                    prev_was_mark = false;
                 }
-                prev_fid_gid = Some((metrics.font_id, metrics.glyph_id));
 
                 let mut brk = classify_char_break(disp_ch);
                 if vert_mode == TextVerticalMode::WordArtVert && !brk.has(BreakClassBits::HARD_BR) {
                     brk = BreakClassBits(BreakClassBits::CJK_SYLLABLE);
                 }
 
-                let adv = if brk.has(BreakClassBits::HARD_BR) {
+                let adv = if brk.has(BreakClassBits::HARD_BR) || is_mark {
                     0.0
                 } else if vert_mode == TextVerticalMode::WordArtVert {
                     eff_sz_emu
                 } else {
                     (metrics.advance_norm * eff_sz_emu + tracking_emu).max(0.0)
                 };
+                if !is_mark {
+                    prev_base_fid_gid = Some((metrics.font_id, metrics.glyph_id, adv));
+                }
 
                 tokens.push(ShapedToken {
                     display_ch: disp_ch,
@@ -628,6 +675,8 @@ fn shape_and_wrap_paragraphs(
                     font_size_emu: eff_sz_emu,
                     advance_emu: adv,
                     baseline_shift_emu: baseline_shift,
+                    mark_dx_emu,
+                    mark_dy_emu,
                     run_idx: r_idx,
                     math_box: None,
                 });
@@ -1385,8 +1434,8 @@ fn emit_positioned_layout(
                     emit_single_glyph(
                         tok.display_ch,
                         &tok.metrics,
-                        pen_x,
-                        glyph_y,
+                        pen_x + tok.mark_dx_emu,
+                        glyph_y - tok.mark_dy_emu,
                         tok.font_size_emu,
                         rs.color,
                         rs.fill.clone(),

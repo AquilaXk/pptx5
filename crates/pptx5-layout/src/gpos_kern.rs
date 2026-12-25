@@ -192,12 +192,24 @@ struct KernFormat2Table {
     array_off: usize,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct GposMarkToBaseSubtable {
+    sub_off: usize,
+    mark_cov_off: usize,
+    base_cov_off: usize,
+    class_count: usize,
+    mark_array_off: usize,
+    base_array_off: usize,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct KerningEngine {
     data: Option<Arc<[u8]>>,
     kern_format0_pairs: Vec<(u32, i16)>,
     kern_format2_tables: Vec<KernFormat2Table>,
     gpos_pair_subtables: Vec<GposPairSubtable>,
+    gpos_mark_to_base: Vec<GposMarkToBaseSubtable>,
+    gpos_mark_to_mark: Vec<GposMarkToBaseSubtable>,
 }
 
 impl KerningEngine {
@@ -211,6 +223,8 @@ impl KerningEngine {
             kern_format0_pairs: Vec::new(),
             kern_format2_tables: Vec::new(),
             gpos_pair_subtables: Vec::new(),
+            gpos_mark_to_base: Vec::new(),
+            gpos_mark_to_mark: Vec::new(),
         };
         if let Some((k_off, k_len)) = kern_range {
             engine.parse_kern_table(&data, k_off, k_len);
@@ -225,6 +239,12 @@ impl KerningEngine {
         self.kern_format0_pairs.is_empty()
             && self.kern_format2_tables.is_empty()
             && self.gpos_pair_subtables.is_empty()
+            && self.gpos_mark_to_base.is_empty()
+            && self.gpos_mark_to_mark.is_empty()
+    }
+
+    pub fn mark_subtable_count(&self) -> usize {
+        self.gpos_mark_to_base.len() + self.gpos_mark_to_mark.len()
     }
 
     pub fn pair_subtable_count(&self) -> usize {
@@ -380,7 +400,10 @@ impl KerningEngine {
                 break;
             }
             let tag = &raw[rec..rec + 4];
-            if tag == b"kern" {
+            if matches!(
+                tag,
+                b"kern" | b"mark" | b"mkmk" | b"abvm" | b"blwm" | b"dist"
+            ) {
                 let f_off = feat_list_off + (rd_u16(raw, rec + 4).unwrap_or(0) as usize);
                 if f_off + 4 <= end_all {
                     let n_lkp = rd_u16(raw, f_off + 2).unwrap_or(0) as usize;
@@ -427,6 +450,40 @@ impl KerningEngine {
                         let ext_rel = rd_u32(raw, sub_off + 4).unwrap_or(0) as usize;
                         sub_off = sub_off.saturating_add(ext_rel);
                     }
+                }
+                if eff_type == 4 || eff_type == 6 {
+                    if sub_off + 12 <= end_all && rd_u16(raw, sub_off) == Some(1) {
+                        let mark_cov_rel = rd_u16(raw, sub_off + 2).unwrap_or(0) as usize;
+                        let base_cov_rel = rd_u16(raw, sub_off + 4).unwrap_or(0) as usize;
+                        let class_count = rd_u16(raw, sub_off + 6).unwrap_or(0) as usize;
+                        let mark_arr_rel = rd_u16(raw, sub_off + 8).unwrap_or(0) as usize;
+                        let base_arr_rel = rd_u16(raw, sub_off + 10).unwrap_or(0) as usize;
+                        let mark_cov_off = sub_off + mark_cov_rel;
+                        let base_cov_off = sub_off + base_cov_rel;
+                        let mark_array_off = sub_off + mark_arr_rel;
+                        let base_array_off = sub_off + base_arr_rel;
+                        if class_count > 0
+                            && mark_cov_off + 4 <= end_all
+                            && base_cov_off + 4 <= end_all
+                            && mark_array_off + 2 <= end_all
+                            && base_array_off + 2 <= end_all
+                        {
+                            let rec = GposMarkToBaseSubtable {
+                                sub_off,
+                                mark_cov_off,
+                                base_cov_off,
+                                class_count,
+                                mark_array_off,
+                                base_array_off,
+                            };
+                            if eff_type == 4 {
+                                self.gpos_mark_to_base.push(rec);
+                            } else {
+                                self.gpos_mark_to_mark.push(rec);
+                            }
+                        }
+                    }
+                    continue;
                 }
                 if eff_type != 2 || sub_off + 10 > end_all {
                     continue;
@@ -513,6 +570,99 @@ impl KerningEngine {
 
         0
     }
+
+    /// Queries GPOS LookupType 4 (Mark-to-Base) anchor attachment `(dx, dy)` in font design units
+    /// placing `mark_gid` relative to `base_gid` (`base_anchor - mark_anchor`).
+    pub fn query_mark_to_base_offset_funits(
+        &self,
+        base_gid: u16,
+        mark_gid: u16,
+    ) -> Option<(i16, i16)> {
+        let raw = self.data.as_ref()?;
+        for &sub in &self.gpos_mark_to_base {
+            if let Some(delta) = eval_gpos_mark_attachment(raw, sub, base_gid, mark_gid) {
+                return Some(delta);
+            }
+        }
+        None
+    }
+
+    /// Queries GPOS LookupType 6 (Mark-to-Mark) anchor attachment `(dx, dy)` in font design units
+    /// placing `mark_gid` relative to `prev_mark_gid`.
+    pub fn query_mark_to_mark_offset_funits(
+        &self,
+        prev_mark_gid: u16,
+        mark_gid: u16,
+    ) -> Option<(i16, i16)> {
+        let raw = self.data.as_ref()?;
+        for &sub in &self.gpos_mark_to_mark {
+            if let Some(delta) = eval_gpos_mark_attachment(raw, sub, prev_mark_gid, mark_gid) {
+                return Some(delta);
+            }
+        }
+        None
+    }
+}
+
+fn read_gpos_anchor(raw: &[u8], anchor_off: usize) -> Option<(i16, i16)> {
+    let fmt = rd_u16(raw, anchor_off)?;
+    if !matches!(fmt, 1..=3) {
+        return None;
+    }
+    let x = rd_i16(raw, anchor_off + 2)?;
+    let y = rd_i16(raw, anchor_off + 4)?;
+    Some((x, y))
+}
+
+fn eval_gpos_mark_attachment(
+    raw: &[u8],
+    sub: GposMarkToBaseSubtable,
+    base_gid: u16,
+    mark_gid: u16,
+) -> Option<(i16, i16)> {
+    let _ = sub.sub_off;
+    let mark_idx = lookup_opentype_coverage(raw, sub.mark_cov_off, mark_gid)?;
+    let base_idx = lookup_opentype_coverage(raw, sub.base_cov_off, base_gid)?;
+
+    let mark_count = rd_u16(raw, sub.mark_array_off)? as usize;
+    if mark_idx >= mark_count {
+        return None;
+    }
+    let mark_rec = sub.mark_array_off + 2 + mark_idx * 4;
+    let mark_class = rd_u16(raw, mark_rec)? as usize;
+    let mark_anchor_rel = rd_u16(raw, mark_rec + 2)? as usize;
+    if mark_class >= sub.class_count || mark_anchor_rel == 0 {
+        return None;
+    }
+    let (mx, my) = read_gpos_anchor(raw, sub.mark_array_off + mark_anchor_rel)?;
+
+    let base_count = rd_u16(raw, sub.base_array_off)? as usize;
+    if base_idx >= base_count {
+        return None;
+    }
+    let base_anchor_slot = sub.base_array_off + 2 + (base_idx * sub.class_count + mark_class) * 2;
+    let base_anchor_rel = rd_u16(raw, base_anchor_slot)? as usize;
+    if base_anchor_rel == 0 {
+        return None;
+    }
+    let (bx, by) = read_gpos_anchor(raw, sub.base_array_off + base_anchor_rel)?;
+    Some((bx.saturating_sub(mx), by.saturating_sub(my)))
+}
+
+/// Returns `true` if `ch` is a Unicode non-spacing combining diacritic / mark (Latin, Arabic,
+/// Hebrew, Devanagari/Indic combining marks).
+#[inline]
+pub fn is_combining_mark(ch: char) -> bool {
+    let cp = ch as u32;
+    (0x0300..=0x036F).contains(&cp)
+        || (0x0591..=0x05C7).contains(&cp)
+        || (0x064B..=0x065F).contains(&cp)
+        || cp == 0x0670
+        || (0x06D6..=0x06ED).contains(&cp)
+        || matches!(
+            cp,
+            0x0901..=0x0902 | 0x093C | 0x0941..=0x0948 | 0x094D | 0x0951..=0x0954
+        )
 }
 
 fn eval_gpos_pair_subtable(

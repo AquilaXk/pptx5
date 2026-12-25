@@ -766,4 +766,28 @@ impl FontRegistry {
         }
         metrics
     }
+
+    /// Queries GPOS mark-to-base (or mark-to-mark) attachment offset in EMU for `mark_gid`
+    /// attached to `base_gid` in `font_id` at `font_size_emu`.
+    pub fn query_mark_offset_emu(
+        &self,
+        font_id: Option<u16>,
+        base_gid: u16,
+        mark_gid: u16,
+        is_mark_to_mark: bool,
+        font_size_emu: f64,
+    ) -> Option<(f64, f64)> {
+        let fid = font_id?;
+        let entry = self.entries.get(fid as usize)?;
+        let (dx_f, dy_f) = if is_mark_to_mark {
+            entry
+                .font
+                .mark_to_mark_offset(base_gid, mark_gid)
+                .or_else(|| entry.font.mark_to_base_offset(base_gid, mark_gid))?
+        } else {
+            entry.font.mark_to_base_offset(base_gid, mark_gid)?
+        };
+        let scale = font_size_emu / entry.font.upem_f64();
+        Some(((dx_f as f64) * scale, (dy_f as f64) * scale))
+    }
 }

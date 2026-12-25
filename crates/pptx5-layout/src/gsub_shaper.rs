@@ -35,6 +35,16 @@ pub enum ArabicJoinForm {
     Final,
 }
 
+/// A single chaining contextual substitution rule (`GSUB` LookupType 5/6 Format 3).
+#[derive(Debug, Clone)]
+pub struct ContextualSubstRule {
+    pub backtrack_covs: Vec<Vec<u16>>,
+    pub input_covs: Vec<Vec<u16>>,
+    pub lookahead_covs: Vec<Vec<u16>>,
+    /// `(input_sequence_index, nested_lookup_index)` pairs executed when context matches.
+    pub seq_lookups: Vec<(u16, u16)>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct GsubEngine {
     vert_single: HashMap<u16, u16>,
@@ -42,7 +52,10 @@ pub struct GsubEngine {
     init_single: HashMap<u16, u16>,
     medi_single: HashMap<u16, u16>,
     fina_single: HashMap<u16, u16>,
+    indic_single: HashMap<u16, u16>,
     ligatures: HashMap<u16, Vec<(Vec<u16>, u16)>>,
+    single_by_lookup: HashMap<u16, HashMap<u16, u16>>,
+    contextual_rules: Vec<ContextualSubstRule>,
 }
 
 impl GsubEngine {
@@ -97,14 +110,44 @@ impl GsubEngine {
                 }
                 let l_table =
                     lookup_list.saturating_add(rd_u16(&raw, l_off_pos).unwrap_or(0) as usize);
-                engine.extract_lookup(&raw, l_table, end, &tag);
+                engine.extract_lookup(&raw, l_table, end, &tag, l_idx as u16);
             }
+        }
+
+        // Also index standalone single-substitution lookups referenced by LookupType 5/6 contextual rules.
+        let mut referenced_lookups: Vec<u16> = Vec::new();
+        for rule in &engine.contextual_rules {
+            for &(_, nested_idx) in &rule.seq_lookups {
+                if !referenced_lookups.contains(&nested_idx)
+                    && !engine.single_by_lookup.contains_key(&nested_idx)
+                {
+                    referenced_lookups.push(nested_idx);
+                }
+            }
+        }
+        for l_idx in referenced_lookups {
+            if (l_idx as usize) >= lookup_count {
+                continue;
+            }
+            let l_off_pos = lookup_list + 2 + (l_idx as usize) * 2;
+            if l_off_pos + 2 > end {
+                continue;
+            }
+            let l_table = lookup_list.saturating_add(rd_u16(&raw, l_off_pos).unwrap_or(0) as usize);
+            engine.extract_lookup(&raw, l_table, end, b"____", l_idx);
         }
 
         engine
     }
 
-    fn extract_lookup(&mut self, raw: &[u8], l_table: usize, end: usize, tag: &[u8; 4]) {
+    fn extract_lookup(
+        &mut self,
+        raw: &[u8],
+        l_table: usize,
+        end: usize,
+        tag: &[u8; 4],
+        lookup_idx: u16,
+    ) {
         if l_table + 6 > end {
             return;
         }
@@ -127,20 +170,83 @@ impl GsubEngine {
             }
             match eff_type {
                 1 => {
+                    let mut local_map = HashMap::new();
+                    parse_single_subst(raw, sub_off, end, &mut local_map);
+                    if !local_map.is_empty() {
+                        self.single_by_lookup
+                            .entry(lookup_idx)
+                            .or_default()
+                            .extend(local_map.iter().map(|(&k, &v)| (k, v)));
+                    }
                     let target = match tag {
                         b"vert" | b"vrt2" => Some(&mut self.vert_single),
                         b"isol" => Some(&mut self.isol_single),
                         b"init" => Some(&mut self.init_single),
                         b"medi" => Some(&mut self.medi_single),
                         b"fina" => Some(&mut self.fina_single),
+                        b"nukt" | b"rphf" | b"blwf" | b"half" | b"pstf" | b"pres" | b"abvs"
+                        | b"blws" | b"psts" | b"haln" => Some(&mut self.indic_single),
                         _ => None,
                     };
                     if let Some(map) = target {
-                        parse_single_subst(raw, sub_off, end, map);
+                        for (k, v) in local_map {
+                            map.entry(k).or_insert(v);
+                        }
                     }
                 }
-                4 if matches!(tag, b"liga" | b"rlig" | b"ccmp") => {
+                4 if matches!(
+                    tag,
+                    b"liga"
+                        | b"rlig"
+                        | b"ccmp"
+                        | b"akhn"
+                        | b"cjct"
+                        | b"nukt"
+                        | b"half"
+                        | b"rphf"
+                        | b"abvs"
+                        | b"blws"
+                        | b"psts"
+                ) =>
+                {
                     parse_ligature_subst(raw, sub_off, end, &mut self.ligatures);
+                }
+                5 if matches!(
+                    tag,
+                    b"calt"
+                        | b"rclt"
+                        | b"ccmp"
+                        | b"cswh"
+                        | b"pres"
+                        | b"abvs"
+                        | b"blws"
+                        | b"psts"
+                        | b"liga"
+                        | b"rlig"
+                ) =>
+                {
+                    parse_context_subst_fmt3(raw, sub_off, end, &mut self.contextual_rules);
+                }
+                6 if matches!(
+                    tag,
+                    b"calt"
+                        | b"rclt"
+                        | b"ccmp"
+                        | b"cswh"
+                        | b"pres"
+                        | b"abvs"
+                        | b"blws"
+                        | b"psts"
+                        | b"liga"
+                        | b"rlig"
+                ) =>
+                {
+                    parse_chaining_context_subst_fmt3(
+                        raw,
+                        sub_off,
+                        end,
+                        &mut self.contextual_rules,
+                    );
                 }
                 _ => {}
             }
@@ -154,12 +260,24 @@ impl GsubEngine {
             && self.init_single.is_empty()
             && self.medi_single.is_empty()
             && self.fina_single.is_empty()
+            && self.indic_single.is_empty()
             && self.ligatures.is_empty()
+            && self.contextual_rules.is_empty()
+    }
+
+    #[inline]
+    pub fn contextual_rule_count(&self) -> usize {
+        self.contextual_rules.len()
     }
 
     #[inline]
     pub fn substitute_vertical(&self, gid: u16) -> Option<u16> {
         self.vert_single.get(&gid).copied()
+    }
+
+    #[inline]
+    pub fn substitute_indic(&self, gid: u16) -> Option<u16> {
+        self.indic_single.get(&gid).copied()
     }
 
     #[inline]
@@ -170,6 +288,68 @@ impl GsubEngine {
             ArabicJoinForm::Medial => self.medi_single.get(&gid).copied(),
             ArabicJoinForm::Final => self.fina_single.get(&gid).copied(),
         }
+    }
+
+    /// Applies parsed OpenType LookupType 5/6 contextual substitution rules across `gids` in place.
+    /// Returns the number of glyph substitutions applied.
+    pub fn apply_contextual(&self, gids: &mut [u16]) -> usize {
+        if self.contextual_rules.is_empty() || gids.is_empty() {
+            return 0;
+        }
+        let mut applied = 0usize;
+        let n = gids.len();
+        for rule in &self.contextual_rules {
+            let in_len = rule.input_covs.len();
+            let bt_len = rule.backtrack_covs.len();
+            let la_len = rule.lookahead_covs.len();
+            if in_len == 0 || in_len > n {
+                continue;
+            }
+            for pos in bt_len..=n.saturating_sub(in_len + la_len) {
+                let mut ok = true;
+                for (bi, cov) in rule.backtrack_covs.iter().enumerate() {
+                    // OpenType backtrack sequence is stored in reverse order from pos - 1 backwards.
+                    let g = gids[pos - 1 - bi];
+                    if !cov.contains(&g) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if !ok {
+                    continue;
+                }
+                for (ii, cov) in rule.input_covs.iter().enumerate() {
+                    if !cov.contains(&gids[pos + ii]) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if !ok {
+                    continue;
+                }
+                for (li, cov) in rule.lookahead_covs.iter().enumerate() {
+                    if !cov.contains(&gids[pos + in_len + li]) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if !ok {
+                    continue;
+                }
+                for &(seq_idx, nested_lookup) in &rule.seq_lookups {
+                    let target_pos = pos + (seq_idx as usize);
+                    if target_pos < n {
+                        if let Some(sub_map) = self.single_by_lookup.get(&nested_lookup) {
+                            if let Some(&repl) = sub_map.get(&gids[target_pos]) {
+                                gids[target_pos] = repl;
+                                applied += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        applied
     }
 
     pub fn substitute_ligature(&self, gids: &[u16]) -> Option<(u16, usize)> {
@@ -251,6 +431,115 @@ fn parse_single_subst(raw: &[u8], sub_off: usize, end: usize, out: &mut HashMap<
                 }
             }
         }
+    }
+}
+
+fn parse_context_subst_fmt3(
+    raw: &[u8],
+    sub_off: usize,
+    end: usize,
+    out: &mut Vec<ContextualSubstRule>,
+) {
+    if sub_off + 6 > end || rd_u16(raw, sub_off) != Some(3) || out.len() >= 1024 {
+        return;
+    }
+    let glyph_cnt = (rd_u16(raw, sub_off + 2).unwrap_or(0) as usize).min(16);
+    let subst_cnt = (rd_u16(raw, sub_off + 4).unwrap_or(0) as usize).min(16);
+    if glyph_cnt == 0 || sub_off + 6 + glyph_cnt * 2 + subst_cnt * 4 > end {
+        return;
+    }
+    let mut input_covs = Vec::with_capacity(glyph_cnt);
+    for i in 0..glyph_cnt {
+        let cov_rel = rd_u16(raw, sub_off + 6 + i * 2).unwrap_or(0) as usize;
+        input_covs.push(parse_coverage_glyphs(
+            raw,
+            sub_off.saturating_add(cov_rel),
+            end,
+        ));
+    }
+    let rec_base = sub_off + 6 + glyph_cnt * 2;
+    let mut seq_lookups = Vec::with_capacity(subst_cnt);
+    for i in 0..subst_cnt {
+        let p = rec_base + i * 4;
+        if let (Some(seq_idx), Some(l_idx)) = (rd_u16(raw, p), rd_u16(raw, p + 2)) {
+            seq_lookups.push((seq_idx, l_idx));
+        }
+    }
+    if !seq_lookups.is_empty() {
+        out.push(ContextualSubstRule {
+            backtrack_covs: Vec::new(),
+            input_covs,
+            lookahead_covs: Vec::new(),
+            seq_lookups,
+        });
+    }
+}
+
+fn parse_chaining_context_subst_fmt3(
+    raw: &[u8],
+    sub_off: usize,
+    end: usize,
+    out: &mut Vec<ContextualSubstRule>,
+) {
+    if sub_off + 4 > end || rd_u16(raw, sub_off) != Some(3) || out.len() >= 1024 {
+        return;
+    }
+    let mut cur = sub_off + 2;
+    let bt_cnt = (rd_u16(raw, cur).unwrap_or(0) as usize).min(16);
+    cur += 2;
+    if cur + bt_cnt * 2 + 2 > end {
+        return;
+    }
+    let mut backtrack_covs = Vec::with_capacity(bt_cnt);
+    for i in 0..bt_cnt {
+        let rel = rd_u16(raw, cur + i * 2).unwrap_or(0) as usize;
+        backtrack_covs.push(parse_coverage_glyphs(raw, sub_off.saturating_add(rel), end));
+    }
+    cur += bt_cnt * 2;
+
+    let in_cnt = (rd_u16(raw, cur).unwrap_or(0) as usize).min(16);
+    cur += 2;
+    if in_cnt == 0 || cur + in_cnt * 2 + 2 > end {
+        return;
+    }
+    let mut input_covs = Vec::with_capacity(in_cnt);
+    for i in 0..in_cnt {
+        let rel = rd_u16(raw, cur + i * 2).unwrap_or(0) as usize;
+        input_covs.push(parse_coverage_glyphs(raw, sub_off.saturating_add(rel), end));
+    }
+    cur += in_cnt * 2;
+
+    let la_cnt = (rd_u16(raw, cur).unwrap_or(0) as usize).min(16);
+    cur += 2;
+    if cur + la_cnt * 2 + 2 > end {
+        return;
+    }
+    let mut lookahead_covs = Vec::with_capacity(la_cnt);
+    for i in 0..la_cnt {
+        let rel = rd_u16(raw, cur + i * 2).unwrap_or(0) as usize;
+        lookahead_covs.push(parse_coverage_glyphs(raw, sub_off.saturating_add(rel), end));
+    }
+    cur += la_cnt * 2;
+
+    let subst_cnt = (rd_u16(raw, cur).unwrap_or(0) as usize).min(16);
+    cur += 2;
+    if cur + subst_cnt * 4 > end {
+        return;
+    }
+    let mut seq_lookups = Vec::with_capacity(subst_cnt);
+    for i in 0..subst_cnt {
+        let p = cur + i * 4;
+        if let (Some(seq_idx), Some(l_idx)) = (rd_u16(raw, p), rd_u16(raw, p + 2)) {
+            seq_lookups.push((seq_idx, l_idx));
+        }
+    }
+    if !seq_lookups.is_empty() {
+        out.push(ContextualSubstRule {
+            backtrack_covs,
+            input_covs,
+            lookahead_covs,
+            seq_lookups,
+        });
     }
 }
 
@@ -450,25 +739,34 @@ pub fn shape_arabic_contextual_chars(input: &str) -> Vec<(char, Option<ArabicJoi
     let mut i = 0usize;
     while i < n {
         let ch = chars[i];
-        // Mandatory Lam + Alef ligatures (ignoring transparent marks in lookahead only when adjacent)
+        // Mandatory Lam + [transparent diacritics] + Alef ligatures, preserving intervening marks.
         if ch == '\u{0644}' && i + 1 < n {
-            let lam_alef = match chars[i + 1] {
-                '\u{0622}' => Some(('\u{FEF5}', '\u{FEF6}')),
-                '\u{0623}' => Some(('\u{FEF7}', '\u{FEF8}')),
-                '\u{0625}' => Some(('\u{FEF9}', '\u{FEFA}')),
-                '\u{0627}' => Some(('\u{FEFB}', '\u{FEFC}')),
-                _ => None,
-            };
-            if let Some((isol_lig, fina_lig)) = lam_alef {
-                let joins_prev = prev_joins_left(i);
-                let form = if joins_prev {
-                    ArabicJoinForm::Final
-                } else {
-                    ArabicJoinForm::Isolated
+            let mut look = i + 1;
+            while look < n && jtypes[look] == JoinType::Transparent {
+                look += 1;
+            }
+            if look < n {
+                let lam_alef = match chars[look] {
+                    '\u{0622}' => Some(('\u{FEF5}', '\u{FEF6}')),
+                    '\u{0623}' => Some(('\u{FEF7}', '\u{FEF8}')),
+                    '\u{0625}' => Some(('\u{FEF9}', '\u{FEFA}')),
+                    '\u{0627}' => Some(('\u{FEFB}', '\u{FEFC}')),
+                    _ => None,
                 };
-                out.push((if joins_prev { fina_lig } else { isol_lig }, Some(form)));
-                i += 2;
-                continue;
+                if let Some((isol_lig, fina_lig)) = lam_alef {
+                    let joins_prev = prev_joins_left(i);
+                    let form = if joins_prev {
+                        ArabicJoinForm::Final
+                    } else {
+                        ArabicJoinForm::Isolated
+                    };
+                    out.push((if joins_prev { fina_lig } else { isol_lig }, Some(form)));
+                    for &mark in &chars[(i + 1)..look] {
+                        out.push((mark, None));
+                    }
+                    i = look + 1;
+                    continue;
+                }
             }
         }
 
@@ -519,4 +817,185 @@ pub fn map_cjk_vertical_presentation_char(ch: char) -> Option<char> {
         '\u{30FC}' | '\u{2014}' => Some('\u{FE31}'),
         _ => None,
     }
+}
+
+/// Returns `true` if `s` contains characters from major Indic scripts (Devanagari, Bengali,
+/// Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam).
+#[inline]
+pub fn has_indic_chars(s: &str) -> bool {
+    s.chars().any(|c| {
+        let cp = c as u32;
+        (0x0900..=0x0D7F).contains(&cp)
+    })
+}
+
+#[inline]
+fn is_indic_consonant(ch: char) -> bool {
+    let cp = ch as u32;
+    (0x0915..=0x0939).contains(&cp)
+        || (0x0958..=0x095F).contains(&cp)
+        || (0x0995..=0x09B9).contains(&cp)
+        || (0x0A15..=0x0A39).contains(&cp)
+        || (0x0A95..=0x0AB9).contains(&cp)
+        || (0x0B95..=0x0BB9).contains(&cp)
+        || (0x0C15..=0x0C39).contains(&cp)
+        || (0x0C95..=0x0CB9).contains(&cp)
+        || (0x0D15..=0x0D3A).contains(&cp)
+}
+
+#[inline]
+fn is_indic_halant(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{094D}'
+            | '\u{09CD}'
+            | '\u{0A4D}'
+            | '\u{0ACD}'
+            | '\u{0BCD}'
+            | '\u{0C4D}'
+            | '\u{0CCD}'
+            | '\u{0D4D}'
+    )
+}
+
+#[inline]
+fn is_indic_nukta(ch: char) -> bool {
+    matches!(ch, '\u{093C}' | '\u{09BC}' | '\u{0A3C}' | '\u{0ABC}')
+}
+
+#[inline]
+fn is_indic_pre_matra(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{093F}' // Devanagari short i (ि)
+            | '\u{094E}'
+            | '\u{09BF}' // Bengali i
+            | '\u{09C7}' // Bengali e
+            | '\u{09C8}' // Bengali ai
+            | '\u{0A3F}' // Gurmukhi i
+            | '\u{0ABF}' // Gujarati i
+            | '\u{0BC6}' // Tamil e
+            | '\u{0BC7}' // Tamil ee
+            | '\u{0BC8}' // Tamil ai
+            | '\u{0D46}' // Malayalam e
+            | '\u{0D47}' // Malayalam ee
+            | '\u{0D48}' // Malayalam ai
+    )
+}
+
+#[inline]
+fn decompose_indic_split_matra(ch: char) -> Option<(char, char)> {
+    match ch {
+        '\u{09CB}' => Some(('\u{09C7}', '\u{09BE}')), // Bengali o = e + aa
+        '\u{09CC}' => Some(('\u{09C7}', '\u{09D7}')), // Bengali au = e + au-length
+        '\u{0BCA}' => Some(('\u{0BC6}', '\u{0BBE}')), // Tamil o = e + aa
+        '\u{0BCB}' => Some(('\u{0BC7}', '\u{0BBE}')), // Tamil oo = ee + aa
+        '\u{0BCC}' => Some(('\u{0BC6}', '\u{0BD7}')), // Tamil au = e + au-length
+        '\u{0D4A}' => Some(('\u{0D46}', '\u{0D3E}')), // Malayalam o = e + aa
+        '\u{0D4B}' => Some(('\u{0D47}', '\u{0D3E}')), // Malayalam oo = ee + aa
+        '\u{0D4C}' => Some(('\u{0D46}', '\u{0D57}')), // Malayalam au = e + au-length
+        _ => None,
+    }
+}
+
+#[inline]
+fn is_indic_ra(ch: char) -> bool {
+    matches!(ch, '\u{0930}' | '\u{09B0}' | '\u{0AB0}')
+}
+
+#[inline]
+fn is_indic_matra_or_mod(ch: char) -> bool {
+    let cp = ch as u32;
+    (0x093E..=0x094C).contains(&cp)
+        || (0x0901..=0x0903).contains(&cp)
+        || (0x09BE..=0x09CC).contains(&cp)
+        || (0x0981..=0x0983).contains(&cp)
+        || (0x0A3E..=0x0A4C).contains(&cp)
+        || (0x0ABE..=0x0ACC).contains(&cp)
+        || (0x0BBE..=0x0BCC).contains(&cp)
+        || (0x0C3E..=0x0C4C).contains(&cp)
+        || (0x0CBE..=0x0CCC).contains(&cp)
+        || (0x0D3E..=0x0D4C).contains(&cp)
+}
+
+/// Applies Indic syllable-cluster shaping (split-matra decomposition, left-side pre-base matra
+/// reordering ahead of consonant conjuncts, and initial `Ra + Halant` Reph repositioning).
+pub fn shape_indic_syllables(input: &str) -> Vec<char> {
+    let chars: Vec<char> = input.chars().collect();
+    if chars.is_empty() {
+        return Vec::new();
+    }
+    let n = chars.len();
+    let mut out = Vec::with_capacity(n + 4);
+    let mut i = 0usize;
+
+    while i < n {
+        if !is_indic_consonant(chars[i]) {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+
+        // Collect orthographic syllable: C [Nukta] (Halant [ZWJ/ZWNJ] C [Nukta])* [Matra/Mod]*
+        let start = i;
+        i += 1;
+        if i < n && is_indic_nukta(chars[i]) {
+            i += 1;
+        }
+        while i < n && is_indic_halant(chars[i]) {
+            let mut next = i + 1;
+            if next < n && matches!(chars[next], '\u{200C}' | '\u{200D}') {
+                next += 1;
+            }
+            if next < n && is_indic_consonant(chars[next]) {
+                i = next + 1;
+                if i < n && is_indic_nukta(chars[i]) {
+                    i += 1;
+                }
+            } else {
+                // Explicit final halant (virama) ends the syllable
+                i += 1;
+                break;
+            }
+        }
+        let cons_end = i;
+        while i < n && is_indic_matra_or_mod(chars[i]) {
+            i += 1;
+        }
+        let syl_end = i;
+
+        let mut core: Vec<char> = chars[start..cons_end].to_vec();
+        let mut pre_matras: Vec<char> = Vec::new();
+        let mut post_matras: Vec<char> = Vec::new();
+        let mut reph: Option<[char; 2]> = None;
+
+        // Detect initial Ra + Halant (Reph) before another consonant when not inhibited by ZWJ/ZWNJ.
+        if core.len() >= 3
+            && is_indic_ra(core[0])
+            && is_indic_halant(core[1])
+            && is_indic_consonant(core[2])
+        {
+            reph = Some([core[0], core[1]]);
+            core.drain(0..2);
+        }
+
+        for &m in &chars[cons_end..syl_end] {
+            if let Some((pre, post)) = decompose_indic_split_matra(m) {
+                pre_matras.push(pre);
+                post_matras.push(post);
+            } else if is_indic_pre_matra(m) {
+                pre_matras.push(m);
+            } else {
+                post_matras.push(m);
+            }
+        }
+
+        out.extend(pre_matras);
+        out.extend(core);
+        out.extend(post_matras);
+        if let Some(rp) = reph {
+            out.extend(rp);
+        }
+    }
+    out
 }

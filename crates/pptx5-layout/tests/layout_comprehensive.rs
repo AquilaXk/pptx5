@@ -630,3 +630,206 @@ fn opentype_var_f2dot14_avar_tuple_scalars_lcd_filter_and_font_fail_closed() {
     );
     assert!(!out.glyphs.is_empty());
 }
+
+#[test]
+fn p1_6_contextual_gsub_gpos_marks_indic_and_arabic_diacritic_shaping() {
+    use pptx5_layout::{
+        has_indic_chars, is_combining_mark, shape_arabic_contextual_chars, shape_indic_syllables,
+        GsubEngine, KerningEngine,
+    };
+    use std::sync::Arc;
+
+    // 1. Arabic Lam + Fatha + Alef ligature preserves the intervening diacritic!
+    let lam_fatha_alef = "\u{0644}\u{064E}\u{0627}";
+    let shaped_ar = shape_arabic_contextual_chars(lam_fatha_alef);
+    assert_eq!(shaped_ar.len(), 2);
+    assert_eq!(shaped_ar[0].0, '\u{FEFB}'); // Isolated Lam-Alef ligature
+    assert_eq!(shaped_ar[1].0, '\u{064E}'); // Fatha preserved after ligature
+    assert!(is_combining_mark('\u{064E}'));
+
+    // Joined Beh + Lam + Fatha + Alef => Initial Beh + Final Lam-Alef + Fatha
+    let b_lam_alef = "\u{0628}\u{0644}\u{064E}\u{0627}";
+    let shaped_b = shape_arabic_contextual_chars(b_lam_alef);
+    assert_eq!(shaped_b.len(), 3);
+    assert_eq!(shaped_b[0].0, '\u{FE91}'); // Initial Beh
+    assert_eq!(shaped_b[1].0, '\u{FEFC}'); // Final Lam-Alef
+    assert_eq!(shaped_b[2].0, '\u{064E}'); // Fatha
+
+    // 2. Indic syllable shaping:
+    // Devanagari pre-base short 'i' (U+093F) moves BEFORE consonant conjunct (क + ् + ष + ि -> ि + क + ् + ष)
+    let dev_conjunct = "\u{0915}\u{094D}\u{0937}\u{093F}";
+    assert!(has_indic_chars(dev_conjunct));
+    let dev_shaped = shape_indic_syllables(dev_conjunct);
+    assert_eq!(
+        dev_shaped,
+        vec!['\u{093F}', '\u{0915}', '\u{094D}', '\u{0937}']
+    );
+
+    // Devanagari Reph: initial Ra + Halant (र्) before consonant moves after syllable core/matra (र्क -> क + र्)
+    let dev_reph = "\u{0930}\u{094D}\u{0915}\u{093E}";
+    let reph_shaped = shape_indic_syllables(dev_reph);
+    assert_eq!(
+        reph_shaped,
+        vec!['\u{0915}', '\u{093E}', '\u{0930}', '\u{094D}']
+    );
+
+    // Bengali split two-part matra (কো = ক + ো -> ে + ক + া)
+    let ben_split = "\u{0995}\u{09CB}";
+    let ben_shaped = shape_indic_syllables(ben_split);
+    assert_eq!(ben_shaped, vec!['\u{09C7}', '\u{0995}', '\u{09BE}']);
+
+    // 3. Synthetic OpenType GSUB LookupType 6 Format 3 Chaining Contextual Substitution
+    // Context: backtrack=[10], input=[20], lookahead=[30] => apply Lookup 1 (SingleSubst 20 -> 200)
+    let mut gsub_buf = vec![0u8; 256];
+    // Header: major=1, minor=0, scriptList=10, featureList=14, lookupList=30
+    gsub_buf[0..4].copy_from_slice(&[0x00, 0x01, 0x00, 0x00]);
+    gsub_buf[4..6].copy_from_slice(&10u16.to_be_bytes());
+    gsub_buf[6..8].copy_from_slice(&14u16.to_be_bytes());
+    gsub_buf[8..10].copy_from_slice(&30u16.to_be_bytes());
+    // FeatureList at 14: 1 feature 'calt' at +8 (=22) referencing lookup 0
+    gsub_buf[14..16].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[16..20].copy_from_slice(b"calt");
+    gsub_buf[20..22].copy_from_slice(&8u16.to_be_bytes());
+    gsub_buf[22..24].copy_from_slice(&0u16.to_be_bytes());
+    gsub_buf[24..26].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[26..28].copy_from_slice(&0u16.to_be_bytes());
+    // LookupList at 30: 2 lookups (lookup 0 at +6=36, lookup 1 at +90=120)
+    gsub_buf[30..32].copy_from_slice(&2u16.to_be_bytes());
+    gsub_buf[32..34].copy_from_slice(&6u16.to_be_bytes());
+    gsub_buf[34..36].copy_from_slice(&90u16.to_be_bytes());
+    // Lookup 0 at 36: LookupType 6 (chaining context), 1 subtable at +8 (=44)
+    gsub_buf[36..38].copy_from_slice(&6u16.to_be_bytes());
+    gsub_buf[40..42].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[42..44].copy_from_slice(&8u16.to_be_bytes());
+    // Subtable at 44 (Format 3): bt=1 (+24=68), in=1 (+30=74), la=1 (+36=80), subst=1 (seqIdx=0, lookupIdx=1)
+    let sub = 44usize;
+    gsub_buf[sub..sub + 2].copy_from_slice(&3u16.to_be_bytes());
+    gsub_buf[sub + 2..sub + 4].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[sub + 4..sub + 6].copy_from_slice(&24u16.to_be_bytes());
+    gsub_buf[sub + 6..sub + 8].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[sub + 8..sub + 10].copy_from_slice(&30u16.to_be_bytes());
+    gsub_buf[sub + 10..sub + 12].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[sub + 12..sub + 14].copy_from_slice(&36u16.to_be_bytes());
+    gsub_buf[sub + 14..sub + 16].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[sub + 16..sub + 18].copy_from_slice(&0u16.to_be_bytes());
+    gsub_buf[sub + 18..sub + 20].copy_from_slice(&1u16.to_be_bytes());
+    // Cov backtrack (gid 10) at 68, input (gid 20) at 74, lookahead (gid 30) at 80
+    for (off, gid) in [(68usize, 10u16), (74, 20), (80, 30)] {
+        gsub_buf[off..off + 2].copy_from_slice(&1u16.to_be_bytes());
+        gsub_buf[off + 2..off + 4].copy_from_slice(&1u16.to_be_bytes());
+        gsub_buf[off + 4..off + 6].copy_from_slice(&gid.to_be_bytes());
+    }
+    // Lookup 1 at 120: LookupType 1 (SingleSubst Format 2), 1 subtable at +8 (=128): 20 -> 200
+    gsub_buf[120..122].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[124..126].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[126..128].copy_from_slice(&8u16.to_be_bytes());
+    let s1 = 128usize;
+    gsub_buf[s1..s1 + 2].copy_from_slice(&2u16.to_be_bytes());
+    gsub_buf[s1 + 2..s1 + 4].copy_from_slice(&10u16.to_be_bytes()); // cov at 138
+    gsub_buf[s1 + 4..s1 + 6].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[s1 + 6..s1 + 8].copy_from_slice(&200u16.to_be_bytes());
+    gsub_buf[138..140].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[140..142].copy_from_slice(&1u16.to_be_bytes());
+    gsub_buf[142..144].copy_from_slice(&20u16.to_be_bytes());
+
+    let gsub = GsubEngine::parse(Arc::from(gsub_buf), Some((0, 200)));
+    assert_eq!(gsub.contextual_rule_count(), 1);
+    let mut seq_match = vec![10u16, 20, 30];
+    assert_eq!(gsub.apply_contextual(&mut seq_match), 1);
+    assert_eq!(seq_match, vec![10, 200, 30]);
+    let mut seq_nomatch = vec![10u16, 20, 99];
+    assert_eq!(gsub.apply_contextual(&mut seq_nomatch), 0);
+    assert_eq!(seq_nomatch, vec![10, 20, 99]);
+
+    // 4. Synthetic OpenType GPOS LookupType 4 (Mark-to-Base) Format 1
+    // Base gid 50 anchor=(300, 700), Mark gid 80 anchor=(100, 550) => delta=(200, 150)
+    let mut gpos_buf = vec![0u8; 200];
+    gpos_buf[0..4].copy_from_slice(&[0x00, 0x01, 0x00, 0x00]);
+    gpos_buf[4..6].copy_from_slice(&10u16.to_be_bytes());
+    gpos_buf[6..8].copy_from_slice(&14u16.to_be_bytes());
+    gpos_buf[8..10].copy_from_slice(&30u16.to_be_bytes());
+    // FeatureList at 14: 'mark' -> lookup 0
+    gpos_buf[14..16].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[16..20].copy_from_slice(b"mark");
+    gpos_buf[20..22].copy_from_slice(&8u16.to_be_bytes());
+    gpos_buf[24..26].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[26..28].copy_from_slice(&0u16.to_be_bytes());
+    // LookupList at 30: lookup 0 at +4 (=34), Type 4, 1 subtable at +8 (=42)
+    gpos_buf[30..32].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[32..34].copy_from_slice(&4u16.to_be_bytes());
+    gpos_buf[34..36].copy_from_slice(&4u16.to_be_bytes());
+    gpos_buf[38..40].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[40..42].copy_from_slice(&8u16.to_be_bytes());
+    // MarkBasePos Format 1 at 42: markCov=+12(54), baseCov=+18(60), classCount=1, markArray=+24(66), baseArray=+42(84)
+    let msub = 42usize;
+    gpos_buf[msub..msub + 2].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[msub + 2..msub + 4].copy_from_slice(&12u16.to_be_bytes());
+    gpos_buf[msub + 4..msub + 6].copy_from_slice(&18u16.to_be_bytes());
+    gpos_buf[msub + 6..msub + 8].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[msub + 8..msub + 10].copy_from_slice(&24u16.to_be_bytes());
+    gpos_buf[msub + 10..msub + 12].copy_from_slice(&42u16.to_be_bytes());
+    // markCov (gid 80) at 54, baseCov (gid 50) at 60
+    gpos_buf[54..56].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[56..58].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[58..60].copy_from_slice(&80u16.to_be_bytes());
+    gpos_buf[60..62].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[62..64].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[64..66].copy_from_slice(&50u16.to_be_bytes());
+    // MarkArray at 66: count=1, record(class=0, anchorOff=+6 => 72): AnchorFmt1 (100, 550)
+    gpos_buf[66..68].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[68..70].copy_from_slice(&0u16.to_be_bytes());
+    gpos_buf[70..72].copy_from_slice(&6u16.to_be_bytes());
+    gpos_buf[72..74].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[74..76].copy_from_slice(&100i16.to_be_bytes());
+    gpos_buf[76..78].copy_from_slice(&550i16.to_be_bytes());
+    // BaseArray at 84: count=1, anchorOff=+4 => 88: AnchorFmt1 (300, 700)
+    gpos_buf[84..86].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[86..88].copy_from_slice(&4u16.to_be_bytes());
+    gpos_buf[88..90].copy_from_slice(&1u16.to_be_bytes());
+    gpos_buf[90..92].copy_from_slice(&300i16.to_be_bytes());
+    gpos_buf[92..94].copy_from_slice(&700i16.to_be_bytes());
+
+    let gpos = KerningEngine::parse(Arc::from(gpos_buf), None, Some((0, 120)));
+    assert_eq!(gpos.mark_subtable_count(), 1);
+    assert_eq!(
+        gpos.query_mark_to_base_offset_funits(50, 80),
+        Some((200, 150))
+    );
+    assert_eq!(gpos.query_mark_to_base_offset_funits(50, 81), None);
+
+    // 5. End-to-end compile_shape_text_layout with Arabic + diacritics and Devanagari Indic text
+    let mut fonts = FontRegistry::new();
+    let mut arena = PathArena::with_capacity(64, 512);
+    let mut cse = HashMap::new();
+    let mut stats = LayoutCseStats::default();
+    let bp = TextBodyProps::default();
+    for sample in [
+        "\u{0628}\u{0644}\u{064E}\u{0627}",
+        "\u{0915}\u{094D}\u{0937}\u{093F} \u{0930}\u{094D}\u{0915}",
+    ] {
+        let para = plain_para(sample, 1800);
+        let shape = make_text_shape(vec![para.clone()], bp);
+        let cascade = TextStyleCascade {
+            default_text_style: None,
+            master_tx_styles: None,
+            master_placeholder: None,
+            layout_placeholder: None,
+            slide_shape: &shape,
+            slide_rels: None,
+            theme_minor_font: "Carlito",
+            theme_major_font: "Carlito",
+        };
+        let layout = compile_shape_text_layout(
+            1,
+            (Emu::from_inches(5.0), Emu::from_inches(1.0)),
+            bp,
+            &[para],
+            &cascade,
+            &mut fonts,
+            &mut arena,
+            &mut cse,
+            &mut stats,
+        );
+        assert!(!layout.glyphs.is_empty(), "empty glyphs for '{}'", sample);
+    }
+}

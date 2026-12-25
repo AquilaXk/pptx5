@@ -336,6 +336,18 @@ impl SfntFont {
         self.kerning.query_pair_kern_funits(left_gid, right_gid)
     }
 
+    #[inline]
+    pub fn mark_to_base_offset(&self, base_gid: u16, mark_gid: u16) -> Option<(i16, i16)> {
+        self.kerning
+            .query_mark_to_base_offset_funits(base_gid, mark_gid)
+    }
+
+    #[inline]
+    pub fn mark_to_mark_offset(&self, prev_mark_gid: u16, mark_gid: u16) -> Option<(i16, i16)> {
+        self.kerning
+            .query_mark_to_mark_offset_funits(prev_mark_gid, mark_gid)
+    }
+
     fn glyph_byte_slice(
         &self,
         glyph_id: u16,
