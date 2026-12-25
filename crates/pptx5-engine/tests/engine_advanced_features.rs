@@ -612,7 +612,8 @@ fn chartex_all_6_modern_xml_types_and_dtable_flags_parse_and_compile() {
     let full_model =
         parse_chart_space_xml(&parse_xml(dtable_full_xml).unwrap().root, &theme, &cmap).unwrap();
     let min_model =
-        parse_chart_space_xml(&parse_xml(dtable_minimal_xml).unwrap().root, &theme, &cmap).unwrap();
+        parse_chart_space_xml(&parse_xml(&dtable_minimal_xml).unwrap().root, &theme, &cmap)
+            .unwrap();
     assert!(full_model.flags.has(ChartFlags::SHOW_DATA_TABLE));
     assert!(full_model.flags.has(ChartFlags::DATA_TABLE_KEYS));
     assert!(!min_model.flags.has(ChartFlags::DATA_TABLE_KEYS));
@@ -622,6 +623,47 @@ fn chartex_all_6_modern_xml_types_and_dtable_flags_parse_and_compile() {
         full_c.primitives.len() > min_c.primitives.len(),
         "disabling dTable borders/keys must emit fewer primitives ({} vs {})",
         full_c.primitives.len(),
+        min_c.primitives.len()
+    );
+
+    // Explicitly setting ALL FOUR dTable flags to val="0" must suppress every border and key
+    // swatch (must NOT fall back to default-all-on).
+    let dtable_all_zero_xml =
+        dtable_minimal_xml.replace(r#"<c:showOutline val="1"/>"#, r#"<c:showOutline val="0"/>"#);
+    let zero_model = parse_chart_space_xml(
+        &parse_xml(&dtable_all_zero_xml).unwrap().root,
+        &theme,
+        &cmap,
+    )
+    .unwrap();
+    assert!(zero_model.flags.has(ChartFlags::SHOW_DATA_TABLE));
+    assert!(zero_model.flags.has(ChartFlags::DATA_TABLE_FLAGS_SET));
+    assert!(!zero_model.flags.has(ChartFlags::DATA_TABLE_HORZ_BORDER));
+    assert!(!zero_model.flags.has(ChartFlags::DATA_TABLE_VERT_BORDER));
+    assert!(!zero_model.flags.has(ChartFlags::DATA_TABLE_OUTLINE));
+    assert!(!zero_model.flags.has(ChartFlags::DATA_TABLE_KEYS));
+    let zero_c = compile_chart_for_test(&zero_model);
+    let dtable_border_strokes = zero_c
+        .primitives
+        .iter()
+        .filter(|p| {
+            matches!(
+                p,
+                pptx5_query::ChartPrimitive::Path {
+                    stroke: Some(st),
+                    ..
+                } if st.color == RgbColor { r: 205, g: 205, b: 205 }
+            )
+        })
+        .count();
+    assert_eq!(
+        dtable_border_strokes, 0,
+        "all-zero c:dTable flags must emit 0 data-table border primitives"
+    );
+    assert!(
+        zero_c.primitives.len() < min_c.primitives.len(),
+        "disabling showOutline too must emit strictly fewer primitives ({} vs {})",
+        zero_c.primitives.len(),
         min_c.primitives.len()
     );
 }

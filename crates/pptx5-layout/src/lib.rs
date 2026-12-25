@@ -557,23 +557,25 @@ fn shape_and_wrap_paragraphs(
                 }
                 None => &run.text,
             };
-            let shaped_script_buf: Option<String> = if has_arabic_joining_chars(effective_text) {
-                Some(
-                    shape_arabic_contextual_chars(effective_text)
-                        .into_iter()
-                        .map(|(c, _)| c)
-                        .collect(),
-                )
-            } else if has_indic_chars(effective_text) {
-                Some(shape_indic_syllables(effective_text).into_iter().collect())
+            let is_arabic_run = has_arabic_joining_chars(effective_text);
+            let is_indic_run = !is_arabic_run && has_indic_chars(effective_text);
+            let shaped_chars: Vec<(char, Option<ArabicJoinForm>)> = if is_arabic_run {
+                shape_arabic_contextual_chars(effective_text)
+            } else if is_indic_run {
+                shape_indic_syllables(effective_text)
+                    .into_iter()
+                    .map(|c| (c, None))
+                    .collect()
             } else {
-                None
+                effective_text.chars().map(|c| (c, None)).collect()
             };
-            let iter_text = shaped_script_buf.as_deref().unwrap_or(effective_text);
+            let run_tok_start = tokens.len();
+            let tracking_emu_run =
+                ((rs.char_spacing_hundredths_pt as f64) / 100.0) * (EMU_PER_PT as f64) * font_scale;
             let mut prev_fid_gid: Option<(Option<u16>, u16)> = None;
             let mut prev_base_fid_gid: Option<(Option<u16>, u16, f64)> = None;
             let mut prev_was_mark = false;
-            for raw_ch in iter_text.chars() {
+            for (raw_ch, arabic_form) in shaped_chars {
                 if !raw_ch.is_whitespace() {
                     has_visible = true;
                 }
@@ -601,9 +603,7 @@ fn shape_and_wrap_paragraphs(
                 let eff_sz_emu =
                     (base_pt * (EMU_PER_PT as f64) * font_scale * cap_scale * sub_scale)
                         .max(6_350.0);
-                let tracking_emu = ((rs.char_spacing_hundredths_pt as f64) / 100.0)
-                    * (EMU_PER_PT as f64)
-                    * font_scale;
+                let tracking_emu = tracking_emu_run;
 
                 let eff_disp_ch = if matches!(vert_mode, TextVerticalMode::EaVert) {
                     map_cjk_vertical_presentation_char(disp_ch).unwrap_or(disp_ch)
@@ -620,6 +620,11 @@ fn shape_and_wrap_paragraphs(
                 );
                 if matches!(vert_mode, TextVerticalMode::EaVert) {
                     metrics = fonts.apply_vertical_gsub(metrics);
+                }
+                if let Some(form) = arabic_form {
+                    metrics = fonts.apply_arabic_gsub(metrics, form);
+                } else if is_indic_run {
+                    metrics = fonts.apply_indic_gsub(metrics);
                 }
 
                 let is_mark = is_combining_mark(disp_ch);
@@ -696,6 +701,81 @@ fn shape_and_wrap_paragraphs(
                     run_idx: r_idx,
                     math_box: None,
                 });
+            }
+
+            // Apply OpenType GSUB LookupType 5/6 contextual substitution & LookupType 4 ligatures
+            // across contiguous same-font glyph slices in this run.
+            if tokens.len() > run_tok_start {
+                let mut seg_start = run_tok_start;
+                while seg_start < tokens.len() {
+                    let Some(fid) = tokens[seg_start].metrics.font_id else {
+                        seg_start += 1;
+                        continue;
+                    };
+                    if tokens[seg_start].metrics.glyph_id == 0 {
+                        seg_start += 1;
+                        continue;
+                    }
+                    let mut seg_end = seg_start + 1;
+                    while seg_end < tokens.len()
+                        && tokens[seg_end].metrics.font_id == Some(fid)
+                        && tokens[seg_end].metrics.glyph_id != 0
+                        && !tokens[seg_end].brk.has(BreakClassBits::HARD_BR)
+                    {
+                        seg_end += 1;
+                    }
+                    if seg_end > seg_start {
+                        let mut gids: Vec<u16> = tokens[seg_start..seg_end]
+                            .iter()
+                            .map(|t| t.metrics.glyph_id)
+                            .collect();
+                        if fonts.apply_contextual_gsub(fid, &mut gids) > 0 {
+                            for (offset, &new_gid) in gids.iter().enumerate() {
+                                let tok = &mut tokens[seg_start + offset];
+                                if new_gid != tok.metrics.glyph_id {
+                                    tok.metrics =
+                                        fonts.metrics_for_glyph_id(fid, new_gid, tok.metrics);
+                                    if !is_combining_mark(tok.display_ch)
+                                        && vert_mode != TextVerticalMode::WordArtVert
+                                    {
+                                        tok.advance_emu = (tok.metrics.advance_norm
+                                            * tok.font_size_emu
+                                            + tracking_emu_run)
+                                            .max(0.0);
+                                    }
+                                }
+                            }
+                        }
+                        // LookupType 4 ligature substitution (collapses multi-glyph sequences).
+                        let mut k = 0usize;
+                        let mut seg_len = seg_end - seg_start;
+                        while k + 1 < seg_len {
+                            let rem_gids: Vec<u16> = tokens[seg_start + k..seg_start + seg_len]
+                                .iter()
+                                .map(|t| t.metrics.glyph_id)
+                                .collect();
+                            if let Some((lig_gid, consumed)) =
+                                fonts.substitute_ligature_gsub(fid, &rem_gids)
+                            {
+                                let tok = &mut tokens[seg_start + k];
+                                tok.metrics = fonts.metrics_for_glyph_id(fid, lig_gid, tok.metrics);
+                                if vert_mode != TextVerticalMode::WordArtVert {
+                                    tok.advance_emu = (tok.metrics.advance_norm
+                                        * tok.font_size_emu
+                                        + tracking_emu_run)
+                                        .max(0.0);
+                                }
+                                let drop_n = (consumed - 1).min(seg_len - k - 1);
+                                tokens.drain(seg_start + k + 1..seg_start + k + 1 + drop_n);
+                                seg_len -= drop_n;
+                            }
+                            k += 1;
+                        }
+                        seg_start += seg_len;
+                    } else {
+                        seg_start = seg_end;
+                    }
+                }
             }
         }
 

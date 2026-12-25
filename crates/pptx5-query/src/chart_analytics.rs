@@ -366,7 +366,10 @@ pub fn render_chart_data_table(
             | pptx5_model::ChartFlags::DATA_TABLE_VERT_BORDER
             | pptx5_model::ChartFlags::DATA_TABLE_OUTLINE
             | pptx5_model::ChartFlags::DATA_TABLE_KEYS);
-    let default_all_on = explicit_dt_flags == 0;
+    let default_all_on = !model
+        .flags
+        .has(pptx5_model::ChartFlags::DATA_TABLE_FLAGS_SET)
+        && explicit_dt_flags == 0;
     let show_horz = default_all_on
         || model
             .flags

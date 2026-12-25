@@ -38,6 +38,8 @@ impl ChartFlags {
     pub const DATA_TABLE_OUTLINE: u16 = 1 << 8;
     /// Show series legend key swatches inside `c:dTable` (`c:showKeys`).
     pub const DATA_TABLE_KEYS: u16 = 1 << 9;
+    /// Explicit `c:dTable` option flags were parsed from XML (distinguishes all-false from unset).
+    pub const DATA_TABLE_FLAGS_SET: u16 = 1 << 10;
 
     /// Returns `true` when the specified chart flag bit is set.
     #[inline(always)]
@@ -1452,6 +1454,7 @@ pub fn parse_chart_space_xml(
     let plot_area = chart_el.find_child("plotArea")?;
     if let Some(d_tbl) = plot_area.find_child("dTable") {
         flags.set(ChartFlags::SHOW_DATA_TABLE, true);
+        flags.set(ChartFlags::DATA_TABLE_FLAGS_SET, true);
         flags.set(
             ChartFlags::DATA_TABLE_HORZ_BORDER,
             child_val_bool(d_tbl, "showHorzBorder", true),

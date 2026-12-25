@@ -767,6 +767,60 @@ impl FontRegistry {
         metrics
     }
 
+    pub fn apply_indic_gsub(&self, mut metrics: ResolvedGlyphMetrics) -> ResolvedGlyphMetrics {
+        if let Some(fid) = metrics.font_id {
+            if let Some(entry) = self.entries.get(fid as usize) {
+                if let Some(sub_gid) = entry.font.gsub.substitute_indic(metrics.glyph_id) {
+                    if sub_gid != 0 && sub_gid < entry.font.num_glyphs {
+                        let (adv, _) = entry.font.h_metrics(sub_gid);
+                        let bold_extra = if metrics.synthetic_bold { 0.025 } else { 0.0 };
+                        metrics.glyph_id = sub_gid;
+                        metrics.cache_key = GlyphCacheKey::sfnt(fid, sub_gid);
+                        metrics.advance_norm =
+                            ((adv as f64) / entry.font.upem_f64() + bold_extra).clamp(0.05, 2.5);
+                    }
+                }
+            }
+        }
+        metrics
+    }
+
+    pub fn apply_contextual_gsub(&self, font_id: u16, gids: &mut [u16]) -> usize {
+        if let Some(entry) = self.entries.get(font_id as usize) {
+            return entry.font.gsub.apply_contextual(gids);
+        }
+        0
+    }
+
+    pub fn substitute_ligature_gsub(&self, font_id: u16, gids: &[u16]) -> Option<(u16, usize)> {
+        let entry = self.entries.get(font_id as usize)?;
+        let (lig_gid, consumed) = entry.font.gsub.substitute_ligature(gids)?;
+        if lig_gid != 0 && lig_gid < entry.font.num_glyphs && consumed >= 2 {
+            Some((lig_gid, consumed))
+        } else {
+            None
+        }
+    }
+
+    pub fn metrics_for_glyph_id(
+        &self,
+        font_id: u16,
+        glyph_id: u16,
+        mut base: ResolvedGlyphMetrics,
+    ) -> ResolvedGlyphMetrics {
+        if let Some(entry) = self.entries.get(font_id as usize) {
+            if glyph_id != 0 && glyph_id < entry.font.num_glyphs {
+                let (adv, _) = entry.font.h_metrics(glyph_id);
+                let bold_extra = if base.synthetic_bold { 0.025 } else { 0.0 };
+                base.glyph_id = glyph_id;
+                base.cache_key = GlyphCacheKey::sfnt(font_id, glyph_id);
+                base.advance_norm =
+                    ((adv as f64) / entry.font.upem_f64() + bold_extra).clamp(0.05, 2.5);
+            }
+        }
+        base
+    }
+
     /// Queries GPOS mark-to-base (or mark-to-mark) attachment offset in EMU for `mark_gid`
     /// attached to `base_gid` in `font_id` at `font_size_emu`.
     pub fn query_mark_offset_emu(

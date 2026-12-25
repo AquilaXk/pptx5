@@ -833,3 +833,244 @@ fn p1_6_contextual_gsub_gpos_marks_indic_and_arabic_diacritic_shaping() {
         assert!(!layout.glyphs.is_empty(), "empty glyphs for '{}'", sample);
     }
 }
+
+/// Helper: replaces or appends the `GSUB` table inside an existing SFNT `.ttf` byte slice.
+fn patch_sfnt_with_custom_gsub(orig: &[u8], custom_gsub: &[u8]) -> Vec<u8> {
+    let num_tables = u16::from_be_bytes([orig[4], orig[5]]) as usize;
+    let mut records: Vec<([u8; 4], Vec<u8>)> = Vec::with_capacity(num_tables + 1);
+    let mut replaced = false;
+    for i in 0..num_tables {
+        let rec = 12 + i * 16;
+        let tag = [orig[rec], orig[rec + 1], orig[rec + 2], orig[rec + 3]];
+        let off = u32::from_be_bytes([orig[rec + 8], orig[rec + 9], orig[rec + 10], orig[rec + 11]])
+            as usize;
+        let len = u32::from_be_bytes([
+            orig[rec + 12],
+            orig[rec + 13],
+            orig[rec + 14],
+            orig[rec + 15],
+        ]) as usize;
+        if &tag == b"GSUB" {
+            records.push((tag, custom_gsub.to_vec()));
+            replaced = true;
+        } else if off + len <= orig.len() {
+            records.push((tag, orig[off..off + len].to_vec()));
+        }
+    }
+    if !replaced {
+        records.push((*b"GSUB", custom_gsub.to_vec()));
+    }
+    records.sort_by_key(|(tag, _)| *tag);
+
+    let n = records.len() as u16;
+    let mut out = Vec::with_capacity(orig.len() + custom_gsub.len() + 64);
+    out.extend_from_slice(&orig[0..4]); // sfntVersion
+    out.extend_from_slice(&n.to_be_bytes());
+    out.extend_from_slice(&[0u8; 6]); // searchRange, entrySelector, rangeShift
+    let dir_start = out.len();
+    out.resize(dir_start + records.len() * 16, 0);
+
+    for (idx, (tag, data)) in records.iter().enumerate() {
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        let off = out.len() as u32;
+        let len = data.len() as u32;
+        out.extend_from_slice(data);
+        let rec = dir_start + idx * 16;
+        out[rec..rec + 4].copy_from_slice(tag);
+        out[rec + 8..rec + 12].copy_from_slice(&off.to_be_bytes());
+        out[rec + 12..rec + 16].copy_from_slice(&len.to_be_bytes());
+    }
+    out
+}
+
+#[test]
+fn end_to_end_layout_applies_opentype_contextual_gsub_and_ligatures_from_font_table() {
+    let font_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/fonts/Carlito-Regular.ttf");
+    let orig_bytes = std::fs::read(&font_path).expect("read Carlito-Regular.ttf");
+    let orig_font =
+        pptx5_layout::SfntFont::parse(Arc::from(orig_bytes.as_slice()), 0).expect("parse sfnt");
+    let gid_a = orig_font.map_char('A');
+    let gid_i = orig_font.map_char('i'); // narrow glyph
+    let gid_c = orig_font.map_char('C');
+    let gid_w = orig_font.map_char('W'); // wide target glyph
+    let gid_x = orig_font.map_char('X');
+    let gid_y = orig_font.map_char('Y');
+    assert_ne!(gid_i, gid_w);
+
+    // Build GSUB table with:
+    // - Feature 'calt' -> Lookup 0 (LookupType 6 Chaining Context: A [i] C -> SingleSubst Lookup 1: i -> W)
+    // - Feature 'liga' -> Lookup 2 (LookupType 4 Ligature: X + Y -> W)
+    let mut g = vec![0u8; 256];
+    g[0..4].copy_from_slice(&[0x00, 0x01, 0x00, 0x00]); // v1.0
+    g[4..6].copy_from_slice(&10u16.to_be_bytes()); // scriptList
+    g[6..8].copy_from_slice(&14u16.to_be_bytes()); // featureList
+    g[8..10].copy_from_slice(&50u16.to_be_bytes()); // lookupList
+
+    // FeatureList at 14: count=2 ('calt' at +14=28, 'liga' at +20=34)
+    g[14..16].copy_from_slice(&2u16.to_be_bytes());
+    g[16..20].copy_from_slice(b"calt");
+    g[20..22].copy_from_slice(&14u16.to_be_bytes());
+    g[22..26].copy_from_slice(b"liga");
+    g[26..28].copy_from_slice(&20u16.to_be_bytes());
+    // Feature 'calt' at 28 -> lookup 0
+    g[30..32].copy_from_slice(&1u16.to_be_bytes());
+    g[32..34].copy_from_slice(&0u16.to_be_bytes());
+    // Feature 'liga' at 34 -> lookup 2
+    g[36..38].copy_from_slice(&1u16.to_be_bytes());
+    g[38..40].copy_from_slice(&2u16.to_be_bytes());
+
+    // LookupList at 50: count=3; lookup0=+10 (60), lookup1=+90 (140), lookup2=+130 (180)
+    g[50..52].copy_from_slice(&3u16.to_be_bytes());
+    g[52..54].copy_from_slice(&10u16.to_be_bytes());
+    g[54..56].copy_from_slice(&90u16.to_be_bytes());
+    g[56..58].copy_from_slice(&130u16.to_be_bytes());
+
+    // Lookup 0 at 60: Type 6 (Chaining Context Format 3), subtable at +8 (68)
+    g[60..62].copy_from_slice(&6u16.to_be_bytes());
+    g[64..66].copy_from_slice(&1u16.to_be_bytes());
+    g[66..68].copy_from_slice(&8u16.to_be_bytes());
+    let s0 = 68usize;
+    g[s0..s0 + 2].copy_from_slice(&3u16.to_be_bytes());
+    g[s0 + 2..s0 + 4].copy_from_slice(&1u16.to_be_bytes());
+    g[s0 + 4..s0 + 6].copy_from_slice(&24u16.to_be_bytes()); // bt cov at 92
+    g[s0 + 6..s0 + 8].copy_from_slice(&1u16.to_be_bytes());
+    g[s0 + 8..s0 + 10].copy_from_slice(&30u16.to_be_bytes()); // in cov at 98
+    g[s0 + 10..s0 + 12].copy_from_slice(&1u16.to_be_bytes());
+    g[s0 + 12..s0 + 14].copy_from_slice(&36u16.to_be_bytes()); // la cov at 104
+    g[s0 + 14..s0 + 16].copy_from_slice(&1u16.to_be_bytes()); // 1 seq lookup
+    g[s0 + 16..s0 + 18].copy_from_slice(&0u16.to_be_bytes()); // seqIdx=0
+    g[s0 + 18..s0 + 20].copy_from_slice(&1u16.to_be_bytes()); // lookupIdx=1
+    for (off, gid) in [(92usize, gid_a), (98, gid_i), (104, gid_c)] {
+        g[off..off + 2].copy_from_slice(&1u16.to_be_bytes());
+        g[off + 2..off + 4].copy_from_slice(&1u16.to_be_bytes());
+        g[off + 4..off + 6].copy_from_slice(&gid.to_be_bytes());
+    }
+
+    // Lookup 1 at 140: Type 1 (SingleSubst Format 2), subtable at +8 (148): gid_i -> gid_w
+    g[140..142].copy_from_slice(&1u16.to_be_bytes());
+    g[144..146].copy_from_slice(&1u16.to_be_bytes());
+    g[146..148].copy_from_slice(&8u16.to_be_bytes());
+    let s1 = 148usize;
+    g[s1..s1 + 2].copy_from_slice(&2u16.to_be_bytes());
+    g[s1 + 2..s1 + 4].copy_from_slice(&10u16.to_be_bytes()); // cov at 158
+    g[s1 + 4..s1 + 6].copy_from_slice(&1u16.to_be_bytes());
+    g[s1 + 6..s1 + 8].copy_from_slice(&gid_w.to_be_bytes());
+    g[158..160].copy_from_slice(&1u16.to_be_bytes());
+    g[160..162].copy_from_slice(&1u16.to_be_bytes());
+    g[162..164].copy_from_slice(&gid_i.to_be_bytes());
+
+    // Lookup 2 at 180: Type 4 (LigatureSubst Format 1), subtable at +8 (188): gid_x + gid_y -> gid_w
+    g[180..182].copy_from_slice(&4u16.to_be_bytes());
+    g[184..186].copy_from_slice(&1u16.to_be_bytes());
+    g[186..188].copy_from_slice(&8u16.to_be_bytes());
+    let s2 = 188usize;
+    g[s2..s2 + 2].copy_from_slice(&1u16.to_be_bytes()); // format 1
+    g[s2 + 2..s2 + 4].copy_from_slice(&10u16.to_be_bytes()); // cov at 198
+    g[s2 + 4..s2 + 6].copy_from_slice(&1u16.to_be_bytes()); // ligSetCount=1
+    g[s2 + 6..s2 + 8].copy_from_slice(&16u16.to_be_bytes()); // ligSet at 204
+                                                             // cov at 198: [gid_x]
+    g[198..200].copy_from_slice(&1u16.to_be_bytes());
+    g[200..202].copy_from_slice(&1u16.to_be_bytes());
+    g[202..204].copy_from_slice(&gid_x.to_be_bytes());
+    // ligSet at 204: ligCount=1, ligOff=+4 (208)
+    g[204..206].copy_from_slice(&1u16.to_be_bytes());
+    g[206..208].copy_from_slice(&4u16.to_be_bytes());
+    // ligature at 208: ligGlyph=gid_w, compCount=2, comp[1]=gid_y
+    g[208..210].copy_from_slice(&gid_w.to_be_bytes());
+    g[210..212].copy_from_slice(&2u16.to_be_bytes());
+    g[212..214].copy_from_slice(&gid_y.to_be_bytes());
+
+    let patched_bytes: Arc<[u8]> = Arc::from(patch_sfnt_with_custom_gsub(&orig_bytes, &g));
+
+    struct SingleFontDb(Arc<[u8]>);
+    impl pptx5_layout::SharedFontDb for SingleFontDb {
+        fn query_font(
+            &self,
+            family: &str,
+            _bold: bool,
+            _italic: bool,
+        ) -> Option<(Arc<[u8]>, usize)> {
+            if family.eq_ignore_ascii_case("CarlitoCtxTest") {
+                Some((Arc::clone(&self.0), 0))
+            } else {
+                None
+            }
+        }
+    }
+
+    let mut fonts = FontRegistry::with_shared_font_db(Arc::new(SingleFontDb(patched_bytes)));
+    let mut arena = PathArena::with_capacity(64, 512);
+    let mut cse = HashMap::new();
+    let mut stats = LayoutCseStats::default();
+    let bp = TextBodyProps::default();
+
+    let run_layout = |text: &str,
+                      fonts: &mut FontRegistry,
+                      arena: &mut PathArena,
+                      cse: &mut HashMap<_, _>,
+                      stats: &mut LayoutCseStats| {
+        let para = plain_para(text, 2400);
+        let mut shape = make_text_shape(vec![para.clone()], bp);
+        shape.style_font_family = Some("CarlitoCtxTest".to_string());
+        let cascade = TextStyleCascade {
+            default_text_style: None,
+            master_tx_styles: None,
+            master_placeholder: None,
+            layout_placeholder: None,
+            slide_shape: &shape,
+            slide_rels: None,
+            theme_minor_font: "CarlitoCtxTest",
+            theme_major_font: "CarlitoCtxTest",
+        };
+        compile_shape_text_layout(
+            1,
+            (Emu::from_inches(6.0), Emu::from_inches(1.2)),
+            bp,
+            &[para],
+            &cascade,
+            fonts,
+            arena,
+            cse,
+            stats,
+        )
+    };
+
+    let layout_match = run_layout("AiC", &mut fonts, &mut arena, &mut cse, &mut stats);
+    let layout_nomatch = run_layout("AiZ", &mut fonts, &mut arena, &mut cse, &mut stats);
+    let layout_ref_w = run_layout("W", &mut fonts, &mut arena, &mut cse, &mut stats);
+    let layout_liga = run_layout("XY", &mut fonts, &mut arena, &mut cse, &mut stats);
+
+    assert_eq!(layout_match.glyphs.len(), 3);
+    assert_eq!(layout_nomatch.glyphs.len(), 3);
+    // Contextual rule replaced 'i' with 'W' in "AiC", so glyph 1 reuses 'W''s CSE path_ref
+    // and glyph 2 ('C') is shifted significantly further right than glyph 2 ('Z') in "AiZ"!
+    assert_eq!(
+        layout_match.glyphs[1].path_ref, layout_ref_w.glyphs[0].path_ref,
+        "GSUB LookupType 6 contextual rule must substitute 'i' -> 'W' in CompiledTextLayout"
+    );
+    assert_ne!(
+        layout_nomatch.glyphs[1].path_ref, layout_ref_w.glyphs[0].path_ref,
+        "non-matching lookahead 'Z' must NOT trigger contextual substitution"
+    );
+    assert!(
+        layout_match.glyphs[2].local_affine_emu.tx
+            > layout_nomatch.glyphs[2].local_affine_emu.tx + 100_000.0,
+        "substituted wide 'W' glyph must shift trailing glyph right ({} vs {})",
+        layout_match.glyphs[2].local_affine_emu.tx,
+        layout_nomatch.glyphs[2].local_affine_emu.tx
+    );
+
+    // Ligature rule collapsed 'X' + 'Y' -> single 'W' glyph in CompiledTextLayout!
+    assert_eq!(
+        layout_liga.glyphs.len(),
+        1,
+        "GSUB LookupType 4 ligature must collapse 'XY' into 1 glyph"
+    );
+    assert_eq!(
+        layout_liga.glyphs[0].path_ref, layout_ref_w.glyphs[0].path_ref,
+        "ligature glyph must use target 'W' path_ref"
+    );
+}
