@@ -266,9 +266,9 @@ fn p1_p2_odp_stored_mimetype_vector_pdf_modern_comments_guides_and_gsub_korean()
         b"application/vnd.oasis.opendocument.presentation"
     );
 
-    // Pure-Rust Vector PDF 1.4 export
+    // Pure-Rust Unified Vector PDF 1.7 export
     let pdf = session.export_vector_pdf().expect("export vector pdf");
-    assert!(pdf.starts_with(b"%PDF-1.4\n"));
+    assert!(pdf.starts_with(b"%PDF-1.7\n"));
     assert!(pdf.ends_with(b"%%EOF\n"));
 
     // Arabic contextual shaping (Lam-Alef ligature + connected forms) & Korean KeepAll vs BreakAll
