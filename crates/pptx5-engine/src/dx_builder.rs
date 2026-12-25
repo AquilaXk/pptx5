@@ -175,89 +175,84 @@ impl PresentationBuilder {
 /// Builds a rich multi-slide widescreen 16:9 sample presentation containing a title slide,
 /// styled table, clustered column chart, vector shapes, CJK text, and speaker notes.
 pub fn build_sample_presentation() -> Result<PresentationSession, EngineError> {
+    struct SampleCard {
+        kind: &'static str,
+        rect: [f64; 4],
+        rgb: [u8; 3],
+        label: &'static str,
+    }
+    let rgb = |[r, g, b]: [u8; 3]| RgbColor { r, g, b };
+    let preset = |name| PresetId::from_name(name).unwrap_or(PresetId::RECT);
+
     let mut session = PresentationBuilder::new_widescreen()?
         .slide(|s| {
             s.shape_inches(
                 PresetId::RECT,
                 [0.0, 0.0, 13.333, 1.35],
-                Some(RgbColor {
-                    r: 23,
-                    g: 37,
-                    b: 84,
-                }),
+                Some(rgb([23, 37, 84])),
                 None,
             )?;
             s.title("pptx5 Sample Presentation")?;
-            s.shape_inches(
-                PresetId::RECT,
-                [0.6, 1.85, 11.9, 1.2],
-                Some(RgbColor {
-                    r: 239,
-                    g: 246,
-                    b: 255,
-                }),
-                Some("Pure-Rust ECMA-376 Engine · 한국어 CJK 텍스트 · Deterministic Rendering"),
-            )?;
-            s.shape_inches(
-                PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
-                [0.6, 3.55, 3.7, 2.5],
-                Some(RgbColor {
-                    r: 37,
-                    g: 99,
-                    b: 235,
-                }),
-                Some("4x4 MSAA Rasterizer"),
-            )?;
-            s.shape_inches(
-                PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
-                [4.75, 3.55, 3.7, 2.5],
-                Some(RgbColor {
-                    r: 13,
-                    g: 148,
-                    b: 136,
-                }),
-                Some("Cost-Based Optimizer"),
-            )?;
-            s.shape_inches(
-                PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
-                [8.9, 3.55, 3.7, 2.5],
-                Some(RgbColor {
-                    r: 234,
-                    g: 88,
-                    b: 12,
-                }),
-                Some("Zero-Copy WASM SDK"),
-            )?;
+            let hero_cards = [
+                SampleCard {
+                    kind: "rect",
+                    rect: [0.6, 1.85, 11.9, 1.2],
+                    rgb: [239, 246, 255],
+                    label:
+                        "Pure-Rust ECMA-376 Engine · 한국어 CJK 텍스트 · Deterministic Rendering",
+                },
+                SampleCard {
+                    kind: "roundRect",
+                    rect: [0.6, 3.55, 3.7, 2.5],
+                    rgb: [37, 99, 235],
+                    label: "4x4 MSAA Rasterizer",
+                },
+                SampleCard {
+                    kind: "roundRect",
+                    rect: [4.75, 3.55, 3.7, 2.5],
+                    rgb: [13, 148, 136],
+                    label: "Cost-Based Optimizer",
+                },
+                SampleCard {
+                    kind: "roundRect",
+                    rect: [8.9, 3.55, 3.7, 2.5],
+                    rgb: [234, 88, 12],
+                    label: "Zero-Copy WASM SDK",
+                },
+            ];
+            for card in hero_cards {
+                s.shape_inches(
+                    preset(card.kind),
+                    card.rect,
+                    Some(rgb(card.rgb)),
+                    Some(card.label),
+                )?;
+            }
             Ok(())
         })?
         .slide(|s| {
             s.title("Quarterly Metrics & Styled Table")?;
-            let tbl = crate::TableBuilder::on_slide(1, 300, 4, 3)
+            let rows = [
+                ["Metric", "Q1", "Q2"],
+                ["Parse (ms)", "4.8", "3.9"],
+                ["Render 1280x720 (ms)", "2.6", "2.1"],
+                ["Visual Parity (%)", "94.1", "96.4"],
+            ];
+            let mut tbl = crate::TableBuilder::on_slide(1, 300, 4, 3)
                 .name("SampleMetricsTable")
                 .at_emu(548_640, 1_550_000)
                 .col_widths_emu(&[4_000_000, 3_400_000, 3_400_000])
-                .row_heights_emu(&[680_000, 620_000, 620_000, 620_000])
-                .cell_text(0, 0, "Metric")
-                .cell_text(0, 1, "Q1")
-                .cell_text(0, 2, "Q2")
-                .cell_text(1, 0, "Parse (ms)")
-                .cell_text(1, 1, "4.8")
-                .cell_text(1, 2, "3.9")
-                .cell_text(2, 0, "Render 1280x720 (ms)")
-                .cell_text(2, 1, "2.6")
-                .cell_text(2, 2, "2.1")
-                .cell_text(3, 0, "Visual Parity (%)")
-                .cell_text(3, 1, "94.1")
-                .cell_text(3, 2, "96.4");
+                .row_heights_emu(&[680_000, 620_000, 620_000, 620_000]);
+            for (r_idx, cols) in rows.iter().enumerate() {
+                for (c_idx, text) in cols.iter().enumerate() {
+                    tbl = tbl.cell_text(r_idx, c_idx, *text);
+                }
+            }
             s.apply_table(tbl)?;
             s.shape_inches(
-                PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
+                preset("roundRect"),
                 [0.6, 5.2, 11.8, 1.3],
-                Some(RgbColor {
-                    r: 241,
-                    g: 245,
-                    b: 249,
-                }),
+                Some(rgb([241, 245, 249])),
                 Some("지표 요약: 무손실 OPC 왕복과 결정적 PDF/PNG 출력 검증"),
             )?;
             Ok(())
@@ -271,41 +266,35 @@ pub fn build_sample_presentation() -> Result<PresentationSession, EngineError> {
                     .size_emu(7_400_000, 4_500_000)
                     .add_series(
                         crate::ChartSeriesSpec::new("Throughput", vec![48.0, 64.0, 78.0, 92.0])
-                            .color_rgb(RgbColor {
-                                r: 37,
-                                g: 99,
-                                b: 235,
-                            }),
+                            .color_rgb(rgb([37, 99, 235])),
                     )
                     .add_series(
                         crate::ChartSeriesSpec::new("Target", vec![50.0, 60.0, 75.0, 90.0])
-                            .color_rgb(RgbColor {
-                                r: 16,
-                                g: 185,
-                                b: 129,
-                            }),
+                            .color_rgb(rgb([16, 185, 129])),
                     );
             s.apply_chart(chart)?;
-            s.shape_inches(
-                PresetId::from_name("ellipse").unwrap_or(PresetId::RECT),
-                [9.1, 1.75, 3.3, 1.8],
-                Some(RgbColor {
-                    r: 245,
-                    g: 158,
-                    b: 11,
-                }),
-                Some("DrawingML Vector"),
-            )?;
-            s.shape_inches(
-                PresetId::from_name("diamond").unwrap_or(PresetId::RECT),
-                [9.4, 3.95, 2.7, 2.3],
-                Some(RgbColor {
-                    r: 99,
-                    g: 102,
-                    b: 241,
-                }),
-                Some("성능 차트 및 도형"),
-            )?;
+            let callouts = [
+                SampleCard {
+                    kind: "ellipse",
+                    rect: [9.1, 1.75, 3.3, 1.8],
+                    rgb: [245, 158, 11],
+                    label: "DrawingML Vector",
+                },
+                SampleCard {
+                    kind: "diamond",
+                    rect: [9.4, 3.95, 2.7, 2.3],
+                    rgb: [99, 102, 241],
+                    label: "성능 차트 및 도형",
+                },
+            ];
+            for card in callouts {
+                s.shape_inches(
+                    preset(card.kind),
+                    card.rect,
+                    Some(rgb(card.rgb)),
+                    Some(card.label),
+                )?;
+            }
             Ok(())
         })?
         .build();
@@ -319,18 +308,14 @@ pub fn build_sample_presentation() -> Result<PresentationSession, EngineError> {
         last_modified_by: "pptx5".to_string(),
         revision: "1".to_string(),
     })?;
-    session.set_notes_slide_text(
-        0,
+    let notes = [
         "Slide 1 speaker notes: pptx5 pure-Rust engine overview and CJK text rendering.",
-    )?;
-    session.set_notes_slide_text(
-        1,
         "Slide 2 speaker notes: quarterly metrics and DrawingML table layout.",
-    )?;
-    session.set_notes_slide_text(
-        2,
         "Slide 3 speaker notes: ChartML clustered column and DrawingML vector shapes.",
-    )?;
+    ];
+    for (idx, note) in notes.iter().enumerate() {
+        session.set_notes_slide_text(idx, note)?;
+    }
     Ok(session)
 }
 
@@ -666,4 +651,78 @@ pub fn explain_slide_cost_plan(
     }
     let opt = CostBasedQueryOptimizer::new(profile);
     Ok(opt.plan_query(session.slide_dimensions(), &synthetic_nodes, &q, 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{HtmlPlayerExportOptions, OdpExportOptions, PdfVectorExportOptions};
+    use std::error::Error as _;
+
+    #[test]
+    fn sample_builder_export_options_and_error_traits_work() {
+        let session = PresentationBuilder::sample().expect("sample").build();
+        assert_eq!(session.slide_count(), 3);
+        let dbg = format!("{session:?}");
+        assert!(dbg.contains("PresentationSession"));
+        assert!(dbg.contains("slide_count: 3"));
+
+        let html_opts = HtmlPlayerExportOptions::default()
+            .with_include_hidden_slides(true)
+            .with_search_bar(false)
+            .with_grid_overview(false)
+            .with_notes_drawer(false)
+            .with_default_auto_advance_ms(Some(4_000));
+        assert!(html_opts.include_hidden_slides);
+        assert!(!html_opts.enable_search_bar);
+        assert!(!html_opts.enable_grid_overview);
+        assert!(!html_opts.enable_notes_drawer);
+        assert_eq!(html_opts.default_auto_advance_ms, Some(4_000));
+        let html = session
+            .export_html_player_with_options(html_opts)
+            .expect("html player export");
+        assert!(html.contains("<!DOCTYPE html>"));
+
+        let odp_opts = OdpExportOptions::default()
+            .with_include_hidden_slides(true)
+            .with_include_speaker_notes(false)
+            .with_rasterize_charts_dpi(150.0);
+        assert!(odp_opts.include_hidden_slides);
+        assert!(!odp_opts.include_speaker_notes);
+        assert_eq!(odp_opts.rasterize_charts_dpi, 150.0);
+        let odp = session
+            .export_odp_with_options(odp_opts)
+            .expect("odp export");
+        assert!(odp.starts_with(b"PK\x03\x04"));
+
+        let pdf_opts = PdfVectorExportOptions::default()
+            .with_title("Deck")
+            .with_author("QA")
+            .with_compress_streams(false);
+        assert_eq!(pdf_opts.title, "Deck");
+        assert_eq!(pdf_opts.author, "QA");
+        assert!(!pdf_opts.compress_streams);
+        let pdf = crate::write_vector_pdf_document(
+            session.slide_dimensions(),
+            &[(
+                RgbColor {
+                    r: 255,
+                    g: 255,
+                    b: 255,
+                },
+                Vec::new(),
+                pptx5_geom::PathArena::with_capacity(0, 0),
+            )],
+            &pdf_opts,
+        );
+        assert!(pdf.starts_with(b"%PDF-1.7"));
+
+        let err_opc: EngineError = pptx5_opc::OpcError::MalformedZip("bad").into();
+        assert!(err_opc.source().is_some());
+        let err_xml: EngineError = pptx5_xml::XmlError::UnexpectedEof("eof").into();
+        assert!(err_xml.source().is_some());
+        assert!(EngineError::InvalidSlideIndex(9).source().is_none());
+        assert!(EngineError::ShapeNotFound(7).source().is_none());
+        assert!(EngineError::MissingStructure("missing").source().is_none());
+    }
 }
