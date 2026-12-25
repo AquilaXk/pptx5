@@ -33,7 +33,6 @@ CARGO_BUILD_JOBS=2 RUSTFLAGS="--remap-path-prefix=$PWD=/pptx5 --remap-path-prefi
 npm run build
 npm run verify:provenance
 npm test
-npm run pack:check
 node web/dev-server.mjs --check
 ```
 

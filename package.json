@@ -3,13 +3,12 @@
   "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "Root convenience scripts delegating to the publishable @aquilaxk/pptx5-wasm package in web/",
+  "description": "Root convenience scripts delegating to the local private pptx5-web WASM Studio and embed runtime in web/",
   "scripts": {
     "dev": "npm --prefix web run dev",
     "build": "npm --prefix web run build",
     "build:wasm": "npm --prefix web run build:wasm",
     "test": "npm --prefix web run test",
-    "verify:provenance": "npm --prefix web run verify:provenance",
-    "pack:check": "npm --prefix web run pack:check"
+    "verify:provenance": "npm --prefix web run verify:provenance"
   }
 }

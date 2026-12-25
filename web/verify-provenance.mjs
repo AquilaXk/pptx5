@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail-Closed Provenance & SHA-256 Integrity Verifier for `@aquilaxk/pptx5-wasm`.
+ * Fail-Closed Provenance & SHA-256 Integrity Verifier for `pptx5-web`.
  */
 
 import crypto from "node:crypto";

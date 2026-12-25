@@ -13,7 +13,7 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
-      description: Outline the expected CLI, Rust API, or `@aquilaxk/pptx5-wasm` behavior.
+      description: Outline the expected CLI, Rust API, or local `web/` WASM runtime behavior.
     validations:
       required: true
   - type: textarea

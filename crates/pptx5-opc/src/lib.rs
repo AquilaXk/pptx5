@@ -3,9 +3,21 @@
 //! 100% pure-Rust cross-platform DEFLATE/ZLIB/CRC32 codec (zero FFI, Windows MSVC + WASM32 ready),
 //! fail-closed `ZipSecurityPolicy` bomb/traversal/overlap/ZIP64/encryption hardening,
 //! on-demand lazy entry decompression with bounded LRU caching, and OASIS ODF 1.2 Stored `mimetype`.
+//!
+//! ## Example
+//!
+//! ```
+//! use pptx5_opc::{ArchiveLimits, OpcError, OpcPackage};
+//!
+//! let mut pkg = OpcPackage::new_empty();
+//! pkg.set_part("[Content_Types].xml", b"<Types/>".to_vec());
+//! let bytes = pkg.to_bytes()?;
+//! let reopened = OpcPackage::from_bytes(&bytes, ArchiveLimits::default())?;
+//! assert_eq!(reopened.get_part_str("[Content_Types].xml")?, "<Types/>");
+//! # Ok::<(), OpcError>(())
+//! ```
 
-/// Pure-Rust RFC 1950/1951 DEFLATE/ZLIB and CRC32 implementation.
-pub mod deflate_pure;
+pub(crate) mod deflate_pure;
 /// OLE 1.0 Native stream and CFBF Compound File Binary container codec.
 pub mod ole_package;
 /// Structural OPC package relationship and content-type validator.

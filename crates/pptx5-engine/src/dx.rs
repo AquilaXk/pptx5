@@ -12,6 +12,7 @@ use pptx5_query::{CompiledSceneNode, ExplainPlan, Projection, QueryOutput, Scene
 use std::fmt;
 
 /// Severity level for a non-fatal presentation diagnostic.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagSeverity {
     Info,
@@ -19,6 +20,7 @@ pub enum DiagSeverity {
 }
 
 /// Structured machine-readable diagnostic code emitted during slide resolution or validation.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagCode {
     MissingRelationship,

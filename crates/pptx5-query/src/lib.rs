@@ -3,6 +3,16 @@
 //! incorporating Hierarchical Group AABB Pushdown, Projection Bitmask Pushdown,
 //! Bitwise Inheritance Short-Circuiting, SplitMix64 Geometry CSE,
 //! 32-bit Packed SFNT Glyph Outline CSE, and `O(log R + log C)` Sub-Table Cell Pushdown.
+//!
+//! ## Example
+//!
+//! ```
+//! use pptx5_query::{Projection, SceneQuery};
+//!
+//! let query = SceneQuery::full_render().with_projection(Projection::BOUNDS_ONLY);
+//! assert!(query.projection.has(Projection::BOUNDS));
+//! assert!(!query.projection.has(Projection::TEXT));
+//! ```
 
 /// 3D chart projection and isometric bar/pie/surface primitive compiler.
 pub mod chart_3d;
@@ -131,6 +141,7 @@ impl Projection {
 }
 
 /// Declarative slide scene query specifying viewport bounds, projection, and shape filters.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct SceneQuery {
     pub viewport: Option<AabbEmu>,
@@ -198,6 +209,7 @@ pub struct TextQueryContext<'a> {
     pub fonts: &'a mut FontRegistry,
 }
 
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhysicalAccessPath {
     HierarchicalTreePushdown,

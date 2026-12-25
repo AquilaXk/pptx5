@@ -9,6 +9,7 @@ use crate::{ArchiveLimits, OpcPackage};
 use std::collections::{HashMap, HashSet};
 
 /// Severity level for OPC package audit findings.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpcAuditSeverity {
     Error,

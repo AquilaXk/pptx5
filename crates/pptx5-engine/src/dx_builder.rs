@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 /// High-level rendering configuration for DX callers & CLI.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct RenderConfig {
     pub dpi: f64,
@@ -84,6 +85,7 @@ impl fmt::Display for ContextualDiagnostic {
 }
 
 /// Ergonomic fluent builder for creating multi-slide `.pptx` presentations from scratch.
+#[derive(Debug)]
 pub struct PresentationBuilder {
     session: PresentationSession,
     used_initial_slide: bool,

@@ -18,7 +18,7 @@ body:
     id: repro
     attributes:
       label: Steps to reproduce
-      description: Exact CLI command, Rust snippet, or npm SDK call.
+      description: Exact CLI command, Rust snippet, or local Web Studio call.
       placeholder: |
         1. Run `pptx5_cli render sample.pptx 0 out.png out.svg 96`
         2. Observe...

@@ -1,12 +1,6 @@
-# `@aquilaxk/pptx5-wasm`
+# `pptx5-web` (Local WASM Studio & Embed Runtime)
 
-Node.js 24 or newer. Zero external npm dependencies. Ships ESM entrypoints, TypeScript declarations, the deterministic `wasm32-unknown-unknown` PresentationML engine (`75` exports), WebGPU/Canvas2D sinks, React/Vue/CustomElement adapters, and the host office shell `MessagePort` embed runtime.
-
-## Install
-
-```bash
-npm install @aquilaxk/pptx5-wasm
-```
+Private, zero-dependency local workspace runtime (`"private": true`, Node.js 24 or newer). Ships compiled ESM entrypoints, TypeScript declarations, the deterministic `wasm32-unknown-unknown` PresentationML engine (`76` exports), WebGPU/Canvas2D sinks, React/Vue/CustomElement adapters, and the host office shell `MessagePort` embed runtime.
 
 ## Quick example
 
@@ -16,7 +10,7 @@ import {
   Pptx5WasmBridge,
   createSlideRenderer,
   instantiatePptx5Wasm,
-} from "@aquilaxk/pptx5-wasm";
+} from "./dist/index.js";
 
 const wasm = await instantiatePptx5Wasm(new URL("./dist/pptx5_wasm.wasm", import.meta.url));
 const created = Pptx5WasmBridge.create(wasm);
@@ -69,7 +63,7 @@ import {
   attachHostShellWindowHost,
   createSlideRenderer,
   instantiatePptx5Wasm,
-} from "@aquilaxk/pptx5-wasm";
+} from "./dist/index.js";
 
 const wasm = await instantiatePptx5Wasm(new URL("./dist/pptx5_wasm.wasm", import.meta.url));
 const renderer = await createSlideRenderer({ canvas, preferWebGpu: true });
@@ -91,25 +85,24 @@ const detach = attachHostShellWindowHost({
 });
 ```
 
-### Subpath exports
+### Local subpath exports (`web/package.json`)
 
-- `@aquilaxk/pptx5-wasm` — full barrel export
-- `@aquilaxk/pptx5-wasm/bridge` — `Pptx5WasmBridge` zero-copy WASM session and telemetry bridge
-- `@aquilaxk/pptx5-wasm/sdk` — `Pptx5PresentationBuilder` and `Pptx5SlideAuthor`
-- `@aquilaxk/pptx5-wasm/editor` — `Pptx5InteractiveEditor`
-- `@aquilaxk/pptx5-wasm/renderers` — `createSlideRenderer`, `HtmlCanvas2dSink`, `BrowserWebGpuSink`, `instantiatePptx5Wasm`
-- `@aquilaxk/pptx5-wasm/embed/protocol` — `Pptx5EmbedRuntime`, `attachHostShellWindowHost`, `isUsableParentOrigin`
-- `@aquilaxk/pptx5-wasm/embed/host-fonts` — `createShellFontBridge`, `syncHostFontsIntoWasm` (`host-fonts-v1`)
-- `@aquilaxk/pptx5-wasm/adapters/react`, `/adapters/vue`, `/adapters/custom-element` — framework and `<pptx5-slide-surface>` bindings
-- `@aquilaxk/pptx5-wasm/wasm` & `/provenance` — compiled `pptx5_wasm.wasm` binary and Fail-Closed `PROVENANCE.json`
+- `.` (`./dist/index.js`) — full barrel export
+- `./bridge` (`./dist/pptx5-bridge.js`) — `Pptx5WasmBridge` zero-copy WASM session and telemetry bridge
+- `./sdk` (`./dist/pptx5-sdk.js`) — `Pptx5PresentationBuilder` and `Pptx5SlideAuthor`
+- `./editor` (`./dist/pptx5-editor.js`) — `Pptx5InteractiveEditor`
+- `./renderers` (`./dist/renderers.js`) — `createSlideRenderer`, `HtmlCanvas2dSink`, `BrowserWebGpuSink`, `instantiatePptx5Wasm`
+- `./embed/protocol` (`./dist/embed/protocol.js`) — `Pptx5EmbedRuntime`, `attachHostShellWindowHost`, `isUsableParentOrigin`
+- `./embed/host-fonts` (`./dist/embed/host-fonts.js`) — `createShellFontBridge`, `syncHostFontsIntoWasm` (`host-fonts-v1`)
+- `./adapters/react`, `./adapters/vue`, `./adapters/custom-element` — framework and `<pptx5-slide-surface>` bindings
+- `./wasm` & `./provenance` — compiled `pptx5_wasm.wasm` binary and Fail-Closed `PROVENANCE.json`
 
-## Verification
+## Local Verification
 
 ```bash
 npm run build              # Emit dist/*.js, dist/*.d.ts, dist/pptx5_wasm.wasm, PROVENANCE.json
 npm run build:ci           # Rebuild dist/ without overwriting committed PROVENANCE.json
 npm run verify:provenance  # Fail-Closed SHA-256 verification of all artifacts in PROVENANCE.json
 npm test                   # Node E2E suite (WASM DX, 19/19 embed RPC, WebGPU fallback, 0-LSB parity)
-npm run pack:check         # Verify publishable npm tarball contents via npm pack --dry-run
 npm run dev                # Start zero-dependency CSP-safe Studio dev server (http://127.0.0.1:4175)
 ```

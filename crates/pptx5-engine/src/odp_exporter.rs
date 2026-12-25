@@ -8,6 +8,8 @@ use pptx5_model::{PackedRgba, RunPropMask, TextAlign};
 use pptx5_opc::OpcPackage;
 use std::collections::BTreeMap;
 
+/// Configuration options for OASIS OpenDocument Presentation (`.odp`) export.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
 pub struct OdpExportOptions {
     pub include_hidden_slides: bool,
@@ -22,6 +24,26 @@ impl Default for OdpExportOptions {
             include_speaker_notes: true,
             rasterize_charts_dpi: 144.0,
         }
+    }
+}
+
+impl OdpExportOptions {
+    /// Controls whether hidden slides are included in the exported `.odp` archive.
+    pub fn with_include_hidden_slides(mut self, yes: bool) -> Self {
+        self.include_hidden_slides = yes;
+        self
+    }
+
+    /// Controls whether speaker notes are included in the exported `.odp` archive.
+    pub fn with_include_speaker_notes(mut self, yes: bool) -> Self {
+        self.include_speaker_notes = yes;
+        self
+    }
+
+    /// Sets the DPI used when rasterizing complex chart fallbacks (clamped to `36..=600`).
+    pub fn with_rasterize_charts_dpi(mut self, dpi: f64) -> Self {
+        self.rasterize_charts_dpi = dpi.clamp(36.0, 600.0);
+        self
     }
 }
 

@@ -177,7 +177,7 @@ jobs:
           PY
 
   wasm-runtime:
-    name: WASM Build, Provenance & npm E2E Tests
+    name: WASM Build, Provenance & Web Studio E2E Tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -203,14 +203,13 @@ jobs:
             cargo build --release -p pptx5-wasm --target wasm32-unknown-unknown --locked
           cargo build --release -p pptx5-cli --bin pptx5_cli --locked
 
-      - name: Build Fresh npm ESM + .d.ts, Verify 0-LSB Parity, Pack & All 12 ESM Exports
+      - name: Build Fresh Web Studio ESM + .d.ts, Verify 0-LSB Parity & All 12 ESM Exports
         env:
           PPTX5_FONT_DIR: ${{ github.workspace }}/assets/fonts
         run: |
           node web/build.mjs
           npm run verify:provenance
           npm test
-          npm run pack:check
           node web/dev-server.mjs --check
           PPTX5_WASM_PATH=target/wasm32-unknown-unknown/release/pptx5_wasm.wasm node scripts/verify_wasm_runtime.mjs
           node --input-type=module -e '

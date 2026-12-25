@@ -14,6 +14,7 @@ use std::fmt::Write as _;
 const EMU_PER_PT_F64: f64 = 12_700.0;
 
 /// Options for pure-Rust PDF 1.7 vector slide export.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct PdfVectorExportOptions {
     pub title: String,
@@ -28,6 +29,26 @@ impl Default for PdfVectorExportOptions {
             author: "pptx5".to_string(),
             compress_streams: true,
         }
+    }
+}
+
+impl PdfVectorExportOptions {
+    /// Sets the PDF document title metadata string.
+    pub fn with_title(mut self, title: impl Into<String>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Sets the PDF document author metadata string.
+    pub fn with_author(mut self, author: impl Into<String>) -> Self {
+        self.author = author.into();
+        self
+    }
+
+    /// Controls whether page content streams are compressed with FlateDecode.
+    pub fn with_compress_streams(mut self, yes: bool) -> Self {
+        self.compress_streams = yes;
+        self
     }
 }
 

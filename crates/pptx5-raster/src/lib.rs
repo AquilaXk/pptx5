@@ -2,6 +2,20 @@
 //! Pure-Rust 4x4 Supersampled Subpixel Scanline Rasterizer with SWAR Alpha Blending,
 //! Q16 Separable Gaussian Blur Outer Shadows, Gradients, 64-bit Pattern Bitboards,
 //! Cropped Blip Sampling, Dashed Strokes, Arrowheads, and Phase 3 TrueType Vector Glyphs.
+//!
+//! ## Example
+//!
+//! ```
+//! use pptx5_model::PackedRgba;
+//! use pptx5_opc::OpcError;
+//! use pptx5_raster::{decode_png_rgba, RasterSurface};
+//!
+//! let surf = RasterSurface::new(16, 16, PackedRgba::WHITE);
+//! let png = surf.to_png_bytes()?;
+//! let decoded = decode_png_rgba(&png).expect("valid png");
+//! assert_eq!((decoded.width, decoded.height), (16, 16));
+//! # Ok::<(), OpcError>(())
+//! ```
 
 /// Slide background solid, gradient, pattern, and picture shaders.
 pub mod background_shader;
@@ -38,7 +52,13 @@ pub mod swar_blend;
 pub mod vector_media;
 /// Zero-copy WebGPU flat NDC triangle batch compiler and WGSL shader.
 pub mod webgpu_batch;
-pub use scene_raster::*;
+pub(crate) use scene_raster::extrude_stroke_edges;
+pub use scene_raster::{
+    clamp_surface_dims, compute_canvas_dimensions, rasterize_compiled_scene,
+    rasterize_compiled_scene_into_scissor, rasterize_compiled_scene_into_scissor_with_bg,
+    rasterize_compiled_scene_overlay, rasterize_compiled_scene_with_bg_shader, sanitize_render_dpi,
+    CanvasRoundingMode,
+};
 
 pub use background_shader::{evaluate_gradient_t, remap_gradient_tile_uv, SlideBackgroundShader};
 pub use blip_filters::{apply_blip_filter_chain, compute_aspect_fitted_subrect};

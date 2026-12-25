@@ -6,6 +6,24 @@
 //! SmartArt (`dsp:drawing` + `dgm:dataModel` fallback), Native ChartML (`c:chart` 10 plot families),
 //! 2D TeX-box Office MathML (`m:oMath` / `a14:m`), Rule+Cost-Based Query Optimizer,
 //! Dual SVG + 4x4 Subpixel PNG Rasterizer, and Multi-Part Transactional DX Builders.
+//!
+//! ## Example
+//!
+//! ```
+//! use pptx5_engine::{
+//!     inspect_presentation, ArchiveLimits, EngineError, PresentationBuilder, PresentationSession,
+//! };
+//!
+//! let bytes = PresentationBuilder::new_widescreen()?
+//!     .slide(|s| {
+//!         s.title("Engine Doctest")?;
+//!         Ok(())
+//!     })?
+//!     .to_pptx_bytes()?;
+//! let session = PresentationSession::open(&bytes, ArchiveLimits::default())?;
+//! assert_eq!(inspect_presentation(&session)?.slide_count, 1);
+//! # Ok::<(), EngineError>(())
+//! ```
 
 /// WCAG 2.1 accessibility auditing and Okapi BM25 full-text slide search.
 pub mod accessibility_search;
@@ -221,7 +239,7 @@ impl<T> SyncCell<T> {
 
 /// Structured error type for `PresentationSession` loading, editing, querying, and exporting.
 #[non_exhaustive]
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineError {
     Opc(OpcError),
     Xml(XmlError),
@@ -242,7 +260,15 @@ impl fmt::Display for EngineError {
     }
 }
 
-impl std::error::Error for EngineError {}
+impl std::error::Error for EngineError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Opc(e) => Some(e),
+            Self::Xml(e) => Some(e),
+            Self::InvalidSlideIndex(_) | Self::ShapeNotFound(_) | Self::MissingStructure(_) => None,
+        }
+    }
+}
 
 impl From<OpcError> for EngineError {
     fn from(e: OpcError) -> Self {
@@ -256,8 +282,8 @@ impl From<XmlError> for EngineError {
     }
 }
 
-/// Fully resolved slide geometry, style, text, table, chart, and query-explain snapshot.
-/// Fully resolved slide ready for SVG, PDF, or raster rendering.
+/// Fully resolved slide geometry, style, text, table, chart, and query-explain snapshot
+/// ready for SVG, PDF, or raster rendering.
 #[derive(Debug, Clone)]
 pub struct ResolvedSlide {
     pub index: usize,
@@ -274,7 +300,6 @@ pub struct ResolvedSlide {
 
 /// Atomic, undoable presentation editing commands applied via [`PresentationSession::apply`].
 #[non_exhaustive]
-/// Atomic lossless edit command executed against a [`PresentationSession`].
 #[derive(Debug, Clone)]
 pub enum EditCommand {
     MoveShape {
@@ -478,6 +503,18 @@ pub struct PresentationSession {
     pub(crate) live_slide_docs: SyncCell<HashMap<usize, XmlDocument>>,
     pub(crate) dirty_slide_xml: SyncCell<HashMap<usize, bool>>,
     pub(crate) font_registry: SyncCell<FontRegistry>,
+}
+
+impl fmt::Debug for PresentationSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PresentationSession")
+            .field("slide_count", &self.slide_paths.len())
+            .field("slide_width", &self.slide_width)
+            .field("slide_height", &self.slide_height)
+            .field("undo_depth", &self.undo_stack.len())
+            .field("redo_depth", &self.redo_stack.len())
+            .finish()
+    }
 }
 
 const _: fn() = || {

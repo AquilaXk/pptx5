@@ -2,6 +2,22 @@
 //! Order-preserving XML DOM with 256-byte bit-classified lookup table (LUT) scanner,
 //! fail-closed `<!DOCTYPE` / `<!ENTITY` blocking, XML 1.0 control-character rejection,
 //! bounded element depth and node budgets, and iterative heap-stack serialization.
+//!
+//! ## Example
+//!
+//! ```
+//! use pptx5_xml::{parse_xml, serialize_xml, XmlError};
+//!
+//! let doc = parse_xml("<p:sld id=\"1\"><a:t>Hello</a:t></p:sld>")?;
+//! assert_eq!(doc.root.local_name(), "sld");
+//! assert_eq!(doc.root.text_content(), "Hello");
+//! let roundtrip = parse_xml(serialize_xml(&doc))?;
+//! assert_eq!(doc.root, roundtrip.root);
+//!
+//! // DTD / XXE constructs are rejected fail-closed.
+//! assert!(parse_xml("<!DOCTYPE x><root/>").is_err());
+//! # Ok::<(), XmlError>(())
+//! ```
 
 /// OOXML schema child-element canonicalizer for ECMA-376 serialization order.
 pub mod schema_order;

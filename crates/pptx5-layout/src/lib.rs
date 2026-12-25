@@ -1,12 +1,22 @@
 #![forbid(unsafe_code)]
 //! Pure-Rust Rich Text Typography, SFNT TrueType/CFF & EOT/MTX Embedded Font Compiler,
 //! 9-Level Inheritance Cascade, CJK/Latin/UAX#9 RTL Line Wrapper, Picture Bullets, and `normAutofit` Solver.
+//!
+//! ## Example
+//!
+//! ```
+//! use pptx5_layout::{compute_visual_bidi_order, is_kinsoku_no_start};
+//!
+//! let order = compute_visual_bidi_order(&['A', 'B', 'C'], false);
+//! assert_eq!(order, vec![(0, false), (1, false), (2, false)]);
+//! assert!(is_kinsoku_no_start('。'));
+//! ```
 
 pub mod autofit_bst;
 pub mod bidi_rtl;
 pub mod breaker;
 pub mod cascade;
-pub mod cff;
+pub(crate) mod cff;
 pub mod compiled_scene;
 pub mod eot_mtx;
 

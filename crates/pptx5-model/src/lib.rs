@@ -1,5 +1,17 @@
 #![forbid(unsafe_code)]
 //! Pure-Rust OOXML PresentationML & DrawingML Domain Model.
+//!
+//! ## Example
+//!
+//! ```
+//! use pptx5_model::{Emu, RgbColor, ThemePalette};
+//!
+//! let one_inch = Emu::from_inches(1.0);
+//! assert_eq!(one_inch.0, 914_400);
+//! let accent = RgbColor::from_hex("#1F4E79").expect("valid hex");
+//! assert_eq!(accent.to_css_hex(), "#1F4E79");
+//! assert!(ThemePalette::default().colors.contains_key("accent1"));
+//! ```
 
 /// 2D affine transforms and slide-space bounding box predicates.
 pub mod affine;
@@ -19,7 +31,13 @@ pub mod numfmt;
 pub mod scene3d;
 
 pub use formula_eval::{CellCoord, CellRange, ChartSheetGrid};
-pub use scene3d::*;
+pub use scene3d::{
+    parse_blip_filter_chain, parse_three_d_properties, BevelContourSpec, BevelPresetType,
+    BlipFilter, Camera3DSpec, DirectionalLight3D, EvaluatedLightRig, LightRigDirection,
+    LightRigSpec, LightRigType, Mat4x4, MaterialBlinnPhong, OverlayBlendMode, PresetCameraType,
+    PresetMaterialType, Rotation3D, ThreeDProperties, ALL_12_BEVEL_PRESETS, ALL_15_MATERIALS,
+    ALL_27_LIGHT_RIGS, ALL_62_PRESET_CAMERAS,
+};
 /// Office MathML (`m:oMath`) recursive AST parser and serializer.
 pub mod omath;
 /// Registry of all 74 predefined Office table style GUIDs and synthesizer.

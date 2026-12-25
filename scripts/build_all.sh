@@ -32,15 +32,14 @@ trap 'rm -rf "$GATE_DIR"' EXIT
 ./target/release/pptx5_cli export-pdf "$GATE_DIR/sample.pptx" "$GATE_DIR/b.pdf"
 cmp -s "$GATE_DIR/a.pdf" "$GATE_DIR/b.pdf"
 
-echo "[5/6] Building deterministic wasm32-unknown-unknown binary & npm ESM bundle..."
+echo "[5/6] Building deterministic wasm32-unknown-unknown binary & local Web Studio ESM bundle..."
 RUSTFLAGS="--remap-path-prefix=${ROOT}=/pptx5 --remap-path-prefix=${HOME}=/home" \
   cargo build --release -p pptx5-wasm --target wasm32-unknown-unknown --locked
 node web/build.mjs
 npm run verify:provenance
 
-echo "[6/6] Running npm E2E, tarball pack check, dev-server check, and WASM runtime verification..."
+echo "[6/6] Running Web Studio E2E tests, dev-server check, and WASM runtime verification..."
 npm test
-npm run pack:check
 node web/dev-server.mjs --check
 PPTX5_WASM_PATH="$ROOT/target/wasm32-unknown-unknown/release/pptx5_wasm.wasm" \
   node scripts/verify_wasm_runtime.mjs

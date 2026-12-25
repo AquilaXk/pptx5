@@ -1,7 +1,8 @@
 {
-  "name": "@aquilaxk/pptx5-wasm",
+  "name": "pptx5-web",
   "version": "0.7.0",
-  "description": "Pure-Rust ECMA-376 PresentationML (.pptx) WASM engine, WebGPU/Canvas2D sinks, React/Vue/CustomElement adapters, and host office shell MessagePort embed runtime",
+  "private": true,
+  "description": "Pure-Rust ECMA-376 PresentationML (.pptx) local WASM Studio, WebGPU/Canvas2D sinks, React/Vue/CustomElement adapters, and host office shell MessagePort embed runtime",
   "author": "AquilaXk",
   "license": "MIT OR Apache-2.0",
   "homepage": "https://github.com/AquilaXk/pptx5#readme",
@@ -12,11 +13,6 @@
   },
   "bugs": {
     "url": "https://github.com/AquilaXk/pptx5/issues"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true,
-    "registry": "https://registry.npmjs.org/"
   },
   "type": "module",
   "main": "./dist/index.js",
@@ -66,19 +62,6 @@
     "./wasm": "./dist/pptx5_wasm.wasm",
     "./provenance": "./PROVENANCE.json"
   },
-  "files": [
-    "dist/",
-    "embed/",
-    "adapters/",
-    "LICENSE",
-    "PROVENANCE.json",
-    "verify-provenance.mjs",
-    "index.html",
-    "studio.css",
-    "studio.js",
-    "dev-server.mjs",
-    "README.md"
-  ],
   "engines": {
     "node": ">=24.0.0"
   },
@@ -88,8 +71,7 @@
     "build:wasm": "node ./build.mjs --compile-wasm",
     "dev": "node ./dev-server.mjs",
     "test": "node --test ./tests/*.test.mjs",
-    "verify:provenance": "node ./verify-provenance.mjs",
-    "pack:check": "npm pack --dry-run"
+    "verify:provenance": "node ./verify-provenance.mjs"
   },
   "keywords": [
     "pptx",

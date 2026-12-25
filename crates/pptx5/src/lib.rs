@@ -157,4 +157,15 @@ mod tests {
         let validation = validate_presentation(&session).expect("validate");
         assert!(validation.valid);
     }
+
+    #[test]
+    fn engine_error_exposes_wrapped_source() {
+        use std::error::Error as _;
+        let opc_err = EngineError::from(OpcError::PartNotFound("ppt/slide1.xml".to_string()));
+        assert!(opc_err.source().is_some());
+        let xml_err = EngineError::from(XmlError::UnexpectedEof("tag"));
+        assert!(xml_err.source().is_some());
+        let idx_err = EngineError::InvalidSlideIndex(99);
+        assert!(idx_err.source().is_none());
+    }
 }

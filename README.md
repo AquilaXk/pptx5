@@ -12,7 +12,7 @@
   <a href="https://github.com/AquilaXk/pptx5/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AquilaXk/pptx5/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/AquilaXk/pptx5/actions/workflows/security.yml"><img alt="Security" src="https://github.com/AquilaXk/pptx5/actions/workflows/security.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/AquilaXk/pptx5/releases"><img alt="Release" src="https://img.shields.io/github/v/release/AquilaXk/pptx5?include_prereleases&style=flat-square"></a>
-  <a href="https://www.npmjs.com/package/@aquilaxk/pptx5-wasm"><img alt="npm" src="https://img.shields.io/npm/v/%40aquilaxk%2Fpptx5-wasm?style=flat-square&logo=npm"></a>
+  <a href="https://crates.io/crates/pptx5"><img alt="crates.io" src="https://img.shields.io/crates/v/pptx5?style=flat-square&logo=rust"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square"></a>
   <a href="https://github.com/sponsors/AquilaXk"><img alt="GitHub Sponsors" src="https://img.shields.io/github/sponsors/AquilaXk?style=flat-square&logo=githubsponsors&label=Sponsors"></a>
 </p>
@@ -26,11 +26,11 @@
   <b>English</b> | <a href="README.ko.md">한국어</a>
 </p>
 
-`pptx5` parses, queries, edits, renders, and exports ECMA-376 PresentationML (`.pptx`) decks across **11 zero-dependency Rust crates** and a zero-dependency **WebAssembly npm package** (`@aquilaxk/pptx5-wasm`), verified against **208 deduplicated upstream `.pptx` decks**.
+`pptx5` parses, queries, edits, renders, and exports ECMA-376 PresentationML (`.pptx`) decks across **11 zero-dependency Rust crates** and a private zero-dependency **WebAssembly Studio & embed runtime** (`web/`), verified against **208 deduplicated upstream `.pptx` decks**.
 
 ## Highlights
 
-- **Zero external dependencies.** `Cargo.lock` contains only the 11 workspace crates, and `@aquilaxk/pptx5-wasm` ships with zero external npm runtime dependencies.
+- **Zero external dependencies.** `Cargo.lock` contains only the 11 workspace crates, and the local `web/` Studio & embed runtime ships with zero external JS runtime dependencies.
 - **Memory-safe and fail-closed.** `#![forbid(unsafe_code)]` across all 11 crates (`0` `unsafe` blocks, `0` `allow(unsafe_code)`, `0` library `.unwrap()` or `todo!()`), backed by strict `ArchiveLimits` ZIP/XML/codec bomb guards that refuse malformed or oversized inputs.
 - **4x4 MSAA vector/raster engine & host-font determinism.** Pure-Rust software rasterizer and SVG exporter with 64-bit `DirtyTileBitboard` incremental redraw (`1.340 ms` median incremental edit at `1280x720`), bundled SIL OFL 1.1 `Carlito` fonts (`PPTX5_FONT_DIR`), and **100.000% `0-LSB` exact byte parity** between native `pptx5_cli` PNG and browser `wasm32` RGBA8 output.
 - **Trade-off-aware query optimizer.** Cost-based slide query planner (`Balanced`, `LowLatency`, `LowMemory`, `InteractiveTile`) with `explain-query`, full-text BM25 search, semantic deck diff, visual `render-diff`, and WCAG 2.1 accessibility auditing.
@@ -54,7 +54,15 @@
 
 Requirements: Rust 1.80 or newer (with the `wasm32-unknown-unknown` target for WASM builds) and Node.js 24 or newer.
 
-### Rust CLI
+### Rust crate (`crates.io`) & CLI
+
+Add `pptx5` to your Rust project:
+
+```bash
+cargo add pptx5
+```
+
+Or build and run the native CLI from source:
 
 ```bash
 git clone https://github.com/AquilaXk/pptx5.git
@@ -69,13 +77,9 @@ export PPTX5_FONT_DIR="$PWD/assets/fonts"
 ./target/release/pptx5_cli export-pdf sample.pptx sample.pdf
 ```
 
-### npm SDK & interactive Studio
+### Local WebAssembly Studio
 
-```bash
-npm install @aquilaxk/pptx5-wasm
-```
-
-Build the full native CLI, WASM bundle, provenance, and E2E suite from source, or start the CSP-safe Studio:
+Build the full native CLI, local `web/` WASM Studio bundle, provenance, and E2E suite from source, or start the CSP-safe Studio:
 
 ```bash
 ./scripts/build_all.sh
@@ -97,9 +101,9 @@ let pdf = session.export_vector_pdf()?;
 assert!(pdf.starts_with(b"%PDF-1."));
 ```
 
-### npm & WebAssembly SDK (`@aquilaxk/pptx5-wasm`)
+### Local WebAssembly Runtime & Embed Bridge (`web/`)
 
-`@aquilaxk/pptx5-wasm` ships compiled ESM modules (12 subpath exports), TypeScript declarations, the deterministic `--remap-path-prefix` `pptx5_wasm.wasm` binary (**76 exports**, `0` host path leaks), `HtmlCanvas2dSink`, `BrowserWebGpuSink`, React/Vue/CustomElement adapters, and the host office shell `MessagePort` embed runtime. See [web/README.md](web/README.md) for full subpath exports and embed protocol usage.
+`web/` (`pptx5-web`, private local workspace bundle) builds compiled ESM modules (12 subpath exports), TypeScript declarations, the deterministic `--remap-path-prefix` `pptx5_wasm.wasm` binary (**76 exports**, `0` host path leaks), `HtmlCanvas2dSink`, `BrowserWebGpuSink`, React/Vue/CustomElement adapters, and the host office shell `MessagePort` embed runtime. See [web/README.md](web/README.md) for local module entrypoints and embed protocol usage.
 
 ```ts
 import {
@@ -107,7 +111,7 @@ import {
   Pptx5WasmBridge,
   createSlideRenderer,
   instantiatePptx5Wasm,
-} from "@aquilaxk/pptx5-wasm";
+} from "./web/dist/index.js";
 
 const wasm = await instantiatePptx5Wasm(new URL("./dist/pptx5_wasm.wasm", import.meta.url));
 const created = Pptx5WasmBridge.create(wasm);
@@ -145,7 +149,7 @@ if (builder.ok) {
 ```
 
 <details>
-<summary>All CLI subcommands &amp; @aquilaxk/pptx5-wasm subpath exports</summary>
+<summary>All CLI subcommands &amp; local <code>web/</code> subpath exports</summary>
 
 | CLI Command | Purpose |
 | :--- | :--- |
@@ -157,7 +161,7 @@ if (builder.ok) {
 | `pptx5_cli export-pdf` / `export-html` / `export-odp` / `roundtrip` | Deterministic PDF 1.4, standalone HTML5 player, ODF 1.2 `.odp`, and lossless round-trip |
 | `pptx5_cli bench [<in.pptx>] [iters] [--json]` / `bench_table` / `bench_chart` / `bench_dirty` / `bench-swar` | Structured JSON and text micro-benchmarks |
 
-**`@aquilaxk/pptx5-wasm` exports (12):** `.`, `./bridge`, `./sdk`, `./editor`, `./renderers`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/custom-element`, `./wasm`, `./provenance`.
+**Local `web/` (`pptx5-web`) exports (12):** `.`, `./bridge`, `./sdk`, `./editor`, `./renderers`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/custom-element`, `./wasm`, `./provenance`.
 
 </details>
 
@@ -209,7 +213,7 @@ pptx5/
 │   ├── pptx5/           # Unified facade crate, fluent authoring SDK & executable doctests
 │   ├── pptx5-cli/       # Native CLI binary (pptx5_cli)
 │   └── pptx5-wasm/      # Zero-copy wasm32-unknown-unknown cdylib (76 exports)
-├── web/                 # @aquilaxk/pptx5-wasm ESM runtime, WebGPU/Canvas2D, embed & Studio
+├── web/                 # Private local pptx5-web ESM runtime, WebGPU/Canvas2D, embed & Studio
 ├── benches/             # Pure-Rust workspace benchmarks (engine_benchmarks.rs)
 ├── docs/                # Architecture spec, pixel parity report & policy decisions
 ├── scripts/             # Hygiene audit, build_all.sh, WASM runtime check & visual parity
@@ -233,8 +237,8 @@ cargo test --workspace --all-targets --locked
 cargo test --workspace --doc --locked
 ```
 
-- **CI & static analysis.** `.github/workflows/ci.yml` runs the hygiene audit, formatting, strict Clippy, strict rustdoc, benchmarks, MSRV (`1.80.0`), cross-OS tests (Linux, macOS, Windows), self-contained roundtrip visual & PDF determinism gate, CLI benchmark summary, non-circular WASM provenance + 12-export ESM smoke + npm E2E checks, and SonarCloud (`sonar-project.properties`).
-- **Security & supply chain.** `.github/workflows/security.yml` runs pinned Trivy (`vuln`, `secret`, `misconfig` via `trivy.yaml`) and pinned Semgrep (`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`) with all GitHub Actions pinned by 40-char commit SHA. Release tags generate CycloneDX SBOMs, `SHA256SUMS.txt`, and npm OIDC Trusted Publishing with Sigstore provenance.
+- **CI & static analysis.** `.github/workflows/ci.yml` runs the hygiene audit, formatting, strict Clippy, strict rustdoc, benchmarks, MSRV (`1.80.0`), cross-OS tests (Linux, macOS, Windows), self-contained roundtrip visual & PDF determinism gate, CLI benchmark summary, non-circular WASM provenance + 12-export ESM smoke + Web Studio E2E checks, and SonarCloud (`sonar-project.properties`).
+- **Security & supply chain.** `.github/workflows/security.yml` runs pinned Trivy (`vuln`, `secret`, `misconfig` via `trivy.yaml`) and pinned Semgrep (`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`) with all GitHub Actions pinned by 40-char commit SHA. Release tags generate 4-target native binaries, the `wasm32` Web Studio bundle, CycloneDX SBOMs, and `SHA256SUMS.txt` on GitHub Releases.
 
 ## Documentation
 
@@ -242,7 +246,7 @@ cargo test --workspace --doc --locked
 - [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — Visual parity tables, determinism & `PPTX5_FONT_DIR`
 - [docs/policy-decisions.md](docs/policy-decisions.md) — Engineering policies & default decisions
 - [docs/01_MASTER_PLAN.md](docs/01_MASTER_PLAN.md), [docs/02_ECMA376_ARCHITECTURE.md](docs/02_ECMA376_ARCHITECTURE.md), [docs/03_CORE_ENGINE_100_PARITY_PLAN.md](docs/03_CORE_ENGINE_100_PARITY_PLAN.md) — Subsystem plans
-- [web/README.md](web/README.md) — `@aquilaxk/pptx5-wasm` SDK & embed protocol reference
+- [web/README.md](web/README.md) — Local `pptx5-web` Studio & embed protocol reference
 - [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ## Feedback

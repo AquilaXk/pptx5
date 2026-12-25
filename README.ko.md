@@ -12,7 +12,7 @@
   <a href="https://github.com/AquilaXk/pptx5/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AquilaXk/pptx5/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/AquilaXk/pptx5/actions/workflows/security.yml"><img alt="Security" src="https://github.com/AquilaXk/pptx5/actions/workflows/security.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/AquilaXk/pptx5/releases"><img alt="Release" src="https://img.shields.io/github/v/release/AquilaXk/pptx5?include_prereleases&style=flat-square"></a>
-  <a href="https://www.npmjs.com/package/@aquilaxk/pptx5-wasm"><img alt="npm" src="https://img.shields.io/npm/v/%40aquilaxk%2Fpptx5-wasm?style=flat-square&logo=npm"></a>
+  <a href="https://crates.io/crates/pptx5"><img alt="crates.io" src="https://img.shields.io/crates/v/pptx5?style=flat-square&logo=rust"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square"></a>
   <a href="https://github.com/sponsors/AquilaXk"><img alt="GitHub Sponsors" src="https://img.shields.io/github/sponsors/AquilaXk?style=flat-square&logo=githubsponsors&label=Sponsors"></a>
 </p>
@@ -26,11 +26,11 @@
   <a href="README.md">English</a> | <b>한국어</b>
 </p>
 
-`pptx5`는 **외부 의존성 없는 11개 Rust 크레이트**와 무의존 **WebAssembly npm 패키지**(`@aquilaxk/pptx5-wasm`)로 ECMA-376 PresentationML(`.pptx`) 문서를 파싱, 조회, 편집, 렌더링, 내보내기합니다. 중복을 제거한 **208개 업스트림 `.pptx` 코퍼스**로 검증합니다.
+`pptx5`는 **외부 의존성 없는 11개 Rust 크레이트**와 비공개 무의존 **로컬 WebAssembly Studio 및 임베드 런타임**(`web/`)으로 ECMA-376 PresentationML(`.pptx`) 문서를 파싱, 조회, 편집, 렌더링, 내보내기합니다. 중복을 제거한 **208개 업스트림 `.pptx` 코퍼스**로 검증합니다.
 
 ## 주요 기능
 
-- **외부 의존성 0개.** `Cargo.lock`에는 워크스페이스 크레이트 11개만 들어 있으며 `@aquilaxk/pptx5-wasm`도 외부 npm 런타임 의존성을 두지 않습니다.
+- **외부 의존성 0개.** `Cargo.lock`에는 워크스페이스 크레이트 11개만 들어 있으며 로컬 `web/` Studio 및 임베드 런타임도 외부 JS 런타임 의존성을 두지 않습니다.
 - **메모리 안전성과 Fail-Closed 입력 방어.** 11개 크레이트 전체에 `#![forbid(unsafe_code)]`를 적용했고(`unsafe` 블록 `0`개, `allow(unsafe_code)` `0`개, 라이브러리 `.unwrap()`·`todo!()` `0`개) `ArchiveLimits`가 ZIP·XML·코덱 폭탄이나 손상된 입력을 거부합니다.
 - **4x4 MSAA 벡터·래스터 엔진과 호스트 글꼴 독립성.** 64비트 `DirtyTileBitboard` 증분 다시 그리기로 `1280x720` 편집을 중앙값 `1.340 ms`에 끝내며, 번들 SIL OFL 1.1 `Carlito` 글꼴(`PPTX5_FONT_DIR`)을 지원하고 네이티브 `pptx5_cli` PNG와 브라우저 `wasm32` RGBA8 사이에서 **100.000% `0-LSB` 바이트 일치**를 보장합니다.
 - **비용 기반 쿼리 옵티마이저.** `Balanced`, `LowLatency`, `LowMemory`, `InteractiveTile` 프로필을 고르는 슬라이드 쿼리 플래너와 `explain-query`, BM25 전문 검색, 의미 기반 비교(`diff`), 픽셀 비교(`render-diff`), WCAG 2.1 접근성 점검을 제공합니다.
@@ -54,7 +54,15 @@
 
 Rust 1.80 이상(WASM 빌드 시 `wasm32-unknown-unknown` 타깃 필요)과 Node.js 24 이상이 필요합니다.
 
-### Rust CLI
+### Rust 크레이트(`crates.io`) 및 CLI
+
+Rust 프로젝트에 `pptx5`를 추가합니다.
+
+```bash
+cargo add pptx5
+```
+
+소스 체크아웃에서 네이티브 CLI를 직접 빌드해 실행할 수 있습니다.
 
 ```bash
 git clone https://github.com/AquilaXk/pptx5.git
@@ -69,11 +77,7 @@ export PPTX5_FONT_DIR="$PWD/assets/fonts"
 ./target/release/pptx5_cli export-pdf sample.pptx sample.pdf
 ```
 
-### npm SDK 및 대화형 Studio
-
-```bash
-npm install @aquilaxk/pptx5-wasm
-```
+### 로컬 WebAssembly Studio
 
 소스 체크아웃에서 전체 빌드·검증 파이프라인을 실행하거나 CSP 안전 Studio를 띄울 수 있습니다.
 
@@ -97,9 +101,9 @@ let pdf = session.export_vector_pdf()?;
 assert!(pdf.starts_with(b"%PDF-1."));
 ```
 
-### npm & WebAssembly SDK (`@aquilaxk/pptx5-wasm`)
+### 로컬 WebAssembly 런타임 및 임베드 브리지 (`web/`)
 
-`@aquilaxk/pptx5-wasm`은 컴파일된 ESM 모듈(12개 하위 경로 export), TypeScript 타입 선언, `--remap-path-prefix`로 빌드한 결정적 `pptx5_wasm.wasm` 바이너리(**76개 export**, 호스트 경로 노출 `0`건), `HtmlCanvas2dSink`, `BrowserWebGpuSink`, React·Vue·CustomElement 어댑터, 호스트 오피스 셸 `MessagePort` 임베드 런타임을 함께 배포합니다. 자세한 사용법은 [web/README.md](web/README.md)에 있습니다.
+`web/`(`pptx5-web`, 비공개 로컬 번들)은 컴파일된 ESM 모듈(12개 하위 경로 export), TypeScript 타입 선언, `--remap-path-prefix`로 빌드한 결정적 `pptx5_wasm.wasm` 바이너리(**76개 export**, 호스트 경로 노출 `0`건), `HtmlCanvas2dSink`, `BrowserWebGpuSink`, React·Vue·CustomElement 어댑터, 호스트 오피스 셸 `MessagePort` 임베드 런타임을 제공합니다. 자세한 사용법은 [web/README.md](web/README.md)에 있습니다.
 
 ```ts
 import {
@@ -107,7 +111,7 @@ import {
   Pptx5WasmBridge,
   createSlideRenderer,
   instantiatePptx5Wasm,
-} from "@aquilaxk/pptx5-wasm";
+} from "./web/dist/index.js";
 
 const wasm = await instantiatePptx5Wasm(new URL("./dist/pptx5_wasm.wasm", import.meta.url));
 const created = Pptx5WasmBridge.create(wasm);
@@ -145,7 +149,7 @@ if (builder.ok) {
 ```
 
 <details>
-<summary>전체 CLI 하위 명령어 및 @aquilaxk/pptx5-wasm 하위 경로 export 목록</summary>
+<summary>전체 CLI 하위 명령어 및 로컬 <code>web/</code> 하위 경로 export 목록</summary>
 
 | CLI 명령어 | 용도 |
 | :--- | :--- |
@@ -157,7 +161,7 @@ if (builder.ok) {
 | `pptx5_cli export-pdf` / `export-html` / `export-odp` / `roundtrip` | 결정적 PDF 1.4, 단독 실행 HTML5 플레이어, ODF 1.2 `.odp`, 무손실 왕복 저장 |
 | `pptx5_cli bench [<in.pptx>] [iters] [--json]` / `bench_table` / `bench_chart` / `bench_dirty` / `bench-swar` | 구조화 JSON 및 텍스트 마이크로 벤치마크 |
 
-**`@aquilaxk/pptx5-wasm` export (12개):** `.`, `./bridge`, `./sdk`, `./editor`, `./renderers`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/custom-element`, `./wasm`, `./provenance`.
+**로컬 `web/` (`pptx5-web`) export (12개):** `.`, `./bridge`, `./sdk`, `./editor`, `./renderers`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/custom-element`, `./wasm`, `./provenance`.
 
 </details>
 
@@ -209,7 +213,7 @@ pptx5/
 │   ├── pptx5/           # 통합 파사드 크레이트, 작성 SDK 및 실행 가능한 doctest
 │   ├── pptx5-cli/       # 네이티브 CLI 바이너리 (pptx5_cli)
 │   └── pptx5-wasm/      # 제로카피 wasm32-unknown-unknown cdylib (76개 export)
-├── web/                 # @aquilaxk/pptx5-wasm ESM 런타임, WebGPU/Canvas2D, 임베드 및 Studio
+├── web/                 # 비공개 로컬 pptx5-web ESM 런타임, WebGPU/Canvas2D, 임베드 및 Studio
 ├── benches/             # 순수 Rust 워크스페이스 벤치마크 (engine_benchmarks.rs)
 ├── docs/                # 아키텍처 명세, 픽셀 일치율 보고서 및 정책 결정 기록
 ├── scripts/             # 위생 감사, build_all.sh, WASM 런타임 점검 및 시각 일치율 스크립트
@@ -233,8 +237,8 @@ cargo test --workspace --all-targets --locked
 cargo test --workspace --doc --locked
 ```
 
-- **CI와 정적 분석.** `.github/workflows/ci.yml`이 위생 감사, 포맷 검사, 엄격 Clippy, 엄격 rustdoc, 벤치마크, MSRV(`1.80.0`), 다중 OS 테스트(Linux·macOS·Windows), 자체 왕복 시각·PDF 결정성 게이트, CLI 벤치마크 요약, 비순환 WASM 출처 증명 + 12개 ESM export 스모크 + npm E2E 테스트, SonarCloud(`sonar-project.properties`)를 실행합니다.
-- **보안과 공급망.** `.github/workflows/security.yml`이 커밋 SHA로 고정된 Trivy(`trivy.yaml` 기반 `vuln`·`secret`·`misconfig`)와 버전 고정 Semgrep(`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`)을 실행합니다. 릴리스 태그에서는 CycloneDX SBOM, `SHA256SUMS.txt`, Sigstore provenance를 포함한 npm OIDC Trusted Publishing을 수행합니다.
+- **CI와 정적 분석.** `.github/workflows/ci.yml`이 위생 감사, 포맷 검사, 엄격 Clippy, 엄격 rustdoc, 벤치마크, MSRV(`1.80.0`), 다중 OS 테스트(Linux·macOS·Windows), 자체 왕복 시각·PDF 결정성 게이트, CLI 벤치마크 요약, 비순환 WASM 출처 증명 + 12개 ESM export 스모크 + Web Studio E2E 테스트, SonarCloud(`sonar-project.properties`)를 실행합니다.
+- **보안과 공급망.** `.github/workflows/security.yml`이 커밋 SHA로 고정된 Trivy(`trivy.yaml` 기반 `vuln`·`secret`·`misconfig`)와 버전 고정 Semgrep(`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`)을 실행합니다. 릴리스 태그에서는 4개 타깃 네이티브 바이너리, `wasm32` Web Studio 번들, CycloneDX SBOM, `SHA256SUMS.txt`를 GitHub Releases에 배포합니다.
 
 ## 문서
 
@@ -242,7 +246,7 @@ cargo test --workspace --doc --locked
 - [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 시각 일치율 표, 결정성 검증 및 `PPTX5_FONT_DIR`
 - [docs/policy-decisions.md](docs/policy-decisions.md) — 엔지니어링 정책 및 기본값 결정 기록
 - [docs/01_MASTER_PLAN.md](docs/01_MASTER_PLAN.md), [docs/02_ECMA376_ARCHITECTURE.md](docs/02_ECMA376_ARCHITECTURE.md), [docs/03_CORE_ENGINE_100_PARITY_PLAN.md](docs/03_CORE_ENGINE_100_PARITY_PLAN.md) — 서브시스템 계획 문서
-- [web/README.md](web/README.md) — `@aquilaxk/pptx5-wasm` SDK 및 임베드 프로토콜 안내
+- [web/README.md](web/README.md) — 로컬 `pptx5-web` Studio 및 임베드 프로토콜 안내
 - [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ## 피드백

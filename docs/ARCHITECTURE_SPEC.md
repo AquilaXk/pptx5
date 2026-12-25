@@ -35,7 +35,7 @@ pptx5-wasm ─┘                           │
 - `pptx5-engine`: `PresentationSession`, `IncrementalSlideEditor`, multi-part transactional `undo`/`redo`, fluent `PresentationBuilder` / `build_sample_presentation`, SMIL animation & 52 slide transitions (including Morph), and deterministic `.pptx`, vector PDF 1.4, ODF 1.2 `.odp`, standalone HTML5 player, SVG, Markdown, and storyboard exporters.
 - `pptx5`: Unified public facade crate with executable doctests.
 - `pptx5-cli`: Native `pptx5_cli` binary (`init-sample`, `render`, `render-diff`, `inspect`, `diff`, `validate`, `explain-query`, `export-pdf`, `export-html`, `export-odp`, `roundtrip`, `bench --json`).
-- `pptx5-wasm`: Zero-copy `wasm32-unknown-unknown` `cdylib` (`76` C-ABI exports) powering `@aquilaxk/pptx5-wasm`.
+- `pptx5-wasm`: Zero-copy `wasm32-unknown-unknown` `cdylib` (`76` C-ABI exports, `publish = false`) powering the private local `web/` (`pptx5-web`) Studio and embed runtime.
 
 ## 2. Security & Fail-Closed Invariants
 

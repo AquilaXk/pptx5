@@ -1,6 +1,20 @@
 #![forbid(unsafe_code)]
 //! Pure-Rust ECMA-376 DrawingML Geometry Engine:
-//! 17-operator Guide Evaluator, 187 Preset Geometries, <a:custGeom> Compiler, and PathArena.
+//! 17-operator Guide Evaluator, 187 Preset Geometries, `<a:custGeom>` Compiler, and `PathArena`.
+//!
+//! ## Example
+//!
+//! ```
+//! use pptx5_geom::{compile_preset_into_arena, GeomError, GuideTable, PathArena, PresetId};
+//!
+//! let table = GuideTable::from_bbox(1_000, 500);
+//! assert_eq!(table.eval("*/ w 1 2")?, 500);
+//!
+//! let mut arena = PathArena::default();
+//! let path_ref = compile_preset_into_arena(PresetId::RECT, 914_400, 457_200, &[], &mut arena);
+//! assert_eq!(path_ref.sub_len, 1);
+//! # Ok::<(), GeomError>(())
+//! ```
 
 /// Contiguous path command arena and adaptive curve flattener.
 pub mod arena;
@@ -19,14 +33,10 @@ pub use mesh3d_pipeline::{
 };
 /// Compact `PresetId` index covering all 187 OOXML preset shape geometries.
 pub mod preset_id;
-/// 3D bevel, arc, wedge, bracket, and callout preset geometry compilers.
-pub mod presets_3d_arcs_callouts;
-/// Block arrow, chevron, and connector preset geometry compilers.
-pub mod presets_arrows;
-/// All 29 ECMA-376 flowchart preset geometry compilers.
-pub mod presets_flowchart;
-/// Rectangle, frame, tab, regular polygon, star, seal, and math preset compilers.
-pub mod presets_rects_polys;
+pub(crate) mod presets_3d_arcs_callouts;
+pub(crate) mod presets_arrows;
+pub(crate) mod presets_flowchart;
+pub(crate) mod presets_rects_polys;
 /// All 41 DrawingML WordArt (`a:prstTxWarp`) non-linear text warp evaluators.
 pub mod text_warps;
 
@@ -82,6 +92,7 @@ impl fmt::Display for GeomError {
 impl std::error::Error for GeomError {}
 
 /// Symbol environment for evaluating ECMA-376 DrawingML 17-operator geometry guide formulas.
+#[derive(Debug, Clone)]
 pub struct GuideTable {
     vars: BTreeMap<String, i64>,
 }

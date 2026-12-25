@@ -213,7 +213,7 @@ function main() {
     );
   }
 
-  // Sync root LICENSE into web/LICENSE so the published npm tarball always ships LICENSE
+  // Sync root LICENSE into web/LICENSE so the local web/ bundle always ships LICENSE
   const rootLicense = path.join(ROOT_DIR, "LICENSE");
   const webLicense = path.join(WEB_DIR, "LICENSE");
   if (fs.existsSync(rootLicense)) {

@@ -1,6 +1,8 @@
 use crate::{EngineError, PresentationSession, SceneQuery, ShapeFlags, SmilBehaviorOp};
 use pptx5_query::{SearchSourceKind, TextSearchIndex, TextSearchMatch, TextSearchOptions};
 
+/// Configuration options for standalone offline HTML5 slide player export.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
 pub struct HtmlPlayerExportOptions {
     pub include_hidden_slides: bool,
@@ -19,6 +21,38 @@ impl Default for HtmlPlayerExportOptions {
             enable_notes_drawer: true,
             default_auto_advance_ms: None,
         }
+    }
+}
+
+impl HtmlPlayerExportOptions {
+    /// Controls whether slides marked hidden are exported into the player.
+    pub fn with_include_hidden_slides(mut self, yes: bool) -> Self {
+        self.include_hidden_slides = yes;
+        self
+    }
+
+    /// Controls whether the interactive text search bar is rendered.
+    pub fn with_search_bar(mut self, yes: bool) -> Self {
+        self.enable_search_bar = yes;
+        self
+    }
+
+    /// Controls whether the slide grid overview mode is enabled.
+    pub fn with_grid_overview(mut self, yes: bool) -> Self {
+        self.enable_grid_overview = yes;
+        self
+    }
+
+    /// Controls whether the speaker notes drawer is included.
+    pub fn with_notes_drawer(mut self, yes: bool) -> Self {
+        self.enable_notes_drawer = yes;
+        self
+    }
+
+    /// Sets an optional automatic slide-advance interval in milliseconds.
+    pub fn with_default_auto_advance_ms(mut self, ms: Option<u32>) -> Self {
+        self.default_auto_advance_ms = ms;
+        self
     }
 }
 
