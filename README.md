@@ -48,7 +48,7 @@
 | **ODF 1.2 Presentation** (`.odp`) | — | Yes | — | Vector OpenDocument Presentation export with tables, gradients, notes, and transitions |
 | **Standalone HTML5 Player** (`.html`) | — | Yes | Yes | Single-file player with CSS3 transitions, click-step SMIL, `?mode=list` grid, and live search |
 | **Markdown & Storyboard JSON** | — | Yes | — | Structured slide outline (`export_presentation_markdown_outline`) and speaking-duration storyboard JSON |
-| **Embedded Media & Fonts** | Yes | Yes | Yes | PNG, JPEG, GIF, BMP, TIFF, WMF/EMF/EMF+, CFBF OLE10, SFNT TrueType/CFF + ODTTF embedded fonts, bundled OFL `Carlito` (`PPTX5_FONT_DIR`) |
+| **Embedded Media & Fonts** | Yes | Yes | Yes | PNG, JPEG, GIF, BMP, TIFF, WMF/EMF/EMF+, CFBF OLE10, SFNT TrueType/CFF + ODTTF embedded fonts, bundled OFL `Carlito` (`PPTX5_FONT_DIR`). Audio/video frames render their embedded poster image (static raster/SVG/PDF does not decode video/audio codec streams) while preserving all embedded media parts losslessly on round-trip and emitting HTML5 `<video>`/`<audio>` tags in `export-html`. |
 
 ## Quick start
 

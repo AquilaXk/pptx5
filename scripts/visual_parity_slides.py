@@ -47,7 +47,6 @@ ORACLE_KNOWN_CJK_DROP_SLIDES = {
 }
 
 DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
-    # Permissive upstream corpus slice 1 (5 decks, 21 slides)
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 0),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 1),
     ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 2),
@@ -69,7 +68,6 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
     ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 0),
     ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 17),
     ("tests/fixtures/upstream_samples/PPTX2HTML/animation.pptx", 0),
-    # Permissive upstream corpus slice 2 (13 decks, 13 slides)
     ("tests/fixtures/upstream_samples/python-pptx/dml-effect.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/dml-fill.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/dml-line.pptx", 0),
@@ -83,18 +81,8 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
     ("tests/fixtures/upstream_samples/python-pptx/shp-picture.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/sld-background.pptx", 0),
     ("tests/fixtures/upstream_samples/python-pptx/txt-text.pptx", 0),
-    # Permissive upstream corpus slice 3 (2 decks, 2 slides)
-    (
-        "tests/fixtures/upstream_samples/pptx-renderer/"
-        "docs__example__embedded-font__source.pptx",
-        0,
-    ),
-    (
-        "tests/fixtures/upstream_samples/pptx-renderer/"
-        "docs__example__table-stale-frame__source.pptx",
-        0,
-    ),
-    # Permissive upstream corpus slice 4 (20 decks, 24 slides)
+    ("tests/fixtures/upstream_samples/pptx-renderer/docs__example__embedded-font__source.pptx", 0),
+    ("tests/fixtures/upstream_samples/pptx-renderer/docs__example__table-stale-frame__source.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 1),
     ("tests/fixtures/upstream_samples/apache-poi/bar-chart.pptx", 0),
@@ -119,14 +107,156 @@ DEFAULT_BENCHMARK_SLIDES: List[Tuple[str, int]] = [
     ("tests/fixtures/upstream_samples/apache-poi/minimal-gradient-fill-issue.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/picture-transparency.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-poi/placeholder-layout-color.pptx", 0),
-    # Permissive upstream corpus slice 5 (4 decks, 4 slides)
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_charts.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_groups.pptx", 1),
     ("tests/fixtures/upstream_samples/apache-tika/testPPT_masterFooter.pptx", 0),
     ("tests/fixtures/upstream_samples/apache-tika/testWordArt.pptx", 0),
-    # Permissive upstream corpus slice 6 (1 deck, 2 slides)
     ("tests/fixtures/upstream_samples/pptxtojson_ghpages/test.pptx", 0),
     ("tests/fixtures/upstream_samples/pptxtojson_ghpages/test.pptx", 2),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 2),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 4),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 6),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 7),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 9),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 10),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 11),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/drawing.pptx", 12),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 6),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 7),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 8),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 10),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 11),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 13),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 15),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/objects.pptx", 17),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 2),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 3),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 4),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 5),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 6),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 7),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 8),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 11),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 12),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 13),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 14),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/sample.pptx", 16),
+    ("tests/fixtures/upstream_samples/PPTX2HTML/text.pptx", 3),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 0),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 1),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 3),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 4),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 5),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 6),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 7),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 8),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 9),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 10),
+    ("tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx", 11),
+    ("tests/fixtures/upstream_samples/apache-poi/45541_Footer.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/45541_Footer.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/45541_Footer.pptx", 2),
+    ("tests/fixtures/upstream_samples/apache-poi/45541_Footer.pptx", 3),
+    ("tests/fixtures/upstream_samples/apache-poi/45541_Footer.pptx", 6),
+    ("tests/fixtures/upstream_samples/apache-poi/45541_Footer.pptx", 10),
+    ("tests/fixtures/upstream_samples/apache-poi/45541_Header.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/45541_Header.pptx", 10),
+    ("tests/fixtures/upstream_samples/apache-poi/45545_Comment.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/45545_Comment.pptx", 10),
+    ("tests/fixtures/upstream_samples/apache-poi/49386-null_dates.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/51187.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/56812.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/63200.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/ArtisticEffectSample.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/ArtisticEffectSample.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/EmbeddedVideo.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/KEY02.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/LIBRE_OFFICE-100610-0.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/LIBRE_OFFICE-100610-0.pptx", 8),
+    ("tests/fixtures/upstream_samples/apache-poi/LIBRE_OFFICE-100610-0.pptx", 16),
+    ("tests/fixtures/upstream_samples/apache-poi/OverlappingRelations.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/OverlappingRelations.pptx", 2),
+    ("tests/fixtures/upstream_samples/apache-poi/OverlappingRelations.pptx", 3),
+    ("tests/fixtures/upstream_samples/apache-poi/aascu.org_hbcu_leadershipsummit_cooper_.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/aascu.org_hbcu_leadershipsummit_cooper_.pptx", 8),
+    ("tests/fixtures/upstream_samples/apache-poi/aascu.org_hbcu_leadershipsummit_cooper_.pptx", 15),
+    ("tests/fixtures/upstream_samples/apache-poi/ae.ac.uaeu.faculty_nafaachbili_GeomLec1.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/ae.ac.uaeu.faculty_nafaachbili_GeomLec1.pptx", 7),
+    ("tests/fixtures/upstream_samples/apache-poi/aptia.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/aptia.pptx", 4),
+    ("tests/fixtures/upstream_samples/apache-poi/aptia.pptx", 8),
+    ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 2),
+    ("tests/fixtures/upstream_samples/apache-poi/backgrounds.pptx", 3),
+    ("tests/fixtures/upstream_samples/apache-poi/bug60499.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/bug62513.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/bug62513.pptx", 9),
+    ("tests/fixtures/upstream_samples/apache-poi/bug62736.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/bug63290.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/bug65228.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/bug65523.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/bug65673.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/copy-slide-demo.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/crop-to-0.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/crop-to-0.pptx", 2),
+    ("tests/fixtures/upstream_samples/apache-poi/layouts.pptx", 2),
+    ("tests/fixtures/upstream_samples/apache-poi/layouts.pptx", 5),
+    ("tests/fixtures/upstream_samples/apache-poi/layouts.pptx", 7),
+    ("tests/fixtures/upstream_samples/apache-poi/layouts.pptx", 8),
+    ("tests/fixtures/upstream_samples/apache-poi/layouts.pptx", 9),
+    ("tests/fixtures/upstream_samples/apache-poi/missing-blip-fill.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/picture-transparency.pptx", 2),
+    ("tests/fixtures/upstream_samples/apache-poi/picture-transparency.pptx", 3),
+    ("tests/fixtures/upstream_samples/apache-poi/pptx2svg.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/prProps.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/present1.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/sample.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/sample.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/sample_pptx_grouping_issues.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/sections-replies-saved-by-powerpoint.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/sections-replies-saved-by-powerpoint.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/sections-replies-saved-by-powerpoint.pptx", 2),
+    ("tests/fixtures/upstream_samples/apache-poi/shapes.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/shapes.pptx", 3),
+    ("tests/fixtures/upstream_samples/apache-poi/shapes.pptx", 5),
+    ("tests/fixtures/upstream_samples/apache-poi/smartart-simple.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/table-with-different-font-colors.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/table-with-different-font-colors.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/table-with-theme.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/table_test.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/test-data__xmldsign__hello-world-signed.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/test-data__xmldsign__hello-world-unsigned.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/test-data__xmldsign__ms-office-2010-signed.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/testPPT.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/testPPT.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-poi/text-highlight.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/themes.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/themes.pptx", 5),
+    ("tests/fixtures/upstream_samples/apache-poi/themes.pptx", 9),
+    ("tests/fixtures/upstream_samples/apache-poi/tika-2605.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-poi/tika-2605.pptx", 7),
+    ("tests/fixtures/upstream_samples/apache-poi/tika-2605.pptx", 13),
+    ("tests/fixtures/upstream_samples/apache-tika/testComment.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testOCR.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPTX_Thumbnail.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_2imgs.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_comment.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_custom_props.pptx", 0),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_oleWorkbook.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_various2.pptx", 4),
+    ("tests/fixtures/upstream_samples/apache-tika/testPPT_various2.pptx", 9),
+    ("tests/fixtures/upstream_samples/apache-tika/test_embedded_zip.pptx", 1),
+    ("tests/fixtures/upstream_samples/apache-tika/test_embedded_zip.pptx", 2),
+    ("tests/fixtures/upstream_samples/pptx-renderer/docs__example__image-crop-css-reset__source.pptx", 0),
+    ("tests/fixtures/upstream_samples/pptx-renderer/source.pptx", 0),
+    ("tests/fixtures/upstream_samples/pptx-renderer/source.pptx", 1),
+    ("tests/fixtures/upstream_samples/python-pptx/cht-category-access.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/cht-chart-type.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/cht-datalabels.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/cht-datalabels.pptx", 2),
+    ("tests/fixtures/upstream_samples/python-pptx/cht-datalabels.pptx", 4),
+    ("tests/fixtures/upstream_samples/python-pptx/cht-legend-props.pptx", 0),
+    ("tests/fixtures/upstream_samples/python-pptx/cht-legend-props.pptx", 1),
+    ("tests/fixtures/upstream_samples/python-pptx/cht-legend-props.pptx", 2),
 ]
 
 
@@ -648,6 +778,36 @@ def main() -> int:
         action="append",
         help="Specific deck:slide_idx to test (repeatable, relative to repo root)",
     )
+    parser.add_argument(
+        "--slides-json",
+        help="Optional JSON file containing [[deck_rel_path, slide_idx], ...] targets",
+    )
+    parser.add_argument(
+        "--baseline",
+        help="Optional visual-baseline.json for per-slide & per-deck regression ratchet enforcement",
+    )
+    parser.add_argument(
+        "--write-baseline",
+        help="Optional output path to write updated visual-baseline.json",
+    )
+    parser.add_argument(
+        "--max-ssim-drop",
+        type=float,
+        default=0.03,
+        help="Max allowed per-slide/per-deck SSIM drop below baseline (default: 0.03)",
+    )
+    parser.add_argument(
+        "--max-fg-drop",
+        type=float,
+        default=5.0,
+        help="Max allowed per-slide/per-deck FG within16 drop (pp) below baseline (default: 5.0)",
+    )
+    parser.add_argument(
+        "--max-iou-drop",
+        type=float,
+        default=5.0,
+        help="Max allowed per-slide/per-deck ±1px Ink IoU drop (pp) below baseline (default: 5.0)",
+    )
     parser.add_argument("--min-within16", "--min-w16", dest="min_within16", type=float, default=0.0, help="Fail if mean within16 < threshold")
     parser.add_argument("--min-fg-within16", "--min-fg-w16", dest="min_fg_within16", type=float, default=0.0, help="Fail if mean FG within16 < threshold")
     parser.add_argument("--min-ssim", type=float, default=0.0, help="Fail if mean SSIM < threshold")
@@ -681,6 +841,16 @@ def main() -> int:
                 print(f"ERROR: Missing target slide fixture (Fail-Closed): {p}", file=sys.stderr)
                 return 2
             targets.append((p, int(idx_s)))
+    elif args.slides_json:
+        raw_list = json.loads(pathlib.Path(args.slides_json).read_text(encoding="utf-8"))
+        for rel, idx in raw_list:
+            p = pathlib.Path(rel)
+            if not p.is_absolute():
+                p = ROOT / p
+            if not p.is_file():
+                print(f"ERROR: Missing target slide fixture (Fail-Closed): {rel}", file=sys.stderr)
+                return 2
+            targets.append((p, int(idx)))
     else:
         for rel, idx in DEFAULT_BENCHMARK_SLIDES:
             p = ROOT / rel
@@ -888,6 +1058,104 @@ def main() -> int:
             floor_failures.append(
                 f"deck {dname} ink_iou_pm1={d['mean_ink_iou_pm1_pct']:.2f}% < {args.min_deck_ink_iou:.2f}%"
             )
+
+    ratchet_failures: List[str] = []
+    if args.baseline:
+        base_doc = json.loads(pathlib.Path(args.baseline).read_text(encoding="utf-8"))
+        base_slides = base_doc.get("slides_baseline", {})
+        base_decks = base_doc.get("decks_baseline", {})
+        measured_slide_map = {f"{r['deck']}#{r['slide']}": r for r in results}
+        measured_deck_map = {str(d["deck"]): d for d in deck_summaries}
+
+        for key, b_metrics in base_slides.items():
+            if key not in measured_slide_map:
+                ratchet_failures.append(f"ratchet missing baseline slide: {key}")
+                continue
+            r = measured_slide_map[key]
+            if args.exclude_known_oracle_cjk_drops and r.get("oracle_known_cjk_drop"):
+                continue
+            b_ssim = float(b_metrics["ssim"])
+            b_fg = float(b_metrics["fg_within16_pct"])
+            b_iou = float(b_metrics["ink_iou_pm1_pct"])
+            if float(r["ssim"]) + 1e-9 < b_ssim - args.max_ssim_drop:
+                ratchet_failures.append(
+                    f"ratchet slide {key} ssim={r['ssim']:.4f} < baseline {b_ssim:.4f} - {args.max_ssim_drop:.4f}"
+                )
+            if float(r["fg_within16_pct"]) + 1e-9 < b_fg - args.max_fg_drop:
+                ratchet_failures.append(
+                    f"ratchet slide {key} fg_w16={r['fg_within16_pct']:.2f}% < baseline {b_fg:.2f}% - {args.max_fg_drop:.2f}%"
+                )
+            if float(r["ink_iou_pm1_pct"]) + 1e-9 < b_iou - args.max_iou_drop:
+                ratchet_failures.append(
+                    f"ratchet slide {key} ink_iou_pm1={r['ink_iou_pm1_pct']:.2f}% < baseline {b_iou:.2f}% - {args.max_iou_drop:.2f}%"
+                )
+
+        for deck_key, b_d in base_decks.items():
+            if deck_key not in measured_deck_map:
+                ratchet_failures.append(f"ratchet missing baseline deck: {deck_key}")
+                continue
+            d = measured_deck_map[deck_key]
+            b_ssim = float(b_d["mean_ssim"])
+            b_fg = float(b_d["mean_fg_within16_pct"])
+            b_iou = float(b_d["mean_ink_iou_pm1_pct"])
+            if float(d["mean_ssim"]) + 1e-9 < b_ssim - args.max_ssim_drop:
+                ratchet_failures.append(
+                    f"ratchet deck {deck_key} ssim={d['mean_ssim']:.4f} < baseline {b_ssim:.4f} - {args.max_ssim_drop:.4f}"
+                )
+            if float(d["mean_fg_within16_pct"]) + 1e-9 < b_fg - args.max_fg_drop:
+                ratchet_failures.append(
+                    f"ratchet deck {deck_key} fg_w16={d['mean_fg_within16_pct']:.2f}% < baseline {b_fg:.2f}% - {args.max_fg_drop:.2f}%"
+                )
+            if float(d["mean_ink_iou_pm1_pct"]) + 1e-9 < b_iou - args.max_iou_drop:
+                ratchet_failures.append(
+                    f"ratchet deck {deck_key} ink_iou_pm1={d['mean_ink_iou_pm1_pct']:.2f}% < baseline {b_iou:.2f}% - {args.max_iou_drop:.2f}%"
+                )
+        floor_failures.extend(ratchet_failures)
+
+    if args.write_baseline:
+        baseline_payload = {
+            "schema_version": 1,
+            "oracle_type": "open-source headless soffice PDF-to-PNG converter (96 DPI, Carlito/Caladea/Liberation/DejaVu/Noto-CJK)",
+            "dpi": args.dpi,
+            "slides": n,
+            "gated_slides": len(gated_slides),
+            "decks": len(deck_order),
+            "summary": {
+                "mean_exact_0lsb_pct": round(mean_exact, 3),
+                "mean_within16_pct": round(mean_w16, 3),
+                "mean_fg_within16_pct": round(mean_fg_w16, 3),
+                "mean_ink_iou_pct": round(mean_ink_iou, 3),
+                "mean_ink_iou_pm1_pct": round(mean_ink_iou_pm1, 3),
+                "mean_mae": round(mean_mae, 3),
+                "mean_ssim": round(mean_ssim, 4),
+            },
+            "decks_baseline": {
+                str(d["deck"]): {
+                    "slides": d["slides"],
+                    "mean_within16_pct": d["mean_within16_pct"],
+                    "mean_fg_within16_pct": d["mean_fg_within16_pct"],
+                    "mean_ink_iou_pm1_pct": d["mean_ink_iou_pm1_pct"],
+                    "mean_ssim": d["mean_ssim"],
+                }
+                for d in sorted(deck_summaries, key=lambda x: str(x["deck"]))
+            },
+            "slides_baseline": {
+                f"{r['deck']}#{r['slide']}": {
+                    "within16_pct": r["within16_pct"],
+                    "fg_within16_pct": r["fg_within16_pct"],
+                    "ink_iou_pct": r["ink_iou_pct"],
+                    "ink_iou_pm1_pct": r["ink_iou_pm1_pct"],
+                    "mae": r["mae"],
+                    "ssim": r["ssim"],
+                    "oracle_known_cjk_drop": bool(r.get("oracle_known_cjk_drop", False)),
+                }
+                for r in sorted(results, key=lambda x: (str(x["deck"]), int(x["slide"])))
+            },
+        }
+        bp = pathlib.Path(args.write_baseline)
+        bp.parent.mkdir(parents=True, exist_ok=True)
+        bp.write_text(json.dumps(baseline_payload, indent=2) + "\n", encoding="utf-8")
+        print(f"WROTE_VISUAL_BASELINE={bp} slides={n} decks={len(deck_order)}")
 
     summary = {
         "oracle_type": "open-source headless soffice PDF-to-PNG converter (not a proprietary desktop app)",

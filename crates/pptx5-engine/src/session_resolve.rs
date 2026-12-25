@@ -633,6 +633,54 @@ impl PresentationSession {
         Ok(removed)
     }
 
+    pub(crate) fn hydrate_tiled_blip_dpi(
+        &self,
+        fill: &mut FillStyle,
+        rels: &BTreeMap<String, (String, String)>,
+    ) {
+        if let FillStyle::Blip(ref mut spec) = fill {
+            if spec.tile.is_some() && spec.dpi == 0 && !spec.rel_id.is_empty() {
+                if let Some((_, target_path)) = rels.get(&spec.rel_id) {
+                    if let Some(bytes) = self.package.get_part(target_path) {
+                        if let Some(dpi) = pptx5_raster::probe_image_dpi(&bytes) {
+                            spec.dpi = dpi;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn hydrate_tree_tiled_blip_dpi(
+        &self,
+        nodes: &mut [RawSceneNode],
+        rels: &BTreeMap<String, (String, String)>,
+    ) {
+        for node in nodes {
+            match node {
+                RawSceneNode::Leaf(sh) => {
+                    if let Some(ref mut f) = sh.fill {
+                        self.hydrate_tiled_blip_dpi(f, rels);
+                    }
+                }
+                RawSceneNode::Group(grp) => {
+                    if let Some(ref mut f) = grp.group_fill {
+                        self.hydrate_tiled_blip_dpi(f, rels);
+                    }
+                    self.hydrate_tree_tiled_blip_dpi(&mut grp.children, rels);
+                }
+                RawSceneNode::Table(tbl) => {
+                    for cell in &mut tbl.cells {
+                        if let Some(ref mut f) = cell.fill {
+                            self.hydrate_tiled_blip_dpi(f, rels);
+                        }
+                    }
+                }
+                RawSceneNode::Chart(_) | RawSceneNode::SmartArt(_) => {}
+            }
+        }
+    }
+
     pub(crate) fn materialize_smartart_tree(
         &self,
         nodes: Vec<RawSceneNode>,
@@ -781,7 +829,7 @@ impl PresentationSession {
 
         let mut combined_raw_tree: Vec<RawSceneNode> = Vec::new();
 
-        let resolved_bg_fill = extract_bg_fill(&slide_doc.root, &theme, &color_map)
+        let mut resolved_bg_fill = extract_bg_fill(&slide_doc.root, &theme, &color_map)
             .or_else(|| {
                 layout_doc.as_ref().and_then(|d| {
                     let mut f = extract_bg_fill(&d.root, &theme, &layout_clr_map)?;
@@ -796,6 +844,9 @@ impl PresentationSession {
                     Some(f)
                 })
             });
+        if let Some(ref mut bg_f) = resolved_bg_fill {
+            self.hydrate_tiled_blip_dpi(bg_f, &slide_rels);
+        }
 
         let default_bg = theme
             .resolve_slot("bg1", &color_map)
@@ -878,7 +929,7 @@ impl PresentationSession {
         }
         header_footer = parse_hf_from_root(&slide_doc.root, header_footer);
 
-        let template_tree =
+        let mut template_tree =
             self.materialize_smartart_tree(combined_raw_tree, &slide_rels, &theme, &color_map);
         let slide_raw_tree = slide_doc
             .root
@@ -891,7 +942,10 @@ impl PresentationSession {
                 )
             })
             .unwrap_or_default();
-        let tree = self.materialize_smartart_tree(slide_raw_tree, &slide_rels, &theme, &color_map);
+        let mut tree =
+            self.materialize_smartart_tree(slide_raw_tree, &slide_rels, &theme, &color_map);
+        self.hydrate_tree_tiled_blip_dpi(&mut template_tree, &slide_rels);
+        self.hydrate_tree_tiled_blip_dpi(&mut tree, &slide_rels);
 
         let mut chart_refs = Vec::new();
         collect_chart_refs(&tree, &mut chart_refs);
@@ -964,6 +1018,24 @@ impl PresentationSession {
 
         for (k, v) in chart_extra_rels {
             slide_rels.insert(k, v);
+        }
+        for model in chart_models.values_mut() {
+            if let Some(ref mut f) = model.chart_bg {
+                self.hydrate_tiled_blip_dpi(f, &slide_rels);
+            }
+            if let Some(ref mut f) = model.plot_bg {
+                self.hydrate_tiled_blip_dpi(f, &slide_rels);
+            }
+            for pg in &mut model.plots {
+                for ser in &mut pg.series {
+                    if let Some(ref mut f) = ser.fill {
+                        self.hydrate_tiled_blip_dpi(f, &slide_rels);
+                    }
+                    for (_, pf) in &mut ser.point_fills {
+                        self.hydrate_tiled_blip_dpi(pf, &slide_rels);
+                    }
+                }
+            }
         }
 
         Ok(SlideContextData {

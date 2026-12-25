@@ -50,6 +50,14 @@ def main() -> int:
         print("ERROR: provide either --measured <file> or --cli <binary>", file=sys.stderr)
         return 2
 
+    max_ratio_global = float(baseline.get("max_regression_ratio", 2.0))
+    if max_ratio_global > 2.0 + 1e-9:
+        print(
+            f"BENCH_REGRESSION_FAIL: baseline max_regression_ratio={max_ratio_global} exceeds policy cap 2.0x",
+            file=sys.stderr,
+        )
+        return 1
+
     failures: list[str] = []
     print(f"{'Metric':18} {'Baseline':>12} {'Measured':>12} {'Ceiling':>12} {'Ratio':>8} {'Status':>8}")
     print("-" * 76)
@@ -59,12 +67,18 @@ def main() -> int:
             continue
         base_v = float(spec["baseline"])
         meas_v = float(data[key])
-        ceil_v = float(spec["max_allowed"])
+        metric_ratio = float(spec.get("max_ratio", max_ratio_global))
+        if metric_ratio > 2.0 + 1e-9:
+            failures.append(f"{key}: configured max_ratio {metric_ratio:.2f}x > 2.00x policy cap")
+            continue
+        ceil_v = base_v * metric_ratio
+        if "max_allowed" in spec:
+            ceil_v = min(ceil_v, float(spec["max_allowed"]))
         unit = spec["unit"]
         ratio = meas_v / base_v if base_v > 0 else 0.0
         ok = meas_v <= ceil_v
         if not ok:
-            failures.append(f"{key}: {meas_v:.3f}{unit} > ceiling {ceil_v:.3f}{unit} ({ratio:.2f}x baseline)")
+            failures.append(f"{key}: {meas_v:.3f}{unit} > ceiling {ceil_v:.3f}{unit} ({ratio:.2f}x baseline, cap {metric_ratio:.2f}x)")
         print(
             f"{key:18} {base_v:10.3f}{unit:>2} {meas_v:10.3f}{unit:>2} "
             f"{ceil_v:10.3f}{unit:>2} {ratio:7.2f}x {'PASS' if ok else 'FAIL':>8}"

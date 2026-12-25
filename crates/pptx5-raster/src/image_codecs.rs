@@ -11,6 +11,90 @@ pub fn decode_image_rgba(data: &[u8]) -> Option<DecodedImage> {
     decode_image_rgba_sized(data, 256)
 }
 
+/// Probes embedded horizontal physical resolution (DPI) from JPEG JFIF APP0, PNG `pHYs`,
+/// or Windows BMP headers. Returns `None` when no valid resolution metadata is present.
+pub fn probe_image_dpi(data: &[u8]) -> Option<u32> {
+    if data.len() < 12 {
+        return None;
+    }
+    // JPEG JFIF APP0 density (units: 1 = dots/inch, 2 = dots/cm)
+    if data.starts_with(&[0xFF, 0xD8]) {
+        let mut i = 2usize;
+        while i + 4 <= data.len() && data[i] == 0xFF {
+            let marker = data[i + 1];
+            if marker == 0xDA || marker == 0xD9 {
+                break;
+            }
+            let seg_len = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
+            if seg_len < 2 || i + 2 + seg_len > data.len() {
+                break;
+            }
+            if marker == 0xE0 && seg_len >= 16 && &data[i + 4..i + 9] == b"JFIF\0" {
+                let units = data[i + 11];
+                let x_den = u16::from_be_bytes([data[i + 12], data[i + 13]]) as f64;
+                let dpi = match units {
+                    1 => x_den,
+                    2 => x_den * 2.54,
+                    _ => 0.0,
+                };
+                if (16.0..=2400.0).contains(&dpi) {
+                    return Some(dpi.round() as u32);
+                }
+            }
+            i += 2 + seg_len;
+        }
+        return None;
+    }
+    // PNG pHYs chunk (unit == 1 => pixels per meter)
+    if data.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
+        let mut pos = 8usize;
+        while pos + 12 <= data.len() {
+            let len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]])
+                as usize;
+            let ctype = &data[pos + 4..pos + 8];
+            let start = pos + 8;
+            let end = start.checked_add(len)?;
+            if end + 4 > data.len() {
+                break;
+            }
+            if ctype == b"pHYs" && len >= 9 {
+                let px_per_m = u32::from_be_bytes([
+                    data[start],
+                    data[start + 1],
+                    data[start + 2],
+                    data[start + 3],
+                ]) as f64;
+                if data[start + 8] == 1 {
+                    let dpi = px_per_m * 0.0254;
+                    if (16.0..=2400.0).contains(&dpi) {
+                        return Some(dpi.round() as u32);
+                    }
+                }
+                return None;
+            }
+            if ctype == b"IDAT" || ctype == b"IEND" {
+                break;
+            }
+            pos = end + 4;
+        }
+        return None;
+    }
+    // BMP DIB header biXPelsPerMeter at offset 38..42 (pixels per meter)
+    if data.starts_with(b"BM") && data.len() >= 46 {
+        let dib_sz = u32::from_le_bytes([data[14], data[15], data[16], data[17]]);
+        if dib_sz >= 40 {
+            let x_ppm = i32::from_le_bytes([data[38], data[39], data[40], data[41]]);
+            if x_ppm > 0 {
+                let dpi = (x_ppm as f64) * 0.0254;
+                if (16.0..=2400.0).contains(&dpi) {
+                    return Some(dpi.round() as u32);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn decode_image_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedImage> {
     if data.len() < 8 {
         return None;

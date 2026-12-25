@@ -889,7 +889,7 @@ pub fn compile_chart_node(
             } else if max_y_val >= 10.0 {
                 (wf * 0.078).max(185_000.0)
             } else {
-                (wf * 0.068).max(155_000.0)
+                (wf * 0.056).max(130_000.0)
             };
             y_margin
                 + if y_axis_title.is_some() {
@@ -927,7 +927,16 @@ pub fn compile_chart_node(
                     top += hf * 0.10;
                 }
                 LegendPos::Right | LegendPos::TopRight => {
-                    right = wf * 0.785;
+                    let max_leg_chars = model
+                        .plots
+                        .iter()
+                        .flat_map(|pg| pg.series.iter())
+                        .map(|s| s.name.chars().count())
+                        .max()
+                        .unwrap_or(8)
+                        .clamp(4, 24);
+                    let leg_frac = (0.135 + (max_leg_chars as f64) * 0.011).clamp(0.185, 0.27);
+                    right = wf * (1.0 - leg_frac);
                 }
                 LegendPos::Left => {
                     left += wf * 0.19;

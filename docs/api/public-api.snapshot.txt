@@ -1,6 +1,6 @@
 # pptx5 Public API Snapshot
 # Crates: 9 (pptx5, pptx5-engine, pptx5-geom, pptx5-layout, pptx5-model, pptx5-opc, pptx5-query, pptx5-raster, pptx5-xml)
-# Total public items: 4398
+# Total public items: 4410
 # Regenerate: python3 scripts/public_api_snapshot.py --update
 
 ## crate pptx5 (items: 55)
@@ -2450,7 +2450,7 @@ pub variant pptx5_layout::SmartArtShapeRole::PrimaryNode
 pub variant pptx5_layout::compiled_scene::ChartPrimitive::Path { path_ref: pptx5_geom::ArenaPathRef, fill: pptx5_model::FillStyle, stroke: Option<pptx5_model::StrokeStyle> }
 pub variant pptx5_layout::compiled_scene::ChartPrimitive::Text { x_emu: i64, y_emu: i64, layout: crate::CompiledTextLayout }
 
-## crate pptx5-model (items: 1362)
+## crate pptx5-model (items: 1372)
 pub const fn pptx5_model::AxisFlags::has(self, bit: u8) -> bool
 pub const fn pptx5_model::BorderMask::has(self, bit: u8) -> bool
 pub const fn pptx5_model::CellFlags::has(self, bit: u8) -> bool
@@ -2719,8 +2719,11 @@ pub field pptx5_model::ChartAxisModel.title: Option<String>
 pub field pptx5_model::ChartDataArena.categories: Vec<String>
 pub field pptx5_model::ChartDataArena.values: Vec<f64>
 pub field pptx5_model::ChartPlotGroup.axis_ids: Vec<u32>
+pub field pptx5_model::ChartPlotGroup.drop_lines: Option<crate::StrokeStyle>
+pub field pptx5_model::ChartPlotGroup.hi_low_lines: Option<crate::StrokeStyle>
 pub field pptx5_model::ChartPlotGroup.kind: PlotKind
 pub field pptx5_model::ChartPlotGroup.series: Vec<ChartSeriesModel>
+pub field pptx5_model::ChartPlotGroup.up_down_bars: Option<UpDownBarsSpec>
 pub field pptx5_model::ChartPlotGroup.vary_colors: bool
 pub field pptx5_model::ChartSeriesModel.bubble_slice: ArenaSlice
 pub field pptx5_model::ChartSeriesModel.cat_slice: ArenaSlice
@@ -3024,6 +3027,11 @@ pub field pptx5_model::TrendlineSpec.name: Option<String>
 pub field pptx5_model::TrendlineSpec.order: u8
 pub field pptx5_model::TrendlineSpec.period: u16
 pub field pptx5_model::TrendlineSpec.stroke: Option<crate::StrokeStyle>
+pub field pptx5_model::UpDownBarsSpec.down_fill: Option<crate::FillStyle>
+pub field pptx5_model::UpDownBarsSpec.down_stroke: Option<crate::StrokeStyle>
+pub field pptx5_model::UpDownBarsSpec.gap_width_pct: u16
+pub field pptx5_model::UpDownBarsSpec.up_fill: Option<crate::FillStyle>
+pub field pptx5_model::UpDownBarsSpec.up_stroke: Option<crate::StrokeStyle>
 pub field pptx5_model::View3DSpec.depth_pct: u16
 pub field pptx5_model::View3DSpec.height_pct: u16
 pub field pptx5_model::View3DSpec.perspective_deg: u16
@@ -3297,6 +3305,7 @@ pub struct pptx5_model::ThemePalette
 pub struct pptx5_model::ThreeDProperties
 pub struct pptx5_model::Transform2D
 pub struct pptx5_model::TrendlineSpec
+pub struct pptx5_model::UpDownBarsSpec
 pub struct pptx5_model::View3DSpec
 pub use pptx5_model::ALL_12_BEVEL_PRESETS => scene3d::ALL_12_BEVEL_PRESETS
 pub use pptx5_model::ALL_15_MATERIALS => scene3d::ALL_15_MATERIALS
@@ -3415,6 +3424,7 @@ pub use pptx5_model::TileFlipMode => fills_strokes::TileFlipMode
 pub use pptx5_model::TrendlineKind => chart::TrendlineKind
 pub use pptx5_model::TrendlineSpec => chart::TrendlineSpec
 pub use pptx5_model::UnderlineKind => text_style::UnderlineKind
+pub use pptx5_model::UpDownBarsSpec => chart::UpDownBarsSpec
 pub use pptx5_model::View3DSpec => chart::View3DSpec
 pub use pptx5_model::builtin_table_style_registry => predefined_table_styles::builtin_table_style_registry
 pub use pptx5_model::dark_inverted_color_map => theme_cascade::dark_inverted_color_map
@@ -4126,7 +4136,7 @@ pub variant pptx5_query::TrendlineModelKind::MovingAverage { period: usize }
 pub variant pptx5_query::TrendlineModelKind::Polynomial { degree: usize }
 pub variant pptx5_query::TrendlineModelKind::Power
 
-## crate pptx5-raster (items: 160)
+## crate pptx5-raster (items: 162)
 #[non_exhaustive] pub enum pptx5_raster::CanvasRoundingMode
 pub const pptx5_raster::RasterSurface::MAX_SURFACE_PIXELS: usize
 pub enum pptx5_raster::BlipColorTransform
@@ -4184,6 +4194,7 @@ pub fn pptx5_raster::draw_sdf_rounded_rect(surface: &mut crate::RasterSurface, x
 pub fn pptx5_raster::evaluate_blinn_phong_rgb(base: pptx5_model::PackedRgba, normal_cam: [f64; 3], rig: &pptx5_model::EvaluatedLightRig, mat: &pptx5_model::MaterialBlinnPhong, edge_factor: f64) -> pptx5_model::PackedRgba
 pub fn pptx5_raster::evaluate_gradient_t(u_raw: f64, v_raw: f64, local_w: f64, local_h: f64, kind: pptx5_model::GradientKind) -> f64
 pub fn pptx5_raster::fill_alpha_checkerboard(surface: &mut crate::RasterSurface, cell_px: u32, c0: pptx5_model::RgbColor, c1: pptx5_model::RgbColor)
+pub fn pptx5_raster::probe_image_dpi(data: &[u8]) -> Option<u32>
 pub fn pptx5_raster::rasterize_compiled_scene(slide_size: (pptx5_model::Emu, pptx5_model::Emu), background: pptx5_model::RgbColor, nodes: &[pptx5_layout::CompiledSceneNode], arena: &pptx5_geom::PathArena, media_images: &std::collections::HashMap<String, DecodedImage>, dpi: f64) -> RasterSurface
 pub fn pptx5_raster::rasterize_compiled_scene_into_scissor(surface: &mut RasterSurface, background: pptx5_model::RgbColor, nodes: &[pptx5_layout::CompiledSceneNode], arena: &pptx5_geom::PathArena, media_images: &std::collections::HashMap<String, DecodedImage>, dpi: f64, scissor: pptx5_model::PixelScissor)
 pub fn pptx5_raster::rasterize_compiled_scene_into_scissor_with_bg(surface: &mut RasterSurface, bg_shader: &SlideBackgroundShader, nodes: &[pptx5_layout::CompiledSceneNode], arena: &pptx5_geom::PathArena, media_images: &std::collections::HashMap<String, DecodedImage>, dpi: f64, scissor: pptx5_model::PixelScissor)
@@ -4261,6 +4272,7 @@ pub use pptx5_raster::evaluate_gradient_t => background_shader::evaluate_gradien
 pub use pptx5_raster::fill_alpha_checkerboard => canvas_svg_painter::fill_alpha_checkerboard
 pub use pptx5_raster::iter_dirty_tile_scissors => swar_blend::iter_dirty_tile_scissors
 pub use pptx5_raster::parse_icc_profile_header => color_management::parse_icc_profile_header
+pub use pptx5_raster::probe_image_dpi => image_codecs::probe_image_dpi
 pub use pptx5_raster::quantize_surface_median_cut => color_management::quantize_surface_median_cut
 pub use pptx5_raster::rasterize_compiled_scene => scene_raster::rasterize_compiled_scene
 pub use pptx5_raster::rasterize_compiled_scene_into_scissor => scene_raster::rasterize_compiled_scene_into_scissor

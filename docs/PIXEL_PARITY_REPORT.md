@@ -19,40 +19,44 @@ External visual regression in CI compares `pptx5_cli render` against an **open-s
 - **Not a proprietary desktop app oracle**: Results measure fidelity against this open-source headless reference renderer, not pixel-exact equivalence with any proprietary desktop presentation suite. Differences in font hinting, chart plot-area auto-margins, and pattern-hatch rasterization naturally appear between independent rendering engines.
 - **Verified headless-oracle CJK glyph drops (`*`)**: On two Traditional Chinese fixtures (`sample.pptx#0` and `test.pptx#0`), the headless reference converter emits blank glyph boxes for Traditional Chinese titles when matching CJK system fonts are absent in its profile, whereas `pptx5` renders the glyphs directly. Both slides remain printed in the full report table (marked `*`) and are explicitly excluded from per-slide minimum floor failure via `--exclude-known-oracle-cjk-drops` while still counted in overall suite reporting.
 
-## 3. Headless Reference Renderer Visual Parity (96 DPI, 66 Slides / 45 Decks)
+## 3. Headless Reference Renderer Visual Parity (96 DPI, 210 Slides / 103 Decks)
 
-Measured by `scripts/visual_parity_slides.py --jobs 4 --exclude-known-oracle-cjk-drops` with `PPTX5_FONT_DIR="$PWD/assets/fonts"` over **66 non-blank upstream slides across 45 distinct decks** (expanded from the prior 36-slide / 23-deck baseline).
+Measured by `scripts/visual_parity_slides.py --jobs 4 --exclude-known-oracle-cjk-drops --baseline docs/visual-baseline.json` with `PPTX5_FONT_DIR="$PWD/assets/fonts"` over **210 non-blank deterministic upstream slides across 103 distinct decks** (expanded from the prior 66-slide / 45-deck baseline and 36-slide / 23-deck baseline). Linux CI installs `assets/fonts/*.ttf` into `/usr/local/share/fonts/pptx5` alongside `fonts-crosextra-carlito`, `fonts-crosextra-caladea`, `fonts-liberation`, `fonts-dejavu-core`, and `fonts-noto-cjk` so the headless reference converter resolves the exact font binaries bundled in `assets/fonts/`.
 
 ### Before vs After Summary
 
-| Metric | Prior Baseline (36 slides / 23 decks) | Current Suite (66 slides / 45 decks) | Enforced CI Gate |
+| Metric | Prior Baseline (66 slides / 45 decks) | Current Suite (210 slides / 103 decks) | Enforced CI Gate |
 | :--- | ---: | ---: | ---: |
-| Whole-Slide Exact `0-LSB` | `89.001%` | **`89.463%`** | tracked |
-| Whole-Slide `within16` | `93.890%` | **`94.897%`** | `--min-w16 92.0` |
-| Whole-Slide Symmetric `±1px within16` | `94.377%` | **`95.571%`** | tracked |
-| **Foreground-Only `within16`** | `61.118%` | **`68.220%`** (`+7.10pp`) | `--min-fg-w16 62.0` |
-| **Foreground-Only Symmetric `±1px within16`** | `65.044%` | **`72.890%`** (`+7.85pp`) | tracked |
-| **Ink IoU / `±1px` Ink IoU** | — | **`81.122%` / `90.450%`** | `--min-ink-iou 84.0` |
-| Mean Absolute Error (`MAE`, 0–255) | `6.215` | **`4.094`** | tracked |
-| Structural Similarity (`SSIM`) | `0.9080` | **`0.9343`** | `--min-ssim 0.90` |
+| Whole-Slide Exact `0-LSB` | `89.464%` | **`79.946%`** (210 slides) | tracked |
+| Whole-Slide `within16` | `94.898%` | **`95.144%`** | `--min-w16 93.0` |
+| **Foreground-Only `within16`** | `68.212%` | **`69.240%`** | `--min-fg-w16 64.0` |
+| **Ink IoU `±1px`** | `90.452%` | **`90.897%`** | `--min-ink-iou 86.0` |
+| Structural Similarity (`SSIM`) | `0.9344` | **`0.9349`** | `--min-ssim 0.91` |
 
-### Per-Slide & Per-Deck Minimum Floor Gates (64 Gated Slides / 45 Decks)
+### Per-Slide, Per-Deck & Committed Baseline Ratchet (`docs/visual-baseline.json`)
 
-Average-only gates can hide single-slide rendering collapses. `.github/workflows/regression.yml` therefore enforces **both per-slide and per-deck minimum floors**:
+Average-only gates can hide single-slide rendering collapses. `.github/workflows/regression.yml` therefore enforces **both raised global/per-slide/per-deck floors AND a per-slide/per-deck baseline ratchet against committed `docs/visual-baseline.json`** (`--max-ssim-drop 0.04 --max-fg-drop 6.0 --max-iou-drop 6.0`, failing if any baseline slide is missing or regresses):
 
-| Floor Dimension | Measured Minimum (Worst Case) | Enforced CI Floor |
+| Floor Dimension | Measured Minimum (Worst Case, 208 Gated Slides / 103 Decks) | Enforced CI Floor |
 | :--- | :--- | ---: |
-| Per-Slide `SSIM` | `0.3946` (`drawing.pptx#8`, hatched pattern fills) | `--min-slide-ssim 0.35` |
-| Per-Slide `FG within16` | `13.45%` (`drawing.pptx#8`) | `--min-slide-fg-w16 10.0` |
-| Per-Slide `±1px Ink IoU` | `66.39%` (`bar-chart.pptx#0`) | `--min-slide-ink-iou 60.0` |
-| Per-Deck Mean `SSIM` | `0.4650` (`chart-slide-bg.pptx`) | `--min-deck-ssim 0.40` |
-| Per-Deck Mean `FG within16` | `13.87%` (`line-chart.pptx`) | `--min-deck-fg-w16 11.0` |
-| Per-Deck Mean `±1px Ink IoU` | `66.39%` (`bar-chart.pptx`) | `--min-deck-ink-iou 60.0` |
+| Per-Slide `SSIM` | `0.3954` (`drawing.pptx#8`, 8x8 preset patterns; all other 207 slides `>= 0.65`) | `--min-slide-ssim 0.35` |
+| Per-Slide `FG within16` | `13.49%` (`drawing.pptx#8`) | `--min-slide-fg-w16 11.0` |
+| Per-Slide `±1px Ink IoU` | `55.31%` (`objects.pptx#11`) | `--min-slide-ink-iou 50.0` |
+| Per-Deck Mean `SSIM` | `0.6775` (`pptx2svg.pptx`, up from `0.4650`) | `--min-deck-ssim 0.60` |
+| Per-Deck Mean `FG within16` | `15.19%` (`line-chart.pptx`, up from `13.87%`) | `--min-deck-fg-w16 13.0` |
+| Per-Deck Mean `±1px Ink IoU` | `57.87%` (`bug65673.pptx`) | `--min-deck-ink-iou 52.0` |
 
 ### Key Discrepancy Fixes & Per-Slide Highlights
 
-- **Chart-local relationship blip fills (`ppt/charts/_rels/chart*.xml.rels`)**: Resolving chart-local image/texture fills raised `chart-picture-bg.pptx#0` `FG_w16` from `10.90% -> 71.09%` (`IoU±1 99.42%`) and `chart-texture-bg.pptx#0` `FG_w16` from `10.82% -> 60.32%` (`IoU±1 99.42%`).
-- **3D Pie radius & extrusion geometry**: Raised `sample.pptx#17` `FG_w16` from `40.27% -> 53.24%` (`w16 84.59% -> 87.93%`).
+- **Embedded Image Physical DPI for Tiled Blip Fills (`probe_image_dpi`) + Multi-Series Auto-Title + Clustered Bar `c:overlap` + Axis `noFill`**:
+  - `chart-slide-bg.pptx#0`: `SSIM` **`0.4650 -> 0.8626`** (`+0.3976`), `FG_w16` **`68.39% -> 92.41%`** (`+24.02pp`), `MAE` `15.715 -> 6.593`.
+  - `chart-texture-bg.pptx#0`: `SSIM` **`0.6934 -> 0.8073`** (`+0.1139`), `FG_w16` **`60.32% -> 82.29%`** (`+21.97pp`).
+  - `chart-picture-bg.pptx#0`: `SSIM` **`0.7948 -> 0.8233`**, `FG_w16` **`71.09% -> 79.34%`** (`+8.25pp`).
+- **Dynamic Right-Legend Margins & 2.25pt Default Line Width**:
+  - `line-chart.pptx#0`: `±1px Ink IoU` **`73.95% -> 81.18%`** (`+7.23pp`), `FG_w16` **`13.87% -> 15.19%`**, `SSIM` **`0.9146 -> 0.9213`**.
+  - `bar-chart.pptx#0`: `±1px Ink IoU` **`66.39% -> 69.42%`** (`+3.03pp`), `FG_w16` **`50.72% -> 52.37%`**, `SSIM` **`0.8847 -> 0.8896`**.
+- **Real Uncached SmartArt Solver Pixel-Similarity & Layout-Overlap Verification**: Stripping cached `ppt/diagrams/drawing*.xml` on real upstream SmartArt decks and comparing solver output vs cached drawing yields `SmartArt.pptx#0` (`SSIM 0.8886`, `Ink IoU 66.0%`, `BBox IoU 71.3%`), `testPPT_groups.pptx#1` (`SSIM 0.9572`, `±1px Ink IoU 94.0%`, `BBox IoU 98.2%`), `testPPT_diagramData.pptx#0` (`SSIM 0.8968`, `±1px Ink IoU 50.3%`, `BBox IoU 71.6%`), and `smartart-simple.pptx#0` (`SSIM 0.7141`, `±1px Ink IoU 87.6%`, `BBox IoU 83.5%`).
+- **Export-Reopen & Headless Reference Converter Verification**: `scripts/verify_export_libreoffice.py` verifies `pptx5_cli roundtrip` -> `validate` -> `render-diff --threshold 0.05` -> headless `soffice --convert-to pdf` exact slide-count match across 26 decks / 137 slides.
 
 | Upstream Fixture & Slide | Whole `within16` | FG `within16` / `±1px` | `±1px Ink IoU` | SSIM |
 | :--- | ---: | ---: | ---: | ---: |
@@ -65,7 +69,8 @@ Average-only gates can hide single-slide rendering collapses. `.github/workflows
 | `test.pptx#2` | `99.33%` | `99.33% / 99.35%` | `100.00%` | `0.9851` |
 | `pie-chart.pptx#0` | `96.29%` | `75.91% / 76.83%` | `83.66%` | `0.9388` |
 | `docs__example__embedded-font__source.pptx#0` | `96.07%` | `95.14% / 96.04%` | `99.96%` | `0.9292` |
-| `chart-picture-bg.pptx#0` | `84.61%` | `71.09% / 75.11%` | `99.42%` | `0.7948` |
+| `chart-picture-bg.pptx#0` | `85.59%` | `79.34% / 81.91%` | `99.48%` | `0.8233` |
+| `chart-slide-bg.pptx#0` | `92.71%` | `92.41% / 92.81%` | `99.94%` | `0.8626` |
 
 ## 4. Host-Font-Independent Deterministic Rendering (`PPTX5_FONT_DIR`)
 

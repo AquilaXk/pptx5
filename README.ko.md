@@ -48,7 +48,7 @@
 | **ODF 1.2 프레젠테이션** (`.odp`) | — | 지원 | — | 표, 그라데이션, 발표자 노트, 화면 전환을 포함한 벡터 ODF 1.2 내보내기 |
 | **단독 실행 HTML5 플레이어** (`.html`) | — | 지원 | 지원 | CSS3 전환, 클릭 단계 SMIL, `?mode=list` 목록 보기, 실시간 검색 포함 단일 파일 플레이어 |
 | **Markdown 및 스토리보드 JSON** | — | 지원 | — | 구조화 개요(`export_presentation_markdown_outline`) 및 발표 시간 추정 스토리보드 JSON |
-| **내장 미디어 및 글꼴** | 지원 | 지원 | 지원 | PNG·JPEG·GIF·BMP·TIFF·WMF/EMF/EMF+, CFBF OLE10, SFNT TrueType/CFF + ODTTF 내장 글꼴, 번들 OFL `Carlito`(`PPTX5_FONT_DIR`) |
+| **내장 미디어 및 글꼴** | 지원 | 지원 | 지원 | PNG·JPEG·GIF·BMP·TIFF·WMF/EMF/EMF+, CFBF OLE10, SFNT TrueType/CFF + ODTTF 내장 글꼴, 번들 OFL `Carlito`(`PPTX5_FONT_DIR`). 오디오·비디오 프레임은 정적 래스터·SVG·PDF에서 내장 포스터 이미지를 렌더링하며(오디오·비디오 코덱 스트림 미디코딩) 왕복 저장 시 원본 미디어 파트를 무손실 보존하고 `export-html`에서 HTML5 `<video>`/`<audio>` 태그를 출력 |
 
 ## 빠른 시작
 

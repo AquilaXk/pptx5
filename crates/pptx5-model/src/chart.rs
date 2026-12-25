@@ -464,6 +464,16 @@ pub struct ChartSeriesModel {
     pub subtotal_indices: Vec<u32>,
 }
 
+/// Parsed `c:upDownBars` open/close candlestick bar styling (ECMA-376 §21.2.2.218).
+#[derive(Debug, Clone, Default)]
+pub struct UpDownBarsSpec {
+    pub gap_width_pct: u16,
+    pub up_fill: Option<FillStyle>,
+    pub up_stroke: Option<StrokeStyle>,
+    pub down_fill: Option<FillStyle>,
+    pub down_stroke: Option<StrokeStyle>,
+}
+
 /// Plot group combining a `PlotKind` with its member series and referenced axis IDs.
 #[derive(Debug, Clone)]
 pub struct ChartPlotGroup {
@@ -471,6 +481,12 @@ pub struct ChartPlotGroup {
     pub vary_colors: bool,
     pub axis_ids: Vec<u32>,
     pub series: Vec<ChartSeriesModel>,
+    /// Optional vertical drop lines (`c:dropLines`) from data points to the category axis.
+    pub drop_lines: Option<StrokeStyle>,
+    /// Optional vertical high-low lines (`c:hiLowLines`) connecting max/min series values per category.
+    pub hi_low_lines: Option<StrokeStyle>,
+    /// Optional open-close up/down bars (`c:upDownBars`) between first and last series.
+    pub up_down_bars: Option<UpDownBarsSpec>,
 }
 
 /// Parsed category, value, date, or series axis specification (`c:catAx`, `c:valAx`, `c:dateAx`, `c:serAx`).
@@ -534,6 +550,111 @@ pub struct RawChartRef {
     pub flags: ShapeFlags,
     pub xfrm: Transform2D,
     pub rel_id: String,
+}
+
+fn extract_tx_pr_style(
+    parent: &XmlElement,
+    theme: &ThemePalette,
+    color_map: &BTreeMap<String, String>,
+) -> (Option<u32>, Option<bool>, Option<RgbColor>) {
+    let tp = match parent.find_child("txPr") {
+        Some(t) => t,
+        None => return (None, None, None),
+    };
+    let mut sz = None;
+    let mut bold = None;
+    let mut clr = None;
+    for p in tp.child_elements().filter(|e| e.local_name() == "p") {
+        if let Some(def_rpr) = p.find_child("pPr").and_then(|pp| pp.find_child("defRPr")) {
+            if sz.is_none() {
+                sz = def_rpr.attr_u32("sz");
+            }
+            if bold.is_none() {
+                bold = def_rpr.attr_bool("b");
+            }
+            if clr.is_none() {
+                clr = def_rpr
+                    .find_child("solidFill")
+                    .and_then(|sf| resolve_color_container(sf, theme, color_map));
+            }
+        }
+        for r in p.child_elements().filter(|e| e.local_name() == "r") {
+            if let Some(rpr) = r.find_child("rPr") {
+                if sz.is_none() {
+                    sz = rpr.attr_u32("sz");
+                }
+                if bold.is_none() {
+                    bold = rpr.attr_bool("b");
+                }
+                if clr.is_none() {
+                    clr = rpr
+                        .find_child("solidFill")
+                        .and_then(|sf| resolve_color_container(sf, theme, color_map));
+                }
+            }
+        }
+    }
+    (sz, bold, clr)
+}
+
+fn parse_plot_analytics_elements(
+    el: &XmlElement,
+    theme: &ThemePalette,
+    color_map: &BTreeMap<String, String>,
+) -> (
+    Option<StrokeStyle>,
+    Option<StrokeStyle>,
+    Option<UpDownBarsSpec>,
+) {
+    let drop_lines = el.find_child("dropLines").map(|dl| {
+        let (_, st, _) = parse_sp_pr_fill_stroke(dl.find_child("spPr"), theme, color_map);
+        st.unwrap_or(StrokeStyle {
+            color: RgbColor {
+                r: 120,
+                g: 120,
+                b: 120,
+            },
+            alpha: 255,
+            width: Emu(9_525),
+            dash: crate::DashPreset::Solid,
+            head_end: crate::ArrowEndKind::None,
+            tail_end: crate::ArrowEndKind::None,
+        })
+    });
+    let hi_low_lines = el.find_child("hiLowLines").map(|hl| {
+        let (_, st, _) = parse_sp_pr_fill_stroke(hl.find_child("spPr"), theme, color_map);
+        st.unwrap_or(StrokeStyle {
+            color: RgbColor {
+                r: 64,
+                g: 64,
+                b: 64,
+            },
+            alpha: 255,
+            width: Emu(12_700),
+            dash: crate::DashPreset::Solid,
+            head_end: crate::ArrowEndKind::None,
+            tail_end: crate::ArrowEndKind::None,
+        })
+    });
+    let up_down_bars = el.find_child("upDownBars").map(|udb| {
+        let gap_width_pct = child_val_u32(udb, "gapWidth").unwrap_or(150).clamp(0, 500) as u16;
+        let (up_fill, up_stroke, _) = udb
+            .find_child("upBars")
+            .map(|u| parse_sp_pr_fill_stroke(u.find_child("spPr"), theme, color_map))
+            .unwrap_or((None, None, false));
+        let (down_fill, down_stroke, _) = udb
+            .find_child("downBars")
+            .map(|d| parse_sp_pr_fill_stroke(d.find_child("spPr"), theme, color_map))
+            .unwrap_or((None, None, false));
+        UpDownBarsSpec {
+            gap_width_pct,
+            up_fill,
+            up_stroke,
+            down_fill,
+            down_stroke,
+        }
+    });
+    (drop_lines, hi_low_lines, up_down_bars)
 }
 
 fn extract_tx_pr_font_size(tx_pr: Option<&XmlElement>) -> Option<u32> {
@@ -1324,6 +1445,9 @@ fn parse_chartex_space_xml(
                 PlotKind::Treemap | PlotKind::Funnel | PlotKind::Sunburst
             ),
             axis_ids: Vec::new(),
+            drop_lines: None,
+            hi_low_lines: None,
+            up_down_bars: None,
             series: vec![ChartSeriesModel {
                 idx: s_idx as u32,
                 order: s_idx as u32,
@@ -1528,12 +1652,17 @@ pub fn parse_chart_space_xml(
                     vary_colors,
                     axis_ids,
                     series,
+                    drop_lines: None,
+                    hi_low_lines: None,
+                    up_down_bars: None,
                 });
             }
             "lineChart" | "line3DChart" => {
                 let grouping = parse_bar_grouping(el, BarGrouping::Standard);
                 let vary_colors = child_val_bool(el, "varyColors", false);
                 let has_mk = child_val_bool(el, "marker", true);
+                let (drop_lines, hi_low_lines, up_down_bars) =
+                    parse_plot_analytics_elements(el, theme, color_map);
                 let pd = el.find_child("dLbls");
                 let series = el
                     .child_elements()
@@ -1563,11 +1692,16 @@ pub fn parse_chart_space_xml(
                     vary_colors,
                     axis_ids,
                     series,
+                    drop_lines,
+                    hi_low_lines,
+                    up_down_bars,
                 });
             }
             "areaChart" | "area3DChart" => {
                 let grouping = parse_bar_grouping(el, BarGrouping::Standard);
                 let vary_colors = child_val_bool(el, "varyColors", false);
+                let (drop_lines, hi_low_lines, up_down_bars) =
+                    parse_plot_analytics_elements(el, theme, color_map);
                 let pd = el.find_child("dLbls");
                 let series = el
                     .child_elements()
@@ -1588,6 +1722,9 @@ pub fn parse_chart_space_xml(
                     vary_colors,
                     axis_ids,
                     series,
+                    drop_lines,
+                    hi_low_lines,
+                    up_down_bars,
                 });
             }
             "pieChart" | "pie3DChart" | "doughnutChart" => {
@@ -1617,6 +1754,9 @@ pub fn parse_chart_space_xml(
                     vary_colors,
                     axis_ids: Vec::new(),
                     series,
+                    drop_lines: None,
+                    hi_low_lines: None,
+                    up_down_bars: None,
                 });
             }
             "scatterChart" => {
@@ -1649,6 +1789,9 @@ pub fn parse_chart_space_xml(
                     vary_colors,
                     axis_ids,
                     series,
+                    drop_lines: None,
+                    hi_low_lines: None,
+                    up_down_bars: None,
                 });
             }
             "bubbleChart" => {
@@ -1670,6 +1813,9 @@ pub fn parse_chart_space_xml(
                     vary_colors,
                     axis_ids,
                     series,
+                    drop_lines: None,
+                    hi_low_lines: None,
+                    up_down_bars: None,
                 });
             }
             "radarChart" => {
@@ -1696,9 +1842,14 @@ pub fn parse_chart_space_xml(
                     vary_colors,
                     axis_ids,
                     series,
+                    drop_lines: None,
+                    hi_low_lines: None,
+                    up_down_bars: None,
                 });
             }
             "stockChart" => {
+                let (drop_lines, hi_low_lines, up_down_bars) =
+                    parse_plot_analytics_elements(el, theme, color_map);
                 let pd = el.find_child("dLbls");
                 let series = el
                     .child_elements()
@@ -1715,6 +1866,9 @@ pub fn parse_chart_space_xml(
                     vary_colors: false,
                     axis_ids,
                     series,
+                    drop_lines,
+                    hi_low_lines,
+                    up_down_bars,
                 });
             }
             "ofPieChart" => {
@@ -1748,6 +1902,9 @@ pub fn parse_chart_space_xml(
                     vary_colors,
                     axis_ids: Vec::new(),
                     series,
+                    drop_lines: None,
+                    hi_low_lines: None,
+                    up_down_bars: None,
                 });
             }
             "surfaceChart" | "surface3DChart" => {
@@ -1768,6 +1925,9 @@ pub fn parse_chart_space_xml(
                     vary_colors: false,
                     axis_ids,
                     series,
+                    drop_lines: None,
+                    hi_low_lines: None,
+                    up_down_bars: None,
                 });
             }
             "catAx" | "valAx" | "dateAx" | "serAx" => {
@@ -1832,8 +1992,20 @@ pub fn parse_chart_space_xml(
                     aflags.set(AxisFlags::MINOR_GRIDLINES, true);
                 }
 
-                let (_, line_stroke, _) =
+                let (_, parsed_line_stroke, explicit_no_axis_line) =
                     parse_sp_pr_fill_stroke(el.find_child("spPr"), theme, color_map);
+                let line_stroke = if explicit_no_axis_line {
+                    Some(StrokeStyle {
+                        color: RgbColor::BLACK,
+                        alpha: 0,
+                        width: Emu(0),
+                        dash: crate::DashPreset::Solid,
+                        head_end: crate::ArrowEndKind::None,
+                        tail_end: crate::ArrowEndKind::None,
+                    })
+                } else {
+                    parsed_line_stroke
+                };
                 let ax_title = el
                     .find_child("title")
                     .and_then(|t| extract_rich_or_v_text(t, theme, color_map))
@@ -1862,20 +2034,36 @@ pub fn parse_chart_space_xml(
     }
 
     // ECMA-376 §21.2.2.7: when `<c:title>` has no explicit `<c:tx>` and
-    // `autoTitleDeleted` is false, single-series charts inherit the series name as title.
+    // `autoTitleDeleted` is false, single-series charts inherit the series name as title,
+    // while multi-series charts render the default "Chart Title" placeholder styled by `<c:txPr>`.
     if title.is_none() && has_title_el && !flags.has(ChartFlags::AUTO_TITLE_DELETED) {
+        let (tx_sz, tx_bold, tx_clr) = chart_el
+            .find_child("title")
+            .map(|t_el| extract_tx_pr_style(t_el, theme, color_map))
+            .unwrap_or((None, None, None));
         let mut all_series = plots.iter().flat_map(|pg| pg.series.iter());
-        if let (Some(only), None) = (all_series.next(), all_series.next()) {
-            if !only.name.trim().is_empty() {
+        match (all_series.next(), all_series.next()) {
+            (Some(only), None) if !only.name.trim().is_empty() => {
                 title = Some(ChartTitleModel {
                     text: only.name.clone(),
-                    font_size_hundredths_pt: default_font_size_100pt
-                        .map(|sz| (sz * 105 / 100).clamp(1200, 1800))
+                    font_size_hundredths_pt: tx_sz
+                        .or_else(|| {
+                            default_font_size_100pt.map(|sz| (sz * 105 / 100).clamp(1200, 1800))
+                        })
                         .unwrap_or(1400),
-                    bold: true,
-                    color: None,
+                    bold: tx_bold.unwrap_or(true),
+                    color: tx_clr,
                 });
             }
+            (Some(_), Some(_)) => {
+                title = Some(ChartTitleModel {
+                    text: "Chart Title".to_string(),
+                    font_size_hundredths_pt: tx_sz.or(default_font_size_100pt).unwrap_or(1400),
+                    bold: tx_bold.unwrap_or(false),
+                    color: tx_clr,
+                });
+            }
+            _ => {}
         }
     }
 
