@@ -17,15 +17,15 @@
 //! # Ok::<(), OpcError>(())
 //! ```
 
-/// Slide background solid, gradient, pattern, and picture shaders.
+#[doc(hidden)]
 pub mod background_shader;
-/// Image color transforms (bi-level, grayscale, duotone, luminance, recolor).
+#[doc(hidden)]
 pub mod blip_filters;
-/// SVG canvas painter bridge for vector media rendering.
+#[doc(hidden)]
 pub mod canvas_svg_painter;
-/// sRGB/linear color space and alpha compositing utilities.
+#[doc(hidden)]
 pub mod color_management;
-/// DrawingML outer/inner shadow, glow, soft-edge, reflection, and bevel effect pipelines.
+#[doc(hidden)]
 pub mod effects_pipeline;
 
 pub use color_management::{
@@ -39,18 +39,18 @@ pub use canvas_svg_painter::{
     resample_rgba_image, sample_conic_gradient, sdf_capsule, sdf_rounded_rect, sdf_to_coverage_q8,
     ImageResampleFilter,
 };
-/// Pure-Rust JPEG, BMP, GIF/LZW, and image format decoders.
+#[doc(hidden)]
 pub mod image_codecs;
-/// Pure-Rust PNG encoder and decoder supporting all color types and Adam7 interlacing.
+#[doc(hidden)]
 pub mod png_codec;
 mod scene_raster;
-/// Blinn-Phong 3D bevel and extruded shape surface shader.
+#[doc(hidden)]
 pub mod shape3d_shader;
-/// 2x-wide 64-bit SWAR premultiplied alpha span compositor.
+#[doc(hidden)]
 pub mod swar_blend;
-/// Pure-Rust SVG, EMF, and WMF vector media rasterizers.
+#[doc(hidden)]
 pub mod vector_media;
-/// Zero-copy WebGPU flat NDC triangle batch compiler and WGSL shader.
+#[doc(hidden)]
 pub mod webgpu_batch;
 pub(crate) use scene_raster::extrude_stroke_edges;
 pub use scene_raster::{

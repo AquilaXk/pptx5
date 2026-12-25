@@ -16,28 +16,28 @@
 //! # Ok::<(), GeomError>(())
 //! ```
 
-/// Contiguous path command arena and adaptive curve flattener.
+#[doc(hidden)]
 pub mod arena;
-/// Custom DrawingML `<a:custGeom>` guide and path compiler.
+#[doc(hidden)]
 pub mod custom_geom;
-/// 3D perspective camera projector and side-wall extrusion mesh builder.
+#[doc(hidden)]
 pub mod extrusion3d;
-/// 3D polygon triangulation, ear clipping, and Blinn-Phong triangle shading pipeline.
+#[doc(hidden)]
 pub mod mesh3d_pipeline;
-/// 2D Bezier evaluation, arc-length, stroke expansion, clipping, and simplification.
+#[doc(hidden)]
 pub mod path_ops;
 
 pub use mesh3d_pipeline::{
     build_regular_polygon, extrude_and_shade_polygon_3d, triangulate_polygon_ear_clipping, Mat4,
     Material3D, ProjectedShadedTriangle, Vec3,
 };
-/// Compact `PresetId` index covering all 187 OOXML preset shape geometries.
+#[doc(hidden)]
 pub mod preset_id;
 pub(crate) mod presets_3d_arcs_callouts;
 pub(crate) mod presets_arrows;
 pub(crate) mod presets_flowchart;
 pub(crate) mod presets_rects_polys;
-/// All 41 DrawingML WordArt (`a:prstTxWarp`) non-linear text warp evaluators.
+#[doc(hidden)]
 pub mod text_warps;
 
 pub use arena::{

@@ -14,23 +14,23 @@
 //! assert!(!query.projection.has(Projection::TEXT));
 //! ```
 
-/// 3D chart projection and isometric bar/pie/surface primitive compiler.
+#[doc(hidden)]
 pub mod chart_3d;
-/// Chart data table, trendline QR regression, and error-bar analytics compiler.
+#[doc(hidden)]
 pub mod chart_analytics;
-/// DrawingML ChartML (`c:chartSpace`) vector and text primitive compiler.
+#[doc(hidden)]
 pub mod chart_compile;
-/// Collision-free chart data label solver, treemap/sunburst partitioners, and statistics.
+#[doc(hidden)]
 pub mod chart_layout;
-/// Trade-off-aware cost-based spatial query optimizer (`FlatRTree`, `MortonRangeIndex`, `UniformSpatialGrid`).
+#[doc(hidden)]
 pub mod cost_optimizer;
-/// Spatial index execution engine for viewport and hit-test queries.
+#[doc(hidden)]
 pub mod spatial_exec;
-/// DrawingML table (`a:tbl`) style cascade, auto-height, and shared-border compiler.
+#[doc(hidden)]
 pub mod table_compile;
 
 pub use spatial_exec::{SpatialQueryExecution, SpatialSlideIndex};
-/// Full-text slide and notes search index with highlight bounding boxes.
+#[doc(hidden)]
 pub mod text_search;
 
 pub use chart_compile::compile_chart_node;

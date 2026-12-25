@@ -915,8 +915,7 @@ impl PresentationSession {
                                 if !chart_rels.is_empty() {
                                     let ns_prefix = format!("chart_{}", rid);
                                     for (k, v) in chart_rels {
-                                        chart_extra_rels
-                                            .push((format!("{}::{}", ns_prefix, k), v));
+                                        chart_extra_rels.push((format!("{}::{}", ns_prefix, k), v));
                                     }
                                     if let Some(ref mut f) = model.chart_bg {
                                         f.prefix_rel_ids(&ns_prefix);

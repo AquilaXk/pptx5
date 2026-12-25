@@ -26,7 +26,7 @@
   <b>English</b> | <a href="README.ko.md">한국어</a>
 </p>
 
-`pptx5` parses, queries, edits, renders, and exports ECMA-376 PresentationML (`.pptx`) decks across **11 zero-dependency Rust crates** and a private zero-dependency **WebAssembly Studio & embed runtime** (`web/`), verified against **208 deduplicated upstream `.pptx` decks**.
+`pptx5` parses, queries, edits, renders, and exports ECMA-376 PresentationML (`.pptx`) decks across **11 zero-dependency Rust crates** and a private zero-dependency **WebAssembly Studio & embed runtime** (`web/`), verified against **223 `.pptx` decks** (`208` SHA-256 verified upstream fixtures + `15` targeted sparse-feature fixtures across `18` feature tags in [docs/CORPUS_FEATURE_MATRIX.md](docs/CORPUS_FEATURE_MATRIX.md)).
 
 ## Highlights
 
@@ -41,10 +41,10 @@
 
 | Format / Output | Read | Write | Render | Notes / Standards |
 | :--- | :---: | :---: | :---: | :--- |
-| **ECMA-376 PresentationML** (`.pptx`) | Yes | Yes | Yes | Lossless OPC ZIP/XML round-trip, 187 preset shapes, `<a:custGeom>`, 41 WordArt warps, 9-level text cascade, 78 table styles, SmartArt, 73 chart types + `.xlsx` sync, 22 OMML math constructs, SMIL `<p:timing>`, 52 transitions + Morph |
+| **ECMA-376 PresentationML** (`.pptx`) | Yes | Yes | Yes | Lossless OPC ZIP/XML round-trip (preserving comments, PIs, CDATA & namespace URIs), 187 preset shapes, `<a:custGeom>`, 41 WordArt warps, 9-level text cascade, contextual GSUB/GPOS + Arabic/Indic shaping, 78 table styles, 11-family uncached SmartArt solver, 73 `XlChartType` authoring/parse/compile variants + 6 ChartEx (`cx:chart`) modern charts + `c:dTable` + `.xlsx` sync, 22 OMML math constructs, unified SMIL `<p:timing>` seek runtime, 52 transitions + Morph |
 | **PNG / RGBA8 / BGRA8** | Yes | Yes | Yes | Pure-Rust 4x4 MSAA rasterizer, 64-bit `DirtyTileBitboard`, zero-copy WASM linear memory, `render-diff` pixel/MAE/RMSE/PSNR/SSIM verifier |
 | **SVG** (`.svg`) | Yes | Yes | Yes | Vector slide export (`pptx5_cli render` / `exportSlideSvg`) and `asvg:svgBlip` decoding |
-| **Vector PDF 1.4** (`.pdf`) | — | Yes | — | Byte-reproducible multi-page vector PDF export (`export-pdf` / `pptx5_export_pdf`) |
+| **Vector PDF 1.7** (`.pdf`) | — | Yes | — | Unified deterministic multi-page vector PDF 1.7 export with searchable Unicode text layer (`Type0` `Identity-H` + `/ToUnicode` CMap, `export-pdf` / `pptx5_export_pdf`) |
 | **ODF 1.2 Presentation** (`.odp`) | — | Yes | — | Vector OpenDocument Presentation export with tables, gradients, notes, and transitions |
 | **Standalone HTML5 Player** (`.html`) | — | Yes | Yes | Single-file player with CSS3 transitions, click-step SMIL, `?mode=list` grid, and live search |
 | **Markdown & Storyboard JSON** | — | Yes | — | Structured slide outline (`export_presentation_markdown_outline`) and speaking-duration storyboard JSON |
@@ -91,14 +91,27 @@ npm run dev   # http://127.0.0.1:4175
 ### Rust facade (`pptx5`)
 
 ```rust
-use pptx5::{build_sample_presentation, inspect_presentation, validate_presentation};
+use pptx5::{
+    build_sample_presentation, extract_pdf_searchable_text, inspect_presentation,
+    validate_presentation,
+};
 
 let session = build_sample_presentation()?;
 let report = inspect_presentation(&session)?;
 assert_eq!(report.slide_count, 3);
 assert!(validate_presentation(&session)?.valid);
 let pdf = session.export_vector_pdf()?;
-assert!(pdf.starts_with(b"%PDF-1."));
+assert!(pdf.starts_with(b"%PDF-1.7"));
+assert!(extract_pdf_searchable_text(&pdf).contains("Quarterly Metrics"));
+```
+
+Runnable examples under `crates/pptx5/examples/`:
+
+```bash
+cargo run -p pptx5 --example quickstart_build_and_pdf
+cargo run -p pptx5 --example query_and_search
+cargo run -p pptx5 --example chart_and_table_authoring
+cargo run -p pptx5 --example incremental_edit_and_render
 ```
 
 ### Local WebAssembly Runtime & Embed Bridge (`web/`)
@@ -158,7 +171,7 @@ if (builder.ok) {
 | `pptx5_cli render-diff <a.png> <b.png> [--threshold <pct>] [--diff-out <out.png>]` | JSON pixel/MAE/RMSE/PSNR/SSIM comparison + diff PNG; exits `2` over threshold |
 | `pptx5_cli inspect <in.pptx>` / `validate <in.pptx>` / `diff <a.pptx> <b.pptx>` | Structural inspection, OPC + PresentationML validation, and semantic slide diff |
 | `pptx5_cli explain-query <in.pptx> <slide> [profile] [vp...]` / `explain` | Cost-based query optimizer plan inspection |
-| `pptx5_cli export-pdf` / `export-html` / `export-odp` / `roundtrip` | Deterministic PDF 1.4, standalone HTML5 player, ODF 1.2 `.odp`, and lossless round-trip |
+| `pptx5_cli export-pdf` / `export-html` / `export-odp` / `roundtrip` | Deterministic searchable PDF 1.7, standalone HTML5 player, ODF 1.2 `.odp`, and lossless round-trip |
 | `pptx5_cli bench [<in.pptx>] [iters] [--json]` / `bench_table` / `bench_chart` / `bench_dirty` / `bench-swar` | Structured JSON and text micro-benchmarks |
 
 **Local `web/` (`pptx5-web`) exports (12):** `.`, `./bridge`, `./sdk`, `./editor`, `./renderers`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/custom-element`, `./wasm`, `./provenance`.
@@ -167,16 +180,18 @@ if (builder.ok) {
 
 ## Benchmarks & Visual Parity
 
-Full per-slide parity tables, cross-runtime determinism checks, and `PPTX5_FONT_DIR` usage live in [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md).
+Full per-slide parity tables, oracle provenance, cross-runtime determinism checks, and `PPTX5_FONT_DIR` usage live in [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md). External visual regression compares against an open-source headless PDF-to-PNG converter (`soffice` + `pdftoppm`), **not** a proprietary desktop suite, and enforces **mean + per-slide + per-deck minimum floors** in `.github/workflows/regression.yml`.
 
 | Verification Metric | Verified Result |
 | :--- | ---: |
 | Native CLI PNG == Browser WASM RGBA8 (`3` upstream slides) | **100.000% `0-LSB`** (`0` byte diffs) |
 | Self-Roundtrip Visual Gate (`init-sample` -> `roundtrip` -> `render-diff`) | **`0.0000%`** mismatch (**SSIM `1.000000`**) |
-| Vector PDF Determinism (`export-pdf` × 2 + `cmp -s`) | **100% byte-identical** |
-| Headless Reference Whole-Slide `within16` (`36` slides / `23` decks @ 96 DPI) | **93.890%** (`±1px` **94.377%**) |
-| Headless Reference Foreground-Only `within16` / `±1px` | **61.118%** / **65.044%** |
-| Headless Reference Mean `MAE` (0–255) & `SSIM` | **6.215** / **0.9080** |
+| Unified PDF 1.7 Determinism & Text Layer (`export-pdf` × 2 + `pdftotext`) | **100% byte-identical**, full Unicode extraction |
+| Headless Reference Whole-Slide `within16` (`66` slides / `45` decks @ 96 DPI) | **94.897%** (`±1px` **95.571%**) |
+| Headless Reference Foreground-Only `within16` / `±1px` | **68.220%** / **72.890%** |
+| Headless Reference Ink IoU / `±1px` Ink IoU | **81.122%** / **90.450%** |
+| Headless Reference Mean `MAE` (0–255) & `SSIM` | **4.094** / **0.9343** |
+| Per-Slide / Per-Deck Floor Gates (64 gated slides / 45 decks) | `min_slide_ssim 0.3946 >= 0.35`, `min_deck_ssim 0.4650 >= 0.40`, `min_ink_iou_pm1 66.39% >= 60.0%` |
 
 Pure-Rust benchmarks (`cargo bench --workspace --locked`):
 
@@ -237,13 +252,15 @@ cargo test --workspace --all-targets --locked
 cargo test --workspace --doc --locked
 ```
 
-- **CI & static analysis.** `.github/workflows/ci.yml` runs the hygiene audit, formatting, strict Clippy, strict rustdoc, benchmarks, MSRV (`1.80.0`), cross-OS tests (Linux, macOS, Windows), self-contained roundtrip visual & PDF determinism gate, CLI benchmark summary, non-circular WASM provenance + 12-export ESM smoke + Web Studio E2E checks, and SonarCloud (`sonar-project.properties`).
-- **Security & supply chain.** `.github/workflows/security.yml` runs pinned Trivy (`vuln`, `secret`, `misconfig` via `trivy.yaml`) and pinned Semgrep (`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`) with all GitHub Actions pinned by 40-char commit SHA. Release tags generate 4-target native binaries, the `wasm32` Web Studio bundle, CycloneDX SBOMs, and `SHA256SUMS.txt` on GitHub Releases.
+- **CI & static analysis.** `.github/workflows/ci.yml` runs the hygiene audit, formatting, strict Clippy, strict rustdoc, public API snapshot guard, 18-feature corpus coverage matrix guard, benchmarks + baseline regression gate (`benches/baseline.json`), MSRV (`1.80.0`), cross-OS tests + runnable `examples/` (Linux, macOS, Windows), standalone workspace line coverage floor (`cargo-llvm-cov` without external tokens), self-contained roundtrip visual & PDF determinism gate, non-circular WASM provenance + 12-export ESM smoke + Web Studio E2E checks, and optional SonarCloud (`sonar-project.properties`).
+- **Security, fuzzing & supply chain.** `.github/workflows/security.yml` runs pinned Trivy (`vuln`, `secret`, `misconfig` via `trivy.yaml`), pinned Semgrep (`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`), and 4 isolated `cargo-fuzz` libFuzzer targets (`fuzz/fuzz_targets/`: OPC, XML, PPTX decode, layout/render) with all GitHub Actions pinned by 40-char commit SHA. Release tags generate 4-target native binaries, the `wasm32` Web Studio bundle, CycloneDX SBOMs, and `SHA256SUMS.txt` on GitHub Releases.
 
 ## Documentation
 
 - [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — 11-crate layered architecture & security invariants
-- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — Visual parity tables, determinism & `PPTX5_FONT_DIR`
+- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 66-slide / 45-deck visual parity tables, oracle provenance, floors & `PPTX5_FONT_DIR`
+- [docs/CORPUS_FEATURE_MATRIX.md](docs/CORPUS_FEATURE_MATRIX.md) — 223-deck × 18-feature corpus coverage matrix
+- [fuzz/README.md](fuzz/README.md) — Isolated `cargo-fuzz` coverage-guided fuzzing targets
 - [docs/policy-decisions.md](docs/policy-decisions.md) — Engineering policies & default decisions
 - [docs/01_MASTER_PLAN.md](docs/01_MASTER_PLAN.md), [docs/02_ECMA376_ARCHITECTURE.md](docs/02_ECMA376_ARCHITECTURE.md), [docs/03_CORE_ENGINE_100_PARITY_PLAN.md](docs/03_CORE_ENGINE_100_PARITY_PLAN.md) — Subsystem plans
 - [web/README.md](web/README.md) — Local `pptx5-web` Studio & embed protocol reference

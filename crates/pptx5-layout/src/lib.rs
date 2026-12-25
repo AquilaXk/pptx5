@@ -12,20 +12,28 @@
 //! assert!(is_kinsoku_no_start('。'));
 //! ```
 
+#[doc(hidden)]
 pub mod autofit_bst;
+#[doc(hidden)]
 pub mod bidi_rtl;
+#[doc(hidden)]
 pub mod breaker;
+#[doc(hidden)]
 pub mod cascade;
 pub(crate) mod cff;
 pub mod compiled_scene;
+#[doc(hidden)]
 pub mod eot_mtx;
 
 pub use compiled_scene::{
     ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable, CompiledTableBorderSegment,
     CompiledTableCell,
 };
+#[doc(hidden)]
 pub mod fallback_glyphs;
+#[doc(hidden)]
 pub mod font_metrics_engine;
+#[doc(hidden)]
 pub mod font_registry;
 
 pub use font_metrics_engine::{
@@ -33,7 +41,9 @@ pub use font_metrics_engine::{
     format_ooxml_autonum, is_hanging_punctuation, is_kinsoku_no_end, is_kinsoku_no_start,
     LineBreakOpportunity,
 };
+#[doc(hidden)]
 pub mod gpos_kern;
+#[doc(hidden)]
 pub mod gsub_shaper;
 pub use breaker::{can_break_between_with_korean, classify_char_break, KoreanWordBreak};
 pub use gpos_kern::{is_combining_mark, KerningEngine};
@@ -42,16 +52,22 @@ pub use gsub_shaper::{
     shape_arabic_contextual_chars, shape_indic_syllables, ArabicJoinForm, ContextualSubstRule,
     GsubEngine,
 };
+#[doc(hidden)]
 pub mod math_layout;
+#[doc(hidden)]
 pub mod opentype_var;
+#[doc(hidden)]
 pub mod sfnt;
 
 pub use opentype_var::{
     apply_gvar_iup_contour, compute_variation_tuple_scalar, f2dot14_to_f64,
     filter_lcd_subpixel_row, AvarSegmentMap, AvarTable, FvarTable, VariationAxis,
 };
+#[doc(hidden)]
 pub mod smartart_algorithms;
+#[doc(hidden)]
 pub mod smartart_engine;
+#[doc(hidden)]
 pub mod warp_layout;
 
 pub use smartart_algorithms::{

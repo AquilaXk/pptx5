@@ -25,9 +25,9 @@
 //! # Ok::<(), EngineError>(())
 //! ```
 
-/// WCAG 2.1 accessibility auditing and Okapi BM25 full-text slide search.
+#[doc(hidden)]
 pub mod accessibility_search;
-/// SMIL animation evaluation and slide transition raster blending.
+#[doc(hidden)]
 pub mod animation_transition;
 
 pub use accessibility_search::{
@@ -35,35 +35,35 @@ pub use accessibility_search::{
     A11ySeverity, AccessibilityAuditReport, Bm25SearchHit, SlideBm25Index,
 };
 pub use pptx5_layout::{HeaderFooterVisibility, SharedFontDb, SlideFieldContext};
-/// Fluent slide, shape, master, and media authoring helpers.
+#[doc(hidden)]
 pub mod authoring;
-/// Native ChartML XML serializer and 73-type Excel chart builder.
+#[doc(hidden)]
 pub mod chart_authoring;
-/// Group, ungroup, crop, mask, and embedded OLE object DOM operations.
+#[doc(hidden)]
 pub mod dom_groups;
-/// Slide master and standard 11-layout generator and resolver.
+#[doc(hidden)]
 pub mod dom_masters;
-/// Placeholder inheritance, headers/footers, and field resolution DOM helpers.
+#[doc(hidden)]
 pub mod dom_placeholders;
-/// Self-contained offline HTML5 slide player exporter.
+#[doc(hidden)]
 pub mod html_player;
-/// Modern PresentationML parts (comments, sections, custom shows, tags).
+#[doc(hidden)]
 pub mod modern_parts;
-/// OASIS OpenDocument Presentation (`.odp`) exporter.
+#[doc(hidden)]
 pub mod odp_exporter;
-/// Multi-page pure-Rust vector PDF 1.7 exporter adapter.
+#[doc(hidden)]
 pub mod pdf_exporter;
-/// Unified PDF 1.7 vector & searchable Unicode text layer writer.
+#[doc(hidden)]
 pub mod pdf_vector_writer;
-/// Core presentation part transactions, notes, and workbook embedding helpers.
+#[doc(hidden)]
 pub mod presentation_parts;
-/// ECMA-376 SMIL timing tree parser and keyframe animation evaluator.
+#[doc(hidden)]
 pub mod smil_runtime;
-/// Speaker storyboard, reading time estimation, and Markdown outline exporter.
+#[doc(hidden)]
 pub mod speaker_script;
-/// DrawingML table authoring, cell patching, and HTML table import.
+#[doc(hidden)]
 pub mod table_authoring;
-/// All 52 ECMA-376 PresentationML slide transition presets and pixel shaders.
+#[doc(hidden)]
 pub mod transitions_52;
 pub use html_player::HtmlPlayerExportOptions;
 pub use modern_parts::{
@@ -83,21 +83,21 @@ pub use animation_transition::{
     AnimFilterKind, AnimPresetClass, SlideAnimEffect, SlideTimingTimeline, SlideTransitionSpec,
     TransitionDir, TransitionKind,
 };
-/// Developer-experience query DSL, patch builders, and hit-testing APIs.
+#[doc(hidden)]
 pub mod dx;
-/// Fluent widescreen/standard `PresentationBuilder` and `SlideBuilder`.
+#[doc(hidden)]
 pub mod dx_builder;
-/// Sub-2ms dirty-tile bitboard incremental slide editor.
+#[doc(hidden)]
 pub mod incremental;
-/// PresentationML Morph transition shape matcher and interpolator.
+#[doc(hidden)]
 pub mod morph_engine;
 mod session_edit;
 mod session_resolve;
-/// Standalone SVG 1.1 slide serializer with gradients, clips, and filters.
+#[doc(hidden)]
 pub mod svg_writer;
-/// Template placeholder substitution and multi-deck slide merge engine.
+#[doc(hidden)]
 pub mod template_merge;
-/// Embedded Excel `.xlsx` chart workbook synchronization helpers.
+#[doc(hidden)]
 pub mod xlsx_sync;
 mod xml_builders;
 pub(crate) use xml_builders::{

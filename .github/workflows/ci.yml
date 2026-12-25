@@ -50,6 +50,9 @@ jobs:
       - name: Public API Snapshot Guard
         run: python3 scripts/public_api_snapshot.py --check
 
+      - name: Corpus Feature Matrix Guard
+        run: python3 scripts/corpus_feature_matrix.py --check
+
       - name: Execute Workspace Benchmarks
         run: cargo bench --workspace --locked
 
@@ -122,12 +125,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - name: Run Workspace Tests (--all-targets & --doc)
+      - name: Run Workspace Tests (--all-targets, --doc & Runnable Examples)
         env:
           PPTX5_FONT_DIR: ${{ github.workspace }}/assets/fonts
         run: |
           cargo test --workspace --all-targets --locked
           cargo test --workspace --doc --locked
+          for ex in quickstart_build_and_pdf query_and_search chart_and_table_authoring incremental_edit_and_render; do
+            cargo run -p pptx5 --example "$ex" --locked
+          done
 
       - name: Build Release CLI
         run: cargo build --release -p pptx5-cli --bin pptx5_cli --locked
@@ -183,6 +189,7 @@ jobs:
           mkdir -p ci_bench_out
           ./target/release/pptx5_cli bench --json 10 > ci_bench_out/bench.json
           cat ci_bench_out/bench.json
+          python3 scripts/check_bench_regression.py --measured ci_bench_out/bench.json
           python3 - <<'PY'
           import json, os, pathlib
           data = json.loads(pathlib.Path("ci_bench_out/bench.json").read_text(encoding="utf-8"))
@@ -265,6 +272,31 @@ jobs:
             }
             console.log(`STANDALONE_ESM_EXPORTS_SMOKE=PASS exports=${entries.length}`);
           '
+
+  coverage-floor:
+    name: Workspace Line Coverage Floor (No External Token Required)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Install Rust + llvm-tools-preview
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: llvm-tools-preview
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Enforce Workspace Line Coverage Floor (>= 60%)
+        env:
+          PPTX5_FONT_DIR: ${{ github.workspace }}/assets/fonts
+        run: |
+          cargo llvm-cov --workspace --locked --summary-only --fail-under-lines 60
 
   sonar:
     name: SonarCloud Coverage & Quality Gate

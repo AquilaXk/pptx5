@@ -13,21 +13,21 @@
 //! assert!(ThemePalette::default().colors.contains_key("accent1"));
 //! ```
 
-/// 2D affine transforms and slide-space bounding box predicates.
+#[doc(hidden)]
 pub mod affine;
-/// Bit-packed RGBA pixels, scissor rects, dirty-tile bitboards, property masks, and Morton codes.
+#[doc(hidden)]
 pub mod bitpack;
-/// DrawingML ChartML (`c:chartSpace` and `cx:chartSpace`) domain model and XML parser.
+#[doc(hidden)]
 pub mod chart;
-/// ECMA-376 named preset colors and system color default tables.
+#[doc(hidden)]
 pub mod color_presets;
-/// DrawingML fills, strokes, dashes, arrows, 54 pattern bitboards, and shape effects.
+#[doc(hidden)]
 pub mod fills_strokes;
-/// Spreadsheet cell reference and embedded chart workbook formula evaluator.
+#[doc(hidden)]
 pub mod formula_eval;
-/// Excel/ChartML custom number format (`numFmt`) formatter and serial date converter.
+#[doc(hidden)]
 pub mod numfmt;
-/// 3D scene camera, light rig, material, and bevel specifications.
+#[doc(hidden)]
 pub mod scene3d;
 
 pub use formula_eval::{CellCoord, CellRange, ChartSheetGrid};
@@ -38,15 +38,15 @@ pub use scene3d::{
     PresetMaterialType, Rotation3D, ThreeDProperties, ALL_12_BEVEL_PRESETS, ALL_15_MATERIALS,
     ALL_27_LIGHT_RIGS, ALL_62_PRESET_CAMERAS,
 };
-/// Office MathML (`m:oMath`) recursive AST parser and serializer.
+#[doc(hidden)]
 pub mod omath;
-/// Registry of all 74 predefined Office table style GUIDs and synthesizer.
+#[doc(hidden)]
 pub mod predefined_table_styles;
-/// DrawingML table (`a:tbl`) and SmartArt diagram model and parsers.
+#[doc(hidden)]
 pub mod table_smartart;
-/// Bit-packed 9-level rich text style cascade, bullets, and text body properties.
+#[doc(hidden)]
 pub mod text_style;
-/// Perceptual OKLab/CIELAB color blending, Delta-E 2000, and WCAG contrast utilities.
+#[doc(hidden)]
 pub mod theme_cascade;
 
 pub use theme_cascade::{

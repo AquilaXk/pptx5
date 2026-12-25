@@ -26,7 +26,7 @@
   <a href="README.md">English</a> | <b>한국어</b>
 </p>
 
-`pptx5`는 **외부 의존성 없는 11개 Rust 크레이트**와 비공개 무의존 **로컬 WebAssembly Studio 및 임베드 런타임**(`web/`)으로 ECMA-376 PresentationML(`.pptx`) 문서를 파싱, 조회, 편집, 렌더링, 내보내기합니다. 중복을 제거한 **208개 업스트림 `.pptx` 코퍼스**로 검증합니다.
+`pptx5`는 **외부 의존성 없는 11개 Rust 크레이트**와 비공개 무의존 **로컬 WebAssembly Studio 및 임베드 런타임**(`web/`)으로 ECMA-376 PresentationML(`.pptx`) 문서를 파싱, 조회, 편집, 렌더링, 내보내기합니다. SHA-256으로 검증된 **208개 업스트림 `.pptx` 코퍼스**와 희소 기능 보강용 **15개 타깃 픽스처**(`223`개 문서, `18`개 기능 태그 매트릭스: [docs/CORPUS_FEATURE_MATRIX.md](docs/CORPUS_FEATURE_MATRIX.md))로 검증합니다.
 
 ## 주요 기능
 
@@ -41,10 +41,10 @@
 
 | 포맷 / 출력 | 읽기 | 쓰기 | 렌더링 | 비고 / 표준 |
 | :--- | :---: | :---: | :---: | :--- |
-| **ECMA-376 PresentationML** (`.pptx`) | 지원 | 지원 | 지원 | 무손실 OPC ZIP/XML 왕복, 187개 프리셋 도형, `<a:custGeom>`, 41종 WordArt, 9단계 텍스트 캐스케이드, 78개 표 스타일, SmartArt, 73종 차트 + `.xlsx` 동기화, 22종 OMML 수식, SMIL `<p:timing>`, 52종 화면 전환 + Morph |
+| **ECMA-376 PresentationML** (`.pptx`) | 지원 | 지원 | 지원 | 무손실 OPC ZIP/XML 왕복(주석·PI·CDATA·네임스페이스 URI 보존), 187개 프리셋 도형, `<a:custGeom>`, 41종 WordArt, 9단계 텍스트 캐스케이드, 문맥형 GSUB/GPOS 및 아랍어·인도계 셰이핑, 78개 표 스타일, 11-계열 비캐시 SmartArt 솔버, 73종 `XlChartType` 작성·파싱·컴파일 + 6종 ChartEx(`cx:chart`) 차트 + `c:dTable` + `.xlsx` 동기화, 22종 OMML 수식, 통합 SMIL `<p:timing>` 시크 런타임, 52종 화면 전환 + Morph |
 | **PNG / RGBA8 / BGRA8** | 지원 | 지원 | 지원 | 순수 Rust 4x4 MSAA 래스터라이저, 64비트 `DirtyTileBitboard`, 제로카피 WASM 선형 메모리, `render-diff` 픽셀·MAE·RMSE·PSNR·SSIM 검증 |
 | **SVG** (`.svg`) | 지원 | 지원 | 지원 | 벡터 슬라이드 내보내기(`pptx5_cli render` / `exportSlideSvg`) 및 `asvg:svgBlip` 디코딩 |
-| **벡터 PDF 1.4** (`.pdf`) | — | 지원 | — | 바이트 단위 재현 가능한 다중 페이지 벡터 PDF 내보내기(`export-pdf` / `pptx5_export_pdf`) |
+| **벡터 PDF 1.7** (`.pdf`) | — | 지원 | — | 검색 가능한 유니코드 텍스트 레이어(`Type0` `Identity-H` + `/ToUnicode` CMap)를 포함한 통합 결정적 다중 페이지 PDF 1.7 내보내기(`export-pdf` / `pptx5_export_pdf`) |
 | **ODF 1.2 프레젠테이션** (`.odp`) | — | 지원 | — | 표, 그라데이션, 발표자 노트, 화면 전환을 포함한 벡터 ODF 1.2 내보내기 |
 | **단독 실행 HTML5 플레이어** (`.html`) | — | 지원 | 지원 | CSS3 전환, 클릭 단계 SMIL, `?mode=list` 목록 보기, 실시간 검색 포함 단일 파일 플레이어 |
 | **Markdown 및 스토리보드 JSON** | — | 지원 | — | 구조화 개요(`export_presentation_markdown_outline`) 및 발표 시간 추정 스토리보드 JSON |
@@ -91,14 +91,27 @@ npm run dev   # http://127.0.0.1:4175
 ### Rust 파사드 (`pptx5`)
 
 ```rust
-use pptx5::{build_sample_presentation, inspect_presentation, validate_presentation};
+use pptx5::{
+    build_sample_presentation, extract_pdf_searchable_text, inspect_presentation,
+    validate_presentation,
+};
 
 let session = build_sample_presentation()?;
 let report = inspect_presentation(&session)?;
 assert_eq!(report.slide_count, 3);
 assert!(validate_presentation(&session)?.valid);
 let pdf = session.export_vector_pdf()?;
-assert!(pdf.starts_with(b"%PDF-1."));
+assert!(pdf.starts_with(b"%PDF-1.7"));
+assert!(extract_pdf_searchable_text(&pdf).contains("Quarterly Metrics"));
+```
+
+실행 가능한 예제(`crates/pptx5/examples/`):
+
+```bash
+cargo run -p pptx5 --example quickstart_build_and_pdf
+cargo run -p pptx5 --example query_and_search
+cargo run -p pptx5 --example chart_and_table_authoring
+cargo run -p pptx5 --example incremental_edit_and_render
 ```
 
 ### 로컬 WebAssembly 런타임 및 임베드 브리지 (`web/`)
@@ -158,7 +171,7 @@ if (builder.ok) {
 | `pptx5_cli render-diff <a.png> <b.png> [--threshold <pct>] [--diff-out <out.png>]` | 픽셀·MAE·RMSE·PSNR·SSIM JSON 비교 및 차이 PNG 생성(임계값 초과 시 종료 코드 `2`) |
 | `pptx5_cli inspect <in.pptx>` / `validate <in.pptx>` / `diff <a.pptx> <b.pptx>` | 구조 검사, OPC + PresentationML 검증, 의미 기반 슬라이드 비교 |
 | `pptx5_cli explain-query <in.pptx> <slide> [profile] [vp...]` / `explain` | 비용 기반 쿼리 옵티마이저 실행 계획 확인 |
-| `pptx5_cli export-pdf` / `export-html` / `export-odp` / `roundtrip` | 결정적 PDF 1.4, 단독 실행 HTML5 플레이어, ODF 1.2 `.odp`, 무손실 왕복 저장 |
+| `pptx5_cli export-pdf` / `export-html` / `export-odp` / `roundtrip` | 검색 가능한 결정적 PDF 1.7, 단독 실행 HTML5 플레이어, ODF 1.2 `.odp`, 무손실 왕복 저장 |
 | `pptx5_cli bench [<in.pptx>] [iters] [--json]` / `bench_table` / `bench_chart` / `bench_dirty` / `bench-swar` | 구조화 JSON 및 텍스트 마이크로 벤치마크 |
 
 **로컬 `web/` (`pptx5-web`) export (12개):** `.`, `./bridge`, `./sdk`, `./editor`, `./renderers`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/custom-element`, `./wasm`, `./provenance`.
@@ -167,16 +180,18 @@ if (builder.ok) {
 
 ## 벤치마크 및 시각 일치율
 
-슬라이드별 상세 일치율 표, 런타임 간 결정성 검증, `PPTX5_FONT_DIR` 사용법은 [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md)에 정리했습니다.
+슬라이드별 상세 일치율 표, 오라클 출처, 런타임 간 결정성 검증, `PPTX5_FONT_DIR` 사용법은 [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md)에 정리했습니다. 외부 시각 회귀 비교는 오픈소스 헤드리스 PDF-PNG 변환 파이프라인(`soffice` + `pdftoppm`)을 참조하며 상용 데스크톱 제품과의 완전 일치를 뜻하지 않습니다. `.github/workflows/regression.yml`은 **평균 기준과 슬라이드·문서별 최솟값 하한선**을 함께 강제합니다.
 
 | 검증 지표 | 측정 결과 |
 | :--- | ---: |
 | 네이티브 CLI PNG == 브라우저 WASM RGBA8 (업스트림 3슬라이드) | **100.000% `0-LSB`** (`0` 바이트 차이) |
 | 자체 왕복 시각 게이트 (`init-sample` -> `roundtrip` -> `render-diff`) | **`0.0000%`** 불일치 (**SSIM `1.000000`**) |
-| 벡터 PDF 결정성 (`export-pdf` 2회 실행 + `cmp -s`) | **100% 바이트 동일** |
-| 헤드리스 참조 전체 슬라이드 `within16` (96 DPI, 36슬라이드 / 23문서) | **93.890%** (`±1px` **94.377%**) |
-| 헤드리스 참조 전경 영역 `within16` / `±1px` | **61.118%** / **65.044%** |
-| 헤드리스 참조 평균 `MAE` (0–255) / `SSIM` | **6.215** / **0.9080** |
+| 통합 PDF 1.7 결정성 및 텍스트 추출 (`export-pdf` 2회 + `pdftotext`) | **100% 바이트 동일**, 유니코드 전문 추출 |
+| 헤드리스 참조 전체 슬라이드 `within16` (96 DPI, 66슬라이드 / 45문서) | **94.897%** (`±1px` **95.571%**) |
+| 헤드리스 참조 전경 영역 `within16` / `±1px` | **68.220%** / **72.890%** |
+| 헤드리스 참조 Ink IoU / `±1px` Ink IoU | **81.122%** / **90.450%** |
+| 헤드리스 참조 평균 `MAE` (0–255) / `SSIM` | **4.094** / **0.9343** |
+| 슬라이드·문서별 최솟값 하한선 (64개 게이트 슬라이드 / 45문서) | `min_slide_ssim 0.3946 >= 0.35`, `min_deck_ssim 0.4650 >= 0.40`, `min_ink_iou_pm1 66.39% >= 60.0%` |
 
 순수 Rust 벤치마크 (`cargo bench --workspace --locked`):
 
@@ -237,13 +252,15 @@ cargo test --workspace --all-targets --locked
 cargo test --workspace --doc --locked
 ```
 
-- **CI와 정적 분석.** `.github/workflows/ci.yml`이 위생 감사, 포맷 검사, 엄격 Clippy, 엄격 rustdoc, 벤치마크, MSRV(`1.80.0`), 다중 OS 테스트(Linux·macOS·Windows), 자체 왕복 시각·PDF 결정성 게이트, CLI 벤치마크 요약, 비순환 WASM 출처 증명 + 12개 ESM export 스모크 + Web Studio E2E 테스트, SonarCloud(`sonar-project.properties`)를 실행합니다.
-- **보안과 공급망.** `.github/workflows/security.yml`이 커밋 SHA로 고정된 Trivy(`trivy.yaml` 기반 `vuln`·`secret`·`misconfig`)와 버전 고정 Semgrep(`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`)을 실행합니다. 릴리스 태그에서는 4개 타깃 네이티브 바이너리, `wasm32` Web Studio 번들, CycloneDX SBOM, `SHA256SUMS.txt`를 GitHub Releases에 배포합니다.
+- **CI와 정적 분석.** `.github/workflows/ci.yml`이 위생 감사, 포맷 검사, 엄격 Clippy, 엄격 rustdoc, 공개 API 스냅샷 가드, 18개 기능 코퍼스 매트릭스 가드, 벤치마크 및 기준선 회귀 게이트(`benches/baseline.json`), MSRV(`1.80.0`), 다중 OS 테스트 및 실행 가능 `examples/`(Linux·macOS·Windows), 외부 토큰 없이 동작하는 라인 커버리지 하한선(`cargo-llvm-cov`), 자체 왕복 시각·PDF 결정성 게이트, 비순환 WASM 출처 증명 + 12개 ESM export 스모크 + Web Studio E2E 테스트, 선택적 SonarCloud(`sonar-project.properties`)를 실행합니다.
+- **보안, 퍼징과 공급망.** `.github/workflows/security.yml`이 커밋 SHA로 고정된 Trivy(`trivy.yaml` 기반 `vuln`·`secret`·`misconfig`), 버전 고정 Semgrep(`p/default`, `p/rust`, `p/javascript`, `p/secrets`, `p/github-actions`), 그리고 격리된 `cargo-fuzz` 타깃 4종(`fuzz/fuzz_targets/`: OPC, XML, PPTX 디코드, 레이아웃·렌더)을 실행합니다. 릴리스 태그에서는 4개 타깃 네이티브 바이너리, `wasm32` Web Studio 번들, CycloneDX SBOM, `SHA256SUMS.txt`를 GitHub Releases에 배포합니다.
 
 ## 문서
 
 - [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — 11개 크레이트 계층 아키텍처와 보안 불변 조건
-- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 시각 일치율 표, 결정성 검증 및 `PPTX5_FONT_DIR`
+- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 66슬라이드 / 45문서 시각 일치율 표, 오라클 출처, 하한선 및 `PPTX5_FONT_DIR`
+- [docs/CORPUS_FEATURE_MATRIX.md](docs/CORPUS_FEATURE_MATRIX.md) — 223개 문서 × 18개 기능 코퍼스 커버리지 매트릭스
+- [fuzz/README.md](fuzz/README.md) — 격리 `cargo-fuzz` 커버리지 기반 퍼징 타깃 안내
 - [docs/policy-decisions.md](docs/policy-decisions.md) — 엔지니어링 정책 및 기본값 결정 기록
 - [docs/01_MASTER_PLAN.md](docs/01_MASTER_PLAN.md), [docs/02_ECMA376_ARCHITECTURE.md](docs/02_ECMA376_ARCHITECTURE.md), [docs/03_CORE_ENGINE_100_PARITY_PLAN.md](docs/03_CORE_ENGINE_100_PARITY_PLAN.md) — 서브시스템 계획 문서
 - [web/README.md](web/README.md) — 로컬 `pptx5-web` Studio 및 임베드 프로토콜 안내

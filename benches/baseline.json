@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "source": "builtin:init-sample",
+  "iterations": 10,
+  "reference_platform": "Apple Silicon macOS / ubuntu-latest x86_64 CI",
+  "notes": "Baseline measured via `pptx5_cli bench --json 10` with PPTX5_FONT_DIR=assets/fonts. Ceilings allow shared-runner CI jitter while failing on genuine algorithmic regressions.",
+  "metrics": {
+    "parse_ms": {
+      "baseline": 9.175,
+      "max_allowed": 80.0,
+      "unit": "ms"
+    },
+    "query_full_us": {
+      "baseline": 393.7,
+      "max_allowed": 5000.0,
+      "unit": "us"
+    },
+    "query_opt_us": {
+      "baseline": 0.8,
+      "max_allowed": 250.0,
+      "unit": "us"
+    },
+    "render_png_ms": {
+      "baseline": 27.187,
+      "max_allowed": 200.0,
+      "unit": "ms"
+    },
+    "render_svg_ms": {
+      "baseline": 0.346,
+      "max_allowed": 25.0,
+      "unit": "ms"
+    },
+    "export_pdf_ms": {
+      "baseline": 42.806,
+      "max_allowed": 300.0,
+      "unit": "ms"
+    }
+  },
+  "invariants": {
+    "min_slides": 3,
+    "min_query_speedup": 5.0
+  }
+}
