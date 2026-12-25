@@ -154,7 +154,7 @@ jobs:
           mkdir -p ci_bench_out
           ./target/release/pptx5_cli bench --json 10 > ci_bench_out/bench.json
           cat ci_bench_out/bench.json
-          python3 -c '
+          python3 - <<'PY'
           import json, os, pathlib
           data = json.loads(pathlib.Path("ci_bench_out/bench.json").read_text(encoding="utf-8"))
           lines = [
@@ -162,19 +162,19 @@ jobs:
               "",
               "| Stage | Timing | Size / Notes |",
               "| :--- | ---: | :--- |",
-              f"| Open & Parse | `{data[\"parse_ms\"]:.3f} ms` | `{data[\"input_bytes\"]} B`, `{data[\"slides\"]} slides` |",
-              f"| Query Full Render | `{data[\"query_full_us\"]:.2f} us` | `{data[\"full_rows\"]} nodes` |",
-              f"| Query Viewport Pushdown | `{data[\"query_opt_us\"]:.2f} us` | `{data[\"query_speedup\"]:.2f}x` speedup |",
-              f"| Render PNG (96 DPI) | `{data[\"render_png_ms\"]:.3f} ms` | `{data[\"png_bytes\"]} B` |",
-              f"| Render SVG | `{data[\"render_svg_ms\"]:.3f} ms` | `{data[\"svg_bytes\"]} B` |",
-              f"| Export Vector PDF | `{data[\"export_pdf_ms\"]:.3f} ms` | `{data[\"pdf_bytes\"]} B` |",
+              f"| Open & Parse | `{data['parse_ms']:.3f} ms` | `{data['input_bytes']} B`, `{data['slides']} slides` |",
+              f"| Query Full Render | `{data['query_full_us']:.2f} us` | `{data['full_rows']} nodes` |",
+              f"| Query Viewport Pushdown | `{data['query_opt_us']:.2f} us` | `{data['query_speedup']:.2f}x` speedup |",
+              f"| Render PNG (96 DPI) | `{data['render_png_ms']:.3f} ms` | `{data['png_bytes']} B` |",
+              f"| Render SVG | `{data['render_svg_ms']:.3f} ms` | `{data['svg_bytes']} B` |",
+              f"| Export Vector PDF | `{data['export_pdf_ms']:.3f} ms` | `{data['pdf_bytes']} B` |",
               "",
           ]
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
               with open(summary, "a", encoding="utf-8") as fh:
                   fh.write("\n".join(lines))
-          '
+          PY
 
   wasm-runtime:
     name: WASM Build, Provenance & npm E2E Tests
