@@ -2,15 +2,21 @@
   "name": "@aquilaxk/pptx5-wasm",
   "version": "0.7.0",
   "description": "Clean-room pure-Rust ECMA-376 PresentationML (.pptx) WASM engine, WebGPU/Canvas2D sinks, React/Vue/CustomElement adapters, and host office shell MessagePort embed runtime",
+  "author": "AquilaXk",
   "license": "MIT OR Apache-2.0",
+  "homepage": "https://github.com/AquilaXk/pptx5#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/AquilaXk/pptx5.git",
+    "url": "git+https://github.com/AquilaXk/pptx5.git",
     "directory": "web"
   },
-  "homepage": "https://github.com/AquilaXk/pptx5#readme",
   "bugs": {
     "url": "https://github.com/AquilaXk/pptx5/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
   },
   "type": "module",
   "main": "./dist/index.js",
@@ -62,6 +68,8 @@
   },
   "files": [
     "dist/",
+    "embed/",
+    "adapters/",
     "LICENSE",
     "PROVENANCE.json",
     "verify-provenance.mjs",
@@ -72,7 +80,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "build": "node ./build.mjs",
