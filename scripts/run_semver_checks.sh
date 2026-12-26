@@ -221,17 +221,21 @@ fi
 
 # SemVer governance guard:
 # 1. Verify workspace version matches CHANGELOG.md.
-# 2. Forbid in-place baseline SHA advances within the same X.Y.Z version.
-# 3. Require a non-empty '### Breaking Changes' section in CHANGELOG.md for any breaking
-#    version bump (0.x -> 0.(x+1) or X.y -> (X+1).0) or intentional baseline advance.
-# 4. Derive effective release type (major vs minor) when not explicitly overridden.
-DERIVED_RELEASE_TYPE="$(
-  python3 - "${BASELINE_FILE}" "${GIT_BASELINE_SHA}" "${HEAD_SHA}" <<'PY'
+# 2. Forbid in-place baseline SHA advances within the same X.Y.Z version across
+#    the entire range baseline_sha..HEAD (and uncommitted edits), not just HEAD.
+# 3. Require a non-empty '### Breaking Changes' section in CHANGELOG.md naming the
+#    affected breaking crates for any breaking version bump (0.x -> 0.(x+1) or
+#    X.y -> (X+1).0) or intentional baseline advance.
+# 4. Scope '--release-type major' ONLY to crates explicitly named in
+#    '### Breaking Changes'; all other crates run '--release-type minor' (208 real checks).
+POLICY_LINE="$(
+  python3 - "${BASELINE_FILE}" "${GIT_BASELINE_SHA}" "${HEAD_SHA}" "${CRATES[*]}" <<'PY'
 import pathlib, re, subprocess, sys
 
 baseline_path = pathlib.Path(sys.argv[1])
 baseline_sha = sys.argv[2]
 head_sha = sys.argv[3]
+all_crates = [c for c in sys.argv[4].split() if c]
 
 def parse_semver(v: str):
     parts = [int(x) for x in v.split(".")]
@@ -250,12 +254,51 @@ def extract_changelog_section(changelog: str, ver: str) -> str | None:
     m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n([\s\S]*?)(?=^## \[|\Z)", changelog, flags=re.M)
     return m.group(1) if m else None
 
-def has_breaking_changes_subsection(section: str) -> bool:
+def extract_breaking_changes_body(section: str) -> str | None:
     m = re.search(r"^### Breaking Changes\s*\n([\s\S]*?)(?=^### |\Z)", section, flags=re.M)
     if not m:
-        return False
-    bullets = [ln.strip() for ln in m.group(1).splitlines() if ln.strip().startswith("-")]
-    return len(bullets) > 0
+        return None
+    body = m.group(1)
+    bullets = [ln.strip() for ln in body.splitlines() if ln.strip().startswith("-")]
+    return body if bullets else None
+
+def extract_breaking_crates(body: str, crates: list[str]) -> list[str]:
+    found = []
+    for c in crates:
+        pat = rf"(?<![A-Za-z0-9_-])(?:{re.escape(c)}|{re.escape(c.replace('-', '_'))})(?![A-Za-z0-9_-])"
+        if re.search(pat, body):
+            found.append(c)
+    return found
+
+def parse_baseline_txt(txt: str):
+    m_bv = re.search(r"^#\s*baseline-version:\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$", txt, flags=re.M)
+    sha = next(
+        (ln.strip() for ln in txt.splitlines() if ln.strip() and not ln.strip().startswith("#")),
+        "",
+    )
+    return (m_bv.group(1) if m_bv else None, sha)
+
+def validate_baseline_transition(prev_txt: str, next_txt: str, changelog: str, context: str):
+    prev_ver, prev_sha = parse_baseline_txt(prev_txt)
+    next_ver, next_sha = parse_baseline_txt(next_txt)
+    if not next_ver:
+        sys.stderr.write(
+            f"ERROR: {baseline_path} ({context}) must declare '# baseline-version: X.Y.Z'\n"
+        )
+        sys.exit(1)
+    if prev_ver and prev_ver == next_ver and prev_sha != next_sha:
+        sys.stderr.write(
+            f"ERROR: forbidden in-place SemVer baseline advance within the same version {next_ver} "
+            f"({prev_sha[:8]} -> {next_sha[:8]}, {context}). Bump workspace version and document '### Breaking Changes' in CHANGELOG.md.\n"
+        )
+        sys.exit(1)
+    if prev_sha != next_sha and parse_semver(next_ver) >= (0, 9, 0):
+        bsec = extract_changelog_section(changelog, next_ver) or ""
+        if extract_breaking_changes_body(bsec) is None:
+            sys.stderr.write(
+                f"ERROR: advancing {baseline_path} to {next_ver} ({context}) requires a non-empty '### Breaking Changes' section in CHANGELOG.md\n"
+            )
+            sys.exit(1)
 
 cargo_toml = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
 m_ver = re.search(r'^\[workspace\.package\][\s\S]*?^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"', cargo_toml, flags=re.M)
@@ -277,67 +320,60 @@ if ws_section is None:
 base_ver = ws_ver
 if baseline_path.is_file():
     base_txt = baseline_path.read_text(encoding="utf-8")
-    m_bv = re.search(r"^#\s*baseline-version:\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$", base_txt, flags=re.M)
-    if not m_bv:
+    parsed_bv, _ = parse_baseline_txt(base_txt)
+    if not parsed_bv:
         sys.stderr.write(
             f"ERROR: {baseline_path} must declare '# baseline-version: X.Y.Z' matching a documented CHANGELOG.md entry\n"
         )
         sys.exit(1)
-    base_ver = m_bv.group(1)
-    base_sha_line = next(
-        (ln.strip() for ln in base_txt.splitlines() if ln.strip() and not ln.strip().startswith("#")),
-        "",
-    )
+    base_ver = parsed_bv
     if extract_changelog_section(changelog, base_ver) is None:
         sys.stderr.write(
             f"ERROR: {baseline_path} baseline-version {base_ver} is not documented in CHANGELOG.md\n"
         )
         sys.exit(1)
 
-    # Check whether baseline file was modified relative to its previous committed version.
-    # Forbids in-place baseline SHA advances within the same X.Y.Z version.
-    hist = subprocess.check_output(
-        ["git", "log", "-n", "2", "--format=%H", "--", str(baseline_path)],
+    # Check every commit in baseline_sha..HEAD that touched baseline_path (catches multi-commit branches),
+    # plus any uncommitted local modification to baseline_path.
+    range_commits = subprocess.check_output(
+        ["git", "rev-list", "--reverse", f"{baseline_sha}..{head_sha}", "--", str(baseline_path)],
         text=True,
     ).splitlines()
-    # Also check uncommitted local edits to baseline_path
-    prev_txt = None
+    for c in range_commits:
+        try:
+            prev_c_txt = subprocess.check_output(
+                ["git", "show", f"{c}^:{baseline_path.as_posix()}"],
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+        except subprocess.CalledProcessError:
+            prev_c_txt = None
+        curr_c_txt = subprocess.check_output(
+            ["git", "show", f"{c}:{baseline_path.as_posix()}"], text=True
+        )
+        if prev_c_txt is not None:
+            validate_baseline_transition(prev_c_txt, curr_c_txt, changelog, f"commit {c[:12]}")
+
+    # Also compare baseline_sha's copy directly against current working tree in case of rebase/squash.
+    try:
+        at_base_txt = subprocess.check_output(
+            ["git", "show", f"{baseline_sha}:{baseline_path.as_posix()}"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except subprocess.CalledProcessError:
+        at_base_txt = None
+    if at_base_txt is not None and at_base_txt != base_txt:
+        validate_baseline_transition(at_base_txt, base_txt, changelog, f"range {baseline_sha[:12]}..working-tree")
+
     dirty_diff = subprocess.check_output(
         ["git", "diff", "HEAD", "--", str(baseline_path)], text=True
     )
     if dirty_diff.strip():
-        prev_txt = subprocess.check_output(
+        head_txt = subprocess.check_output(
             ["git", "show", f"HEAD:{baseline_path.as_posix()}"], text=True
         )
-    elif len(hist) >= 2:
-        # Only enforce on the latest commit if HEAD itself touched baseline_path
-        head_touched = subprocess.check_output(
-            ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", head_sha], text=True
-        ).splitlines()
-        if baseline_path.as_posix() in head_touched:
-            prev_txt = subprocess.check_output(
-                ["git", "show", f"{hist[1]}:{baseline_path.as_posix()}"], text=True
-            )
-
-    if prev_txt is not None:
-        pm = re.search(r"^#\s*baseline-version:\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$", prev_txt, flags=re.M)
-        prev_sha = next(
-            (ln.strip() for ln in prev_txt.splitlines() if ln.strip() and not ln.strip().startswith("#")),
-            "",
-        )
-        if pm and pm.group(1) == base_ver and prev_sha != base_sha_line:
-            sys.stderr.write(
-                f"ERROR: forbidden in-place SemVer baseline advance within the same version {base_ver} "
-                f"({prev_sha[:8]} -> {base_sha_line[:8]}). Bump workspace version and document '### Breaking Changes' in CHANGELOG.md.\n"
-            )
-            sys.exit(1)
-        if prev_sha != base_sha_line and parse_semver(base_ver) >= (0, 9, 0):
-            bsec = extract_changelog_section(changelog, base_ver) or ""
-            if not has_breaking_changes_subsection(bsec):
-                sys.stderr.write(
-                    f"ERROR: advancing {baseline_path} to {base_ver} requires a non-empty '### Breaking Changes' section in CHANGELOG.md\n"
-                )
-                sys.exit(1)
+        validate_baseline_transition(head_txt, base_txt, changelog, "working-tree")
 
 # Determine whether baseline commit Cargo.toml version is strictly older across a breaking boundary.
 base_cargo = subprocess.check_output(
@@ -346,11 +382,20 @@ base_cargo = subprocess.check_output(
 m_bc = re.search(r'^\[workspace\.package\][\s\S]*?^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"', base_cargo, flags=re.M)
 baseline_crate_ver = m_bc.group(1) if m_bc else base_ver
 
+breaking_crates: list[str] = []
 if is_breaking_bump(baseline_crate_ver, ws_ver):
-    if not has_breaking_changes_subsection(ws_section):
+    breaking_body = extract_breaking_changes_body(ws_section)
+    if breaking_body is None:
         sys.stderr.write(
             f"ERROR: breaking version bump {baseline_crate_ver} -> {ws_ver} requires a non-empty "
             f"'### Breaking Changes' subsection under '## [{ws_ver}]' in CHANGELOG.md\n"
+        )
+        sys.exit(1)
+    breaking_crates = extract_breaking_crates(breaking_body, all_crates)
+    if not breaking_crates:
+        sys.stderr.write(
+            f"ERROR: '### Breaking Changes' under '## [{ws_ver}]' in CHANGELOG.md must name at least one "
+            f"affected workspace crate ({', '.join(all_crates)})\n"
         )
         sys.exit(1)
     effective_release_type = "major"
@@ -359,16 +404,32 @@ else:
 
 sys.stderr.write(
     f"SEMVER_GOVERNANCE_POLICY=PASS workspace_version={ws_ver} baseline_version={baseline_crate_ver} "
-    f"baseline_sha={baseline_sha[:12]} head_sha={head_sha[:12]} derived_release_type={effective_release_type}\n"
+    f"baseline_sha={baseline_sha[:12]} head_sha={head_sha[:12]} derived_release_type={effective_release_type} "
+    f"breaking_crates={','.join(breaking_crates) if breaking_crates else 'none'}\n"
 )
-print(effective_release_type)
+print(f"{effective_release_type}|{','.join(breaking_crates)}")
 PY
 )"
 
+DERIVED_RELEASE_TYPE="${POLICY_LINE%%|*}"
+BREAKING_CRATES_CSV="${POLICY_LINE#*|}"
 RELEASE_TYPE="${EXPLICIT_RELEASE_TYPE:-${DERIVED_RELEASE_TYPE}}"
 
+crate_release_type() {
+  local crate_name="$1"
+  if [[ -n "${EXPLICIT_RELEASE_TYPE}" ]]; then
+    printf '%s\n' "${EXPLICIT_RELEASE_TYPE}"
+    return 0
+  fi
+  if [[ "${DERIVED_RELEASE_TYPE}" == "major" && ",${BREAKING_CRATES_CSV}," == *",${crate_name},"* ]]; then
+    printf 'major\n'
+  else
+    printf 'minor\n'
+  fi
+}
+
 if [[ "${PRINT_PLAN}" -eq 1 ]]; then
-  echo "SEMVER_PLAN crates=${#CRATES[@]} release_type=${RELEASE_TYPE} git_baseline_ref=${GIT_BASELINE_REF} git_baseline_sha=${GIT_BASELINE_SHA}"
+  echo "SEMVER_PLAN crates=${#CRATES[@]} release_type=${RELEASE_TYPE} breaking_crates=${BREAKING_CRATES_CSV:-none} git_baseline_ref=${GIT_BASELINE_REF} git_baseline_sha=${GIT_BASELINE_SHA}"
 fi
 
 if [[ "${PRINT_PLAN}" -eq 0 ]]; then
@@ -378,17 +439,25 @@ if [[ "${PRINT_PLAN}" -eq 0 ]]; then
   fi
 fi
 
+MINOR_CHECKED=0
+MAJOR_CHECKED=0
 for crate in "${CRATES[@]}"; do
+  crate_rt="$(crate_release_type "${crate}")"
+  if [[ "${crate_rt}" == "major" ]]; then
+    MAJOR_CHECKED=$((MAJOR_CHECKED + 1))
+  else
+    MINOR_CHECKED=$((MINOR_CHECKED + 1))
+  fi
   if is_published_on_crates_io "${crate}"; then
     mode="crates-io"
-    cmd=(cargo semver-checks check-release --package "${crate}" --release-type "${RELEASE_TYPE}")
+    cmd=(cargo semver-checks check-release --package "${crate}" --release-type "${crate_rt}")
   else
     mode="git-baseline"
-    cmd=(cargo semver-checks check-release --package "${crate}" --release-type "${RELEASE_TYPE}" --baseline-rev "${GIT_BASELINE_REF}")
+    cmd=(cargo semver-checks check-release --package "${crate}" --release-type "${crate_rt}" --baseline-rev "${GIT_BASELINE_REF}")
   fi
 
   if [[ "${PRINT_PLAN}" -eq 1 ]]; then
-    printf '  - crate=%s mode=%s cmd=%s\n' "${crate}" "${mode}" "${cmd[*]}"
+    printf '  - crate=%s release_type=%s mode=%s cmd=%s\n' "${crate}" "${crate_rt}" "${mode}" "${cmd[*]}"
   else
     echo ">>> [${mode}] ${cmd[*]}"
     "${cmd[@]}"
@@ -396,5 +465,5 @@ for crate in "${CRATES[@]}"; do
 done
 
 if [[ "${PRINT_PLAN}" -eq 0 ]]; then
-  echo "SEMVER_CHECKS=PASS crates=${#CRATES[@]} release_type=${RELEASE_TYPE} baseline_sha=${GIT_BASELINE_SHA}"
+  echo "SEMVER_CHECKS=PASS crates=${#CRATES[@]} minor_checked=${MINOR_CHECKED} major_checked=${MAJOR_CHECKED} breaking_crates=${BREAKING_CRATES_CSV:-none} baseline_sha=${GIT_BASELINE_SHA}"
 fi

@@ -1,6 +1,6 @@
 {
   "name": "pptx5-workspace",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "Root convenience scripts delegating to the local private pptx5-web WASM Studio and embed runtime in web/",
