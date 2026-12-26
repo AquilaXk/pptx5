@@ -1073,6 +1073,7 @@ mod font_priority_tests {
             symbol_fallback: None,
             unicode_sym_fallback: None,
             cjk_fallback: None,
+            isolated: false,
         };
         let picked = reg
             .try_load_filenames(&[
