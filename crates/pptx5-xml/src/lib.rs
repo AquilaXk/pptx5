@@ -24,11 +24,12 @@ mod swar_scan;
 pub use schema_order::canonicalize_ooxml_element;
 pub use swar_scan::{
     byte_offset_to_line_col, decode_xml_entities_fast, parse_hex_rgb24_fast, parse_i64_fast,
-    prescan_xml_swar, swar_find_any3, swar_find_byte, swar_find_either2, swar_scan_name_end,
-    swar_skip_ws, TagBloom64, XmlSwarStats,
+    prescan_xml_swar, swar_find_any3, swar_find_byte, swar_find_either2, swar_skip_ws, TagBloom64,
+    XmlSwarStats,
 };
 
 use std::fmt;
+use std::sync::Arc;
 
 /// Maximum permitted XML element nesting depth before Fail-Closed rejection.
 pub const MAX_XML_DEPTH: usize = 256;
@@ -168,6 +169,31 @@ pub mod ns {
             A14 | A16 | C14 | P14 | P15 | P159 | OMML | CHART_EX | DIAGRAM_DRAWING
         )
     }
+
+    /// Maps a canonical OOXML/XML prefix (`"p"`, `"a"`, `"r"`, `"c"`, `"cx"`, `"dgm"`, `"dsp"`,
+    /// `"m"`, `"mc"`, `"p14"`, `"p15"`, `"p159"`, `"a14"`, `"a16"`, `"c14"`, `"xml"`) to its
+    /// standard namespace URI.
+    pub fn uri_for_canonical_prefix(prefix: &str) -> Option<&'static str> {
+        match prefix {
+            "xml" => Some(XML),
+            "p" => Some(PML),
+            "a" => Some(DML),
+            "c" => Some(CHART),
+            "cx" => Some(CHART_EX),
+            "dgm" => Some(DIAGRAM),
+            "dsp" => Some(DIAGRAM_DRAWING),
+            "r" => Some(REL),
+            "mc" => Some(MC),
+            "m" => Some(OMML),
+            "a14" => Some(A14),
+            "a16" => Some(A16),
+            "c14" => Some(C14),
+            "p14" => Some(P14),
+            "p15" => Some(P15),
+            "p159" => Some(P159),
+            _ => None,
+        }
+    }
 }
 
 /// Lexical XML namespace binding stack supporting default (`xmlns="..."`) and
@@ -192,8 +218,12 @@ impl NamespaceScope {
 
     /// Pushes any `xmlns` / `xmlns:*` declarations present on `el`.
     pub fn push_element(&mut self, el: &XmlElement) {
+        self.push_attrs(&el.attrs);
+    }
+
+    fn push_attrs(&mut self, attrs: &[(String, String)]) {
         let mut bindings = Vec::new();
-        for (k, v) in &el.attrs {
+        for (k, v) in attrs {
             if k == "xmlns" {
                 bindings.push((None, v.clone()));
             } else if let Some(prefix) = k.strip_prefix("xmlns:") {
@@ -307,12 +337,20 @@ pub enum XmlNode {
     ProcessingInstruction { target: String, data: String },
 }
 
-/// Order-preserving XML element DOM node storing qualified tag name, attributes, and children.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Order-preserving XML element DOM node storing qualified tag name, attributes, children,
+/// and lexical XML namespace bindings inherited from its parsed document scope.
+#[derive(Debug, Clone, Eq)]
 pub struct XmlElement {
     pub name: String,
     pub attrs: Vec<(String, String)>,
     pub children: Vec<XmlNode>,
+    ns_scope: Option<Arc<NamespaceScope>>,
+}
+
+impl PartialEq for XmlElement {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.attrs == other.attrs && self.children == other.children
+    }
 }
 
 /// Parsed XML document consisting of an optional XML declaration, prolog trivia
@@ -391,7 +429,60 @@ impl XmlElement {
             name: name.into(),
             attrs: Vec::new(),
             children: Vec::new(),
+            ns_scope: None,
         }
+    }
+
+    /// Creates an [`XmlElement`] from explicit `name`, `attrs`, and `children`.
+    pub fn from_parts(
+        name: impl Into<String>,
+        attrs: Vec<(String, String)>,
+        children: Vec<XmlNode>,
+    ) -> Self {
+        let has_xmlns = attrs
+            .iter()
+            .any(|(k, _)| k == "xmlns" || k.starts_with("xmlns:"));
+        let ns_scope = if has_xmlns {
+            let mut sc = NamespaceScope::new();
+            sc.push_attrs(&attrs);
+            Some(Arc::new(sc))
+        } else {
+            None
+        };
+        Self {
+            name: name.into(),
+            attrs,
+            children,
+            ns_scope,
+        }
+    }
+
+    /// Returns the resolved XML namespace URI of `self` from its lexical document scope, if bound.
+    #[inline]
+    pub fn ns_uri(&self) -> Option<&str> {
+        if let Some(ref scope) = self.ns_scope {
+            return scope.resolve_element_name(&self.name).0;
+        }
+        let (pref, _) = split_qname(&self.name);
+        if pref == Some("xml") {
+            return Some(ns::XML);
+        }
+        for (k, v) in self.attrs.iter().rev() {
+            let matches_pref = match pref {
+                None => k == "xmlns",
+                Some(p) => k.strip_prefix("xmlns:") == Some(p),
+            };
+            if matches_pref {
+                return if v.is_empty() { None } else { Some(v.as_str()) };
+            }
+        }
+        None
+    }
+
+    /// Returns `true` if `self` has local name `local` and its lexical namespace URI equals `ns_uri`.
+    #[inline]
+    pub fn matches_ns(&self, ns_uri: &str, local: &str) -> bool {
+        self.local_name() == local && self.ns_uri() == Some(ns_uri)
     }
 
     /// Returns the local tag name without namespace prefix.
@@ -400,25 +491,88 @@ impl XmlElement {
         local_tag_name(&self.name)
     }
 
-    /// Returns `true` if `self` matches `target` (qualified if `target` contains `:`, otherwise local).
+    /// Returns `true` if `self` matches `target`.
+    ///
+    /// When `target` carries a canonical OOXML prefix (`"p:sld"`, `"a:xfrm"`, `"c:chart"`, etc.)
+    /// and `self` carries lexical namespace bindings, matching resolves by `(namespace_uri, local_name)`
+    /// rather than raw prefix string, automatically matching custom prefixes and default `xmlns`.
     #[inline]
     pub fn matches_tag(&self, target: &str) -> bool {
-        if target.as_bytes().contains(&b':') {
-            self.name == target
-        } else {
-            self.local_name() == target
+        match split_qname(target) {
+            (None, local) => self.local_name() == local,
+            (Some(target_pref), target_local) => {
+                if self.local_name() != target_local {
+                    return false;
+                }
+                if let Some(expected_uri) = ns::uri_for_canonical_prefix(target_pref) {
+                    if let Some(actual_uri) = self.ns_uri() {
+                        return actual_uri == expected_uri;
+                    }
+                }
+                self.name == target
+            }
         }
     }
 
-    /// Looks up an attribute value by exact qualified name or local name.
+    /// Looks up an attribute value by exact qualified name, namespace-URI-resolved canonical prefix
+    /// (e.g. `"r:id"` matching `rel:id="..."` when `xmlns:rel` is bound to OOXML relationships),
+    /// or local name.
     pub fn attr(&self, key: &str) -> Option<&str> {
-        let has_colon = key.as_bytes().contains(&b':');
-        for (k, v) in &self.attrs {
-            if k == key || (!has_colon && local_tag_name(k) == key) {
-                return Some(v.as_str());
+        match split_qname(key) {
+            (None, local) => {
+                for (k, v) in &self.attrs {
+                    if k == local || local_tag_name(k) == local {
+                        return Some(v.as_str());
+                    }
+                }
+                None
+            }
+            (Some(target_pref), target_local) => {
+                let expected_uri = ns::uri_for_canonical_prefix(target_pref);
+                if let (Some(exp_uri), Some(ref scope)) = (expected_uri, &self.ns_scope) {
+                    for (k, v) in &self.attrs {
+                        if k == "xmlns" || k.starts_with("xmlns:") {
+                            continue;
+                        }
+                        let (uri, loc) = scope.resolve_attr_name(k);
+                        if loc == target_local && uri == Some(exp_uri) {
+                            return Some(v.as_str());
+                        }
+                    }
+                }
+                for (k, v) in &self.attrs {
+                    if k == key {
+                        if let (Some(exp_uri), Some(ref scope)) = (expected_uri, &self.ns_scope) {
+                            if let (Some(actual_uri), _) = scope.resolve_attr_name(k) {
+                                if actual_uri != exp_uri {
+                                    continue;
+                                }
+                            }
+                        }
+                        return Some(v.as_str());
+                    }
+                }
+                None
             }
         }
-        None
+    }
+
+    /// Looks up an attribute by `(ns_uri, local)` using this element's lexical namespace scope.
+    pub fn attr_uri(&self, ns_uri: &str, local: &str) -> Option<&str> {
+        if let Some(ref scope) = self.ns_scope {
+            for (k, v) in &self.attrs {
+                if k == "xmlns" || k.starts_with("xmlns:") {
+                    continue;
+                }
+                let (uri, loc) = scope.resolve_attr_name(k);
+                if loc == local && uri == Some(ns_uri) {
+                    return Some(v.as_str());
+                }
+            }
+            return None;
+        }
+        let scope = NamespaceScope::from_element(self);
+        self.attr_ns(ns_uri, local, &scope)
     }
 
     /// Parses attribute `key` as a signed 64-bit integer.
@@ -606,9 +760,29 @@ impl XmlElement {
         })
     }
 
-    /// Returns the first direct child element matching `tag`.
+    /// Returns the first direct child element matching `tag` (namespace-URI aware).
     pub fn find_child(&self, tag: &str) -> Option<&XmlElement> {
         self.child_elements().find(|el| el.matches_tag(tag))
+    }
+
+    /// Returns all direct child elements matching `tag` (namespace-URI aware).
+    pub fn find_children(&self, tag: &str) -> Vec<&XmlElement> {
+        self.child_elements()
+            .filter(|el| el.matches_tag(tag))
+            .collect()
+    }
+
+    /// Returns the first direct child element matching `(ns_uri, local)` via its lexical scope.
+    pub fn find_child_uri(&self, ns_uri: &str, local: &str) -> Option<&XmlElement> {
+        self.child_elements()
+            .find(|el| el.matches_ns(ns_uri, local))
+    }
+
+    /// Returns all direct child elements matching `(ns_uri, local)` via their lexical scopes.
+    pub fn find_children_uri(&self, ns_uri: &str, local: &str) -> Vec<&XmlElement> {
+        self.child_elements()
+            .filter(|el| el.matches_ns(ns_uri, local))
+            .collect()
     }
 
     /// Returns a mutable reference to the first direct child element matching `tag`.
@@ -635,7 +809,19 @@ impl XmlElement {
         let target_idx = match idx {
             Some(i) => i,
             None => {
-                self.children.push(XmlNode::Element(XmlElement::new(qname)));
+                let effective_name = match (split_qname(qname), &self.ns_scope) {
+                    ((Some(pref), local), Some(scope)) => ns::uri_for_canonical_prefix(pref)
+                        .and_then(|uri| scope.prefix_for_uri(uri))
+                        .map(|bound| match bound {
+                            Some(p) => format!("{}:{}", p, local),
+                            None => local.to_string(),
+                        })
+                        .unwrap_or_else(|| qname.to_string()),
+                    _ => qname.to_string(),
+                };
+                let mut child = XmlElement::new(effective_name);
+                child.ns_scope = self.ns_scope.clone();
+                self.children.push(XmlNode::Element(child));
                 self.children.len() - 1
             }
         };
@@ -715,8 +901,12 @@ impl XmlElement {
     }
 
     pub fn effective_children(&self) -> Vec<&XmlElement> {
-        let scope = NamespaceScope::new();
-        self.effective_children_with_scope(&scope)
+        if let Some(ref scope) = self.ns_scope {
+            self.effective_children_with_scope(scope)
+        } else {
+            let scope = NamespaceScope::new();
+            self.effective_children_with_scope(&scope)
+        }
     }
 }
 
@@ -825,6 +1015,7 @@ struct Parser<'a> {
     max_depth: usize,
     max_nodes: usize,
     node_count: usize,
+    scope_stack: Vec<Arc<NamespaceScope>>,
 }
 
 impl<'a> Parser<'a> {
@@ -837,6 +1028,7 @@ impl<'a> Parser<'a> {
             max_depth: MAX_XML_DEPTH,
             max_nodes: MAX_XML_NODES,
             node_count: 0,
+            scope_stack: vec![Arc::new(NamespaceScope::new())],
         }
     }
 
@@ -1003,6 +1195,7 @@ impl<'a> Parser<'a> {
         self.pos += 1;
         let name = self.read_name()?.to_string();
         let mut attrs = Vec::new();
+        let mut is_self_closing = false;
 
         loop {
             self.skip_ws();
@@ -1011,11 +1204,8 @@ impl<'a> Parser<'a> {
             }
             if self.starts_with(b"/>") {
                 self.pos += 2;
-                return Ok(XmlElement {
-                    name,
-                    attrs,
-                    children: Vec::new(),
-                });
+                is_self_closing = true;
+                break;
             }
             if self.bytes[self.pos] == b'>' {
                 self.pos += 1;
@@ -1051,6 +1241,39 @@ impl<'a> Parser<'a> {
             let raw_val = &self.src[val_start..self.pos];
             self.pos += 1;
             attrs.push((attr_name, unescape_xml_checked(raw_val)?));
+        }
+
+        let has_xmlns = attrs
+            .iter()
+            .any(|(k, _)| k == "xmlns" || k.starts_with("xmlns:"));
+        let (elem_scope, pushed_scope) = if has_xmlns {
+            let mut next = self
+                .scope_stack
+                .last()
+                .map(|s| (**s).clone())
+                .unwrap_or_default();
+            next.push_attrs(&attrs);
+            let arc = Arc::new(next);
+            if !is_self_closing {
+                self.scope_stack.push(Arc::clone(&arc));
+            }
+            (arc, !is_self_closing)
+        } else {
+            let arc = self
+                .scope_stack
+                .last()
+                .map(Arc::clone)
+                .unwrap_or_else(|| Arc::new(NamespaceScope::new()));
+            (arc, false)
+        };
+
+        if is_self_closing {
+            return Ok(XmlElement {
+                name,
+                attrs,
+                children: Vec::new(),
+                ns_scope: Some(elem_scope),
+            });
         }
 
         let mut children = Vec::new();
@@ -1121,10 +1344,15 @@ impl<'a> Parser<'a> {
             }
         }
 
+        if pushed_scope {
+            self.scope_stack.pop();
+        }
+
         Ok(XmlElement {
             name,
             attrs,
             children,
+            ns_scope: Some(elem_scope),
         })
     }
 }

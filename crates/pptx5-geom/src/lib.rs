@@ -42,18 +42,17 @@ pub use extrusion3d::{
     build_projected_extrusion_mesh, CameraProjector3D, ExtrudedSideWall2D, ProjectedExtrusionMesh,
 };
 pub use path_ops::{
-    clip_polygon_to_rect, cubic_bezier_arc_length, eval_cubic_bezier, eval_quad_bezier,
-    expand_polyline_stroke, flatten_cubic_adaptive, flatten_quad_adaptive,
+    clip_polygon_to_rect, cubic_bezier_arc_length, expand_polyline_stroke, flatten_cubic_adaptive,
     measure_arena_path_metrics, point_in_polygon_evenodd, point_in_polygon_nonzero,
-    point_to_segment_distance, polygon_signed_area, polygon_winding_number, simplify_polyline_dp,
-    split_cubic_de_casteljau, PathGeometryMetrics, StrokeCapStyle, StrokeJoinStyle, Vec2,
+    polygon_signed_area, simplify_polyline_dp, split_cubic_de_casteljau, PathGeometryMetrics,
+    StrokeCapStyle, StrokeJoinStyle, Vec2,
 };
 pub use preset_id::{compute_geom_cse_key, PresetId, PRESET_COUNT, PRESET_NAMES};
 pub use text_warps::{
     compile_custom_mapped_path_into_arena, compile_warped_path_into_arena, evaluate_dual_envelope,
-    evaluate_multiline_band_point, evaluate_polar_warp_point, evaluate_warp_point, TextWarpPreset,
-    TextWarpSpec, TextWarpTopology, WarpBoundingSummary, WarpFrame2D, WarpGuideConstraint,
-    WarpGuideLut, ALL_41_TEXT_WARP_PRESETS,
+    evaluate_multiline_band_point, evaluate_warp_point, TextWarpPreset, TextWarpSpec,
+    TextWarpTopology, WarpBoundingSummary, WarpFrame2D, WarpGuideConstraint, WarpGuideLut,
+    ALL_41_TEXT_WARP_PRESETS,
 };
 
 use std::collections::BTreeMap;

@@ -4,7 +4,7 @@ version = 3
 
 [[package]]
 name = "pptx5"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5-engine",
  "pptx5-geom",
@@ -18,14 +18,14 @@ dependencies = [
 
 [[package]]
 name = "pptx5-cli"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5",
 ]
 
 [[package]]
 name = "pptx5-engine"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -38,14 +38,14 @@ dependencies = [
 
 [[package]]
 name = "pptx5-geom"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5-xml",
 ]
 
 [[package]]
 name = "pptx5-layout"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5-geom",
  "pptx5-model",
@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "pptx5-model"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5-geom",
  "pptx5-xml",
@@ -62,11 +62,11 @@ dependencies = [
 
 [[package]]
 name = "pptx5-opc"
-version = "0.8.0"
+version = "0.9.0"
 
 [[package]]
 name = "pptx5-query"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "pptx5-raster"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5-geom",
  "pptx5-layout",
@@ -86,11 +86,11 @@ dependencies = [
 
 [[package]]
 name = "pptx5-wasm"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "pptx5",
 ]
 
 [[package]]
 name = "pptx5-xml"
-version = "0.8.0"
+version = "0.9.0"

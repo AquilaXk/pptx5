@@ -46,8 +46,7 @@ pub use theme_cascade::{
 
 pub use affine::{AabbEmu, Affine2D};
 pub use bitpack::{
-    dilate_u16_to_u32, morton_encode_2d, quantize_slide_coord, DirtyTileBitboard, PackedRgba,
-    PixelScissor, PropMask, ShapeFlags,
+    morton_encode_2d, DirtyTileBitboard, PackedRgba, PixelScissor, PropMask, ShapeFlags,
 };
 pub use chart::{
     parse_chart_space_xml, ArenaSlice, AxisFlags, AxisPos, Bar3DShape, BarGrouping, ChartAxisModel,
@@ -60,14 +59,13 @@ pub use color_presets::{
     lookup_preset_color, lookup_system_color, PRESET_COLOR_TABLE, SYSTEM_COLOR_DEFAULTS,
 };
 pub use fills_strokes::{
-    parse_extra_shape_effects, parse_fill_from_container, parse_fill_from_container_with_ph,
-    parse_outer_shadow, parse_single_fill_element_with_ph, parse_stroke_element,
-    parse_stroke_element_with_ph, pattern_bitboard_8x8, sample_pattern_bit, ArrowEndKind,
-    ArrowEndSize, ArrowShape, Bevel3DSpec, BlipColorEffects, BlipFillSpec, BlipTileSpec,
-    CompoundLineKind, CropRectPct, DashPreset, ExtraShapeEffects, FillStyle, GlowSpec,
-    GradientKind, GradientStop, InnerShadowSpec, OuterShadowSpec, RectAlign, ReflectionSpec,
-    StrokeStyle, TileFlipMode, ALL_54_PRESET_PATTERNS,
+    parse_extra_shape_effects, parse_fill_from_container, parse_outer_shadow, parse_stroke_element,
+    pattern_bitboard_8x8, sample_pattern_bit, ArrowEndKind, ArrowEndSize, ArrowShape, Bevel3DSpec,
+    BlipColorEffects, BlipFillSpec, BlipTileSpec, CompoundLineKind, CropRectPct, DashPreset,
+    ExtraShapeEffects, FillStyle, GlowSpec, GradientKind, GradientStop, InnerShadowSpec,
+    OuterShadowSpec, RectAlign, ReflectionSpec, StrokeStyle, TileFlipMode, ALL_54_PRESET_PATTERNS,
 };
+use fills_strokes::{parse_single_fill_element_with_ph, parse_stroke_element_with_ph};
 pub use numfmt::{
     excel_serial_to_ymd_hms, format_general_number, FormattedNumber, NumFmtFormatter,
 };
@@ -1324,7 +1322,12 @@ pub fn parse_leaf_shape(
     if let Some(tb) = el.find_child("txBody") {
         prop_mask.set(PropMask::TEXT);
         if let Some(bp) = tb.find_child("bodyPr") {
-            if !bp.attrs.is_empty() || bp.child_elements().next().is_some() {
+            let has_effective_attr = bp.attrs.iter().any(|(k, v)| {
+                !(k == "rtlCol" && (v == "0" || v == "false"))
+                    && !(k == "compatLnSpc" && (v == "1" || v == "true"))
+                    && !(k == "fromWordArt" && (v == "0" || v == "false"))
+            });
+            if has_effective_attr || bp.child_elements().next().is_some() {
                 body_props = Some(TextBodyProps::from_xml(Some(bp)));
             }
         }
@@ -1522,15 +1525,45 @@ pub fn parse_non_placeholder_template_nodes(
     out
 }
 
+fn placeholder_type_family(ph_type: &str) -> u8 {
+    match ph_type {
+        "title" | "ctrTitle" => 1,
+        "body" | "obj" | "subTitle" | "pic" | "tbl" | "chart" | "dgm" | "media" | "clipArt" => 2,
+        "dt" => 3,
+        "ftr" => 4,
+        "sldNum" => 5,
+        "hdr" => 6,
+        _ => 0,
+    }
+}
+
+fn placeholder_types_compatible(needle_type: Option<&str>, cand_type: Option<&str>) -> bool {
+    match (needle_type, cand_type) {
+        (Some(nt), Some(ct)) => {
+            nt == ct || {
+                let nf = placeholder_type_family(nt);
+                let cf = placeholder_type_family(ct);
+                nf != 0 && nf == cf
+            }
+        }
+        // An untyped slide placeholder (`<p:ph idx="1"/>`) represents a body/content slot,
+        // so it must not inherit from date/footer/slide-number/header/title master slots.
+        (None, Some(ct)) => !matches!(ct, "dt" | "ftr" | "sldNum" | "hdr" | "title" | "ctrTitle"),
+        _ => true,
+    }
+}
+
 pub fn match_placeholder<'a>(
     needle: &PlaceholderRef,
     candidates: &'a [RawShapeStyle],
 ) -> Option<&'a RawShapeStyle> {
     if let Some(idx) = needle.idx {
-        if let Some(hit) = candidates
-            .iter()
-            .find(|c| c.placeholder.as_ref().and_then(|p| p.idx) == Some(idx))
-        {
+        if let Some(hit) = candidates.iter().find(|c| {
+            c.placeholder.as_ref().is_some_and(|p| {
+                p.idx == Some(idx)
+                    && placeholder_types_compatible(needle.ph_type.as_deref(), p.ph_type.as_deref())
+            })
+        }) {
             return Some(hit);
         }
     }
@@ -1543,6 +1576,7 @@ pub fn match_placeholder<'a>(
                     ck == kind
                         || (kind == "ctrTitle" && ck == "title")
                         || (kind == "subTitle" && ck == "body")
+                        || (placeholder_type_family(kind) == 2 && ck == "body")
                 })
         }) {
             return Some(hit);

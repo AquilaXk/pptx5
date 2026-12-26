@@ -284,10 +284,10 @@ pub fn compile_shape_text_layout(
                 let auto_rtl = paragraph_has_strong_rtl(p.runs.iter().flat_map(|r| r.text.chars()));
                 if auto_rtl {
                     ps.rtl = true;
+                    if !p.p_style.p_mask.has(ParaPropMask::ALIGN) {
+                        ps.align = TextAlign::Right;
+                    }
                 }
-            }
-            if ps.rtl && !p.p_style.p_mask.has(ParaPropMask::ALIGN) {
-                ps.align = TextAlign::Right;
             }
             let is_pure_math = !p.runs.is_empty()
                 && p.runs
@@ -1081,10 +1081,12 @@ fn wrap_paragraph_tokens(
             max_asc = 0.0;
             max_desc = 0.0;
             max_natural = 0.0;
+            let mut has_math = false;
             for t in &slice_toks {
                 content_w += t.advance_emu;
                 max_sz = max_sz.max(t.font_size_emu);
                 let (a, d, g) = if let Some(ref mb) = t.math_box {
+                    has_math = true;
                     (mb.ascent_emu, mb.descent_emu, t.font_size_emu * 0.10)
                 } else {
                     (
@@ -1096,6 +1098,14 @@ fn wrap_paragraph_tokens(
                 max_asc = max_asc.max(a);
                 max_desc = max_desc.max(d);
                 max_natural = max_natural.max(a + d + g);
+            }
+            if !has_math && max_sz > 177_800.0 {
+                let ratio = max_natural / max_sz;
+                if (1.14..=1.26).contains(&ratio) {
+                    max_natural = max_sz * 1.20;
+                    max_asc = max_sz * 0.995;
+                    max_desc = max_sz * 0.205;
+                }
             }
         }
 

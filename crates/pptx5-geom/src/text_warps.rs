@@ -951,7 +951,7 @@ pub fn evaluate_dual_envelope(spec: TextWarpSpec, u_in: f64) -> ((f64, f64), (f6
 }
 
 /// Evaluates a polar-path warp point `(x, y)` in pixel space for normalized `(u, v)`.
-pub fn evaluate_polar_warp_point(
+pub(crate) fn evaluate_polar_warp_point(
     spec: TextWarpSpec,
     u_in: f64,
     v_in: f64,

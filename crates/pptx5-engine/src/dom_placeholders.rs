@@ -118,13 +118,33 @@ pub struct SlidePlaceholderInfo {
     pub current_text: String,
 }
 
+fn slot_type_compatible(ph_type: &str, cand_type: &str) -> bool {
+    if cand_type.eq_ignore_ascii_case(ph_type) {
+        return true;
+    }
+    let fam = |t: &str| match t {
+        "title" | "ctrTitle" => 1u8,
+        "body" | "obj" | "subTitle" | "pic" | "tbl" | "chart" | "dgm" | "media" | "clipArt" => 2,
+        "dt" => 3,
+        "ftr" => 4,
+        "sldNum" => 5,
+        "hdr" => 6,
+        _ => 0,
+    };
+    let f1 = fam(ph_type);
+    f1 != 0 && f1 == fam(cand_type)
+}
+
 fn match_inherited_slot<'a>(
     slots: &'a [LayoutPlaceholderSlot],
     ph_type: &str,
     ph_idx: u32,
 ) -> Option<&'a LayoutPlaceholderSlot> {
     if ph_idx > 0 {
-        if let Some(exact_idx) = slots.iter().find(|s| s.ph_idx == ph_idx) {
+        if let Some(exact_idx) = slots
+            .iter()
+            .find(|s| s.ph_idx == ph_idx && slot_type_compatible(ph_type, &s.ph_type))
+        {
             return Some(exact_idx);
         }
     }

@@ -829,7 +829,7 @@ fn find_svg_blip_rel_id(blip: &XmlElement) -> Option<String> {
 }
 
 /// Parses a single fill element (`solidFill`, `gradFill`, `blipFill`, `pattFill`, `noFill`, `grpFill`) with placeholder color substitution.
-pub fn parse_single_fill_element_with_ph(
+pub(crate) fn parse_single_fill_element_with_ph(
     el: &XmlElement,
     theme: &ThemePalette,
     color_map: &BTreeMap<String, String>,
@@ -1012,11 +1012,11 @@ pub fn parse_single_fill_element_with_ph(
             if let Some(dt) = blip.find_child("duotone") {
                 let mut cols = Vec::new();
                 for ch in dt.child_elements() {
-                    let wrap = XmlElement {
-                        name: "wrap".to_string(),
-                        attrs: Vec::new(),
-                        children: vec![pptx5_xml::XmlNode::Element(ch.clone())],
-                    };
+                    let wrap = XmlElement::from_parts(
+                        "wrap",
+                        Vec::new(),
+                        vec![pptx5_xml::XmlNode::Element(ch.clone())],
+                    );
                     if let Some((c, _)) = resolve_color_with_ph(&wrap, theme, color_map, ph_color) {
                         cols.push(c);
                     }
@@ -1048,7 +1048,7 @@ pub fn parse_single_fill_element_with_ph(
 }
 
 /// Finds and parses the first DrawingML fill child inside a container element with placeholder color substitution.
-pub fn parse_fill_from_container_with_ph(
+pub(crate) fn parse_fill_from_container_with_ph(
     container: &XmlElement,
     theme: &ThemePalette,
     color_map: &BTreeMap<String, String>,
@@ -1082,7 +1082,7 @@ pub fn parse_fill_from_container(
 }
 
 /// Parses an `a:ln` outline element with optional placeholder color substitution.
-pub fn parse_stroke_element_with_ph(
+pub(crate) fn parse_stroke_element_with_ph(
     ln: &XmlElement,
     theme: &ThemePalette,
     color_map: &BTreeMap<String, String>,

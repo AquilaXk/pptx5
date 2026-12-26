@@ -5,9 +5,9 @@
 use pptx5::engine::{
     build_sample_presentation, diff_presentations, explain_slide_cost_plan, inspect_presentation,
     validate_presentation, EditCommand, Emu, IncrementalSlideEditor, OptimizationProfile,
-    PresentationSession, Projection, RgbColor, ShapePatchBuilder,
+    PresentationSession, PresetId, Projection, RgbColor, ShapePatchBuilder,
 };
-use pptx5::model::{AabbEmu, PackedRgba};
+use pptx5::model::{AabbEmu, PackedRgba, ShapeFlags};
 use pptx5::opc::{audit_opc_package, ArchiveLimits, OpcPackage};
 use pptx5::raster::swar_blend::{blend_premul_span_swar_2x, PremulRgba};
 use pptx5::raster::{compare_raster_surfaces, decode_png_rgba, encode_png_rgba, RasterSurface};
@@ -67,6 +67,7 @@ fn print_help() {
            export-odp <in.pptx> <out.odp>\n  \
            export-pdf <in.pptx> <out.pdf>\n  \
            roundtrip <in.pptx> <out.pptx> <slide0.svg>\n  \
+           edit-roundtrip <in.pptx> <out.pptx> [marker]\n  \
            bench [<in.pptx>] [iterations] [--json]\n  \
            bench_table <in.pptx> [iterations]\n  \
            bench_chart <in.pptx> [iterations]\n  \
@@ -933,6 +934,129 @@ fn main() {
                 "ROUNDTRIP_OK pptx_bytes={} svg_bytes={}",
                 out_bytes.len(),
                 svg.len()
+            );
+        }
+        "edit-roundtrip" => {
+            if args.len() < 4 {
+                exit_err("usage: pptx5_cli edit-roundtrip <in.pptx> <out.pptx> [marker]");
+            }
+            let marker = args.get(4).map(String::as_str).unwrap_or("PPTX5_POST_EDIT");
+            let mut session = open_session(&args[2]);
+            let orig_slides = session.slide_count();
+            let s0 = session
+                .resolve_slide(0)
+                .unwrap_or_else(|e| exit_err(&format!("resolve slide 0 failed: {}", e)));
+
+            // Pick a real non-template slide shape to edit text, move, and recolor.
+            let target_shape = s0
+                .nodes
+                .iter()
+                .find(|n| {
+                    !n.flags.has(ShapeFlags::IS_TEMPLATE_BG)
+                        && n.table.is_none()
+                        && n.chart.is_none()
+                        && !n.flags.has(ShapeFlags::IS_PIC)
+                        && n.id < 0x8000_0000
+                        && !n.paragraphs.is_empty()
+                })
+                .or_else(|| {
+                    s0.nodes.iter().find(|n| {
+                        !n.flags.has(ShapeFlags::IS_TEMPLATE_BG)
+                            && n.table.is_none()
+                            && n.chart.is_none()
+                            && n.id < 0x8000_0000
+                    })
+                });
+            if let Some(sh) = target_shape {
+                let mut existing_txt = String::new();
+                for p in &sh.paragraphs {
+                    for r in &p.runs {
+                        existing_txt.push_str(&r.text);
+                    }
+                }
+                let updated_txt = if existing_txt.trim().is_empty() {
+                    format!("{}_EDITED", marker)
+                } else {
+                    format!("{} {}_EDITED", existing_txt.trim(), marker)
+                };
+                let _ = session.apply(EditCommand::SetShapeText {
+                    slide_index: 0,
+                    shape_id: sh.id,
+                    text: updated_txt,
+                });
+                let _ = session.apply(EditCommand::MoveShape {
+                    slide_index: 0,
+                    shape_id: sh.id,
+                    x: Emu((sh.local_xfrm.x.0 + 91_440).max(0)),
+                    y: Emu((sh.local_xfrm.y.0 + 45_720).max(0)),
+                });
+                let _ = session.apply(EditCommand::SetShapeSolidFill {
+                    slide_index: 0,
+                    shape_id: sh.id,
+                    color: RgbColor {
+                        r: 235,
+                        g: 245,
+                        b: 255,
+                    },
+                });
+            }
+
+            let added_shape_text = format!("{}_ADDED_SHAPE", marker);
+            session
+                .add_preset_shape(
+                    0,
+                    PresetId::from_name("roundRect").unwrap_or(PresetId::RECT),
+                    Emu(457_200),
+                    Emu(5_800_000),
+                    Emu(4_572_000),
+                    Emu(685_800),
+                    Some(RgbColor {
+                        r: 30,
+                        g: 136,
+                        b: 229,
+                    }),
+                    Some(&added_shape_text),
+                )
+                .unwrap_or_else(|e| {
+                    exit_err(&format!("add_preset_shape on slide 0 failed: {}", e))
+                });
+
+            let new_slide_idx = session
+                .add_slide(1)
+                .or_else(|_| session.duplicate_slide(0))
+                .unwrap_or_else(|e| exit_err(&format!("add_slide failed: {}", e)));
+            let added_slide_text = format!("{}_ADDED_SLIDE", marker);
+            session
+                .add_preset_shape(
+                    new_slide_idx,
+                    PresetId::RECT,
+                    Emu(914_400),
+                    Emu(1_828_800),
+                    Emu(7_315_200),
+                    Emu(1_371_600),
+                    Some(RgbColor {
+                        r: 46,
+                        g: 125,
+                        b: 50,
+                    }),
+                    Some(&added_slide_text),
+                )
+                .unwrap_or_else(|e| {
+                    exit_err(&format!("add_preset_shape on new slide failed: {}", e))
+                });
+
+            let new_slides = session.slide_count();
+            let out_bytes = session
+                .export_pptx()
+                .unwrap_or_else(|e| exit_err(&format!("export edited pptx failed: {}", e)));
+            fs::write(&args[3], &out_bytes)
+                .unwrap_or_else(|e| exit_err(&format!("write edited pptx failed: {}", e)));
+            println!(
+                "EDIT_ROUNDTRIP_OK orig_slides={} new_slides={} bytes={} marker={}",
+                orig_slides,
+                new_slides,
+                out_bytes.len(),
+                marker
             );
         }
         other => {

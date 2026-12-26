@@ -871,6 +871,8 @@ pub fn compile_chart_node(
                         ..
                     } | PlotKind::Area {
                         grouping: BarGrouping::PercentStacked,
+                    } | PlotKind::Area3D {
+                        grouping: BarGrouping::PercentStacked,
                     } | PlotKind::Line {
                         grouping: BarGrouping::PercentStacked,
                     }
@@ -904,10 +906,20 @@ pub fn compile_chart_node(
             wf * 0.975
         };
         let mut top = if has_title { hf * 0.174 } else { hf * 0.021 };
+        let cat_ax_deleted = !is_pie
+            && !is_radar
+            && !is_treemap_or_funnel
+            && !is_surface
+            && model
+                .axes
+                .iter()
+                .any(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS) && a.flags.has(AxisFlags::DELETED));
         let mut bottom = if is_pie || is_radar || is_treemap_or_funnel || is_surface {
             hf * 0.95
         } else if has_data_table {
             hf * 0.68
+        } else if cat_ax_deleted {
+            hf * 0.96
         } else {
             hf * 0.898
         };

@@ -186,7 +186,7 @@ pub fn swar_skip_ws(haystack: &[u8], start: usize) -> usize {
 
 /// SWAR scan for the end of an XML tag/attribute name (stops at whitespace, `=`, `/`, `>`, `?`).
 #[inline]
-pub fn swar_scan_name_end(haystack: &[u8], start: usize) -> usize {
+pub(crate) fn swar_scan_name_end(haystack: &[u8], start: usize) -> usize {
     let len = haystack.len();
     let mut i = start;
     let p_sp = splat_byte(b' ');

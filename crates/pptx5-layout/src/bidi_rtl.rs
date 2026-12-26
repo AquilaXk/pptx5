@@ -118,7 +118,74 @@ pub fn compute_visual_bidi_order(chars: &[char], base_rtl: bool) -> Vec<(usize, 
         }
     }
 
+    // UAX #9 Rule N0 (Paired Bracket Algorithm): resolve paired brackets `()`, `[]`, `{}`
+    // to the strong direction enclosed inside the pair when present, preventing closing
+    // brackets of an embedded LTR phrase in an RTL paragraph from flipping to RTL.
+    let mut bracket_stack: Vec<(usize, char)> = Vec::new();
+    let mut bracket_pairs: Vec<(usize, usize)> = Vec::new();
+    for (idx, &ch) in chars.iter().enumerate() {
+        if matches!(ch, '(' | '[' | '{') {
+            if bracket_stack.len() < 64 {
+                bracket_stack.push((idx, ch));
+            }
+        } else if matches!(ch, ')' | ']' | '}') {
+            let expected_open = match ch {
+                ')' => '(',
+                ']' => '[',
+                '}' => '{',
+                _ => '\0',
+            };
+            if let Some(pos) = bracket_stack
+                .iter()
+                .rposition(|&(_, open_ch)| open_ch == expected_open)
+            {
+                let (open_idx, _) = bracket_stack[pos];
+                bracket_stack.truncate(pos);
+                bracket_pairs.push((open_idx, idx));
+            }
+        }
+    }
+    bracket_pairs.sort_by_key(|&(o, _)| o);
     let base_dir = if base_rtl { BidiClass::R } else { BidiClass::L };
+    let opp_dir = if base_rtl { BidiClass::L } else { BidiClass::R };
+    for &(open_idx, close_idx) in &bracket_pairs {
+        let mut has_base = false;
+        let mut has_opp = false;
+        for &c in &classes[(open_idx + 1)..close_idx] {
+            let eff = match c {
+                BidiClass::R => Some(BidiClass::R),
+                BidiClass::L | BidiClass::En => Some(BidiClass::L),
+                _ => None,
+            };
+            if eff == Some(base_dir) {
+                has_base = true;
+            } else if eff == Some(opp_dir) {
+                has_opp = true;
+            }
+        }
+        if has_base {
+            classes[open_idx] = base_dir;
+            classes[close_idx] = base_dir;
+        } else if has_opp {
+            let ctx_dir = classes[..open_idx]
+                .iter()
+                .rev()
+                .find_map(|&c| match c {
+                    BidiClass::R => Some(BidiClass::R),
+                    BidiClass::L | BidiClass::En => Some(BidiClass::L),
+                    _ => None,
+                })
+                .unwrap_or(base_dir);
+            let chosen = if ctx_dir == opp_dir {
+                opp_dir
+            } else {
+                base_dir
+            };
+            classes[open_idx] = chosen;
+            classes[close_idx] = chosen;
+        }
+    }
+
     let mut i = 0usize;
     while i < n {
         if classes[i] == BidiClass::Neutral {

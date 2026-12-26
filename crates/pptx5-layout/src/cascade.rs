@@ -2,8 +2,8 @@
 
 use pptx5_model::{
     BulletMode, BulletSizeSpec, CapsKind, Emu, FillStyle, MasterTextStyles, NineLevelStyleSheet,
-    ParagraphModel, RawShapeStyle, RgbColor, RunPropMask, RunStylePatch, StrikeKind, StrokeStyle,
-    TextAlign, TextSpacing, UnderlineKind,
+    ParaPropMask, ParagraphModel, RawShapeStyle, RgbColor, RunPropMask, RunStylePatch, StrikeKind,
+    StrokeStyle, TextAlign, TextSpacing, UnderlineKind,
 };
 use std::collections::BTreeMap;
 
@@ -160,9 +160,15 @@ impl<'a> TextStyleCascade<'a> {
             merged.def_rpr.mask.set(RunPropMask::COLOR);
         }
 
+        let resolved_align = if merged.rtl && !merged.p_mask.has(ParaPropMask::ALIGN) {
+            TextAlign::Right
+        } else {
+            merged.align
+        };
+
         ResolvedParaStyle {
             level: lvl,
-            align: merged.align,
+            align: resolved_align,
             mar_l: merged.mar_l,
             mar_r: merged.mar_r,
             indent: merged.indent,

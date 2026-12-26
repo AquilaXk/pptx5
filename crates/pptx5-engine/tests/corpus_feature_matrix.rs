@@ -298,7 +298,8 @@ fn uncached_smartart_solver_matches_cached_drawing_pixel_similarity_and_layout_o
         max_total_uncompressed_bytes: 128 * 1024 * 1024,
     };
 
-    // Real upstream SmartArt decks covering List/Grid, Venn, OrgChart Hierarchy, and Hexagon families.
+    // Real upstream SmartArt decks covering HierarchyOrgChart, CycleOrbit, RadialHub,
+    // ChevronProcess, MatrixQuadrant, PyramidStack, VennOverlap, and VerticalList families.
     // (rel_path, slide_idx, min_ssim, min_ink_iou_pm1_pct, min_bbox_iou_pct)
     let cases: &[(&str, usize, f64, f64, f64)] = &[
         (
@@ -335,6 +336,41 @@ fn uncached_smartart_solver_matches_cached_drawing_pixel_similarity_and_layout_o
             0.55,
             45.0,
             50.0,
+        ),
+        (
+            "tests/fixtures/upstream_samples/PPTXjs/Sample_12.pptx",
+            10,
+            0.78,
+            75.0,
+            80.0,
+        ),
+        (
+            "tests/fixtures/upstream_samples/apache-poi/test-data__integration__stress022.pptx",
+            1,
+            0.60,
+            60.0,
+            75.0,
+        ),
+        (
+            "tests/fixtures/upstream_samples/apache-poi/test-data__integration__stress022.pptx",
+            2,
+            0.50,
+            50.0,
+            75.0,
+        ),
+        (
+            "tests/fixtures/upstream_samples/apache-poi/test-data__integration__stress022.pptx",
+            3,
+            0.65,
+            50.0,
+            75.0,
+        ),
+        (
+            "tests/fixtures/upstream_samples/python-pptx/shp-shapes.pptx",
+            0,
+            0.85,
+            55.0,
+            85.0,
         ),
     ];
 
@@ -458,4 +494,163 @@ fn chart_xml_parses_up_down_bars_hi_low_lines_and_drop_lines() {
     assert_eq!(udb.gap_width_pct, 140);
     assert!(udb.up_fill.is_some());
     assert!(udb.down_fill.is_some());
+}
+
+#[test]
+fn all_11_smartart_families_solve_and_render_non_blank_uncached() {
+    use pptx5_layout::{
+        solve_smartart_layout, DiagramColorCycleMode, SmartArtFamily, SmartArtInputNode,
+    };
+    let all_families = [
+        SmartArtFamily::HierarchyOrgChart,
+        SmartArtFamily::CycleOrbit,
+        SmartArtFamily::RadialHub,
+        SmartArtFamily::ChevronProcess,
+        SmartArtFamily::BendingSnakeProcess,
+        SmartArtFamily::MatrixQuadrant,
+        SmartArtFamily::PyramidStack,
+        SmartArtFamily::FunnelStack,
+        SmartArtFamily::VennOverlap,
+        SmartArtFamily::TimelineSpine,
+        SmartArtFamily::VerticalList,
+    ];
+    let palette = [
+        pptx5_model::RgbColor {
+            r: 68,
+            g: 114,
+            b: 196,
+        },
+        pptx5_model::RgbColor {
+            r: 237,
+            g: 125,
+            b: 49,
+        },
+        pptx5_model::RgbColor {
+            r: 165,
+            g: 165,
+            b: 165,
+        },
+        pptx5_model::RgbColor {
+            r: 255,
+            g: 192,
+            b: 0,
+        },
+    ];
+    let roots = vec![
+        SmartArtInputNode::leaf("n1", "Alpha").with_children(vec![
+            SmartArtInputNode::leaf("n1a", "Sub A"),
+            SmartArtInputNode::leaf("n1b", "Sub B"),
+        ]),
+        SmartArtInputNode::leaf("n2", "Beta"),
+        SmartArtInputNode::leaf("n3", "Gamma"),
+        SmartArtInputNode::leaf("n4", "Delta"),
+    ];
+    for fam in all_families {
+        let placed = solve_smartart_layout(
+            fam,
+            &roots,
+            7_315_200,
+            5_029_200,
+            &palette,
+            DiagramColorCycleMode::Cycle,
+        );
+        assert!(
+            placed.len() >= 4,
+            "SmartArt family {fam:?} emitted fewer than 4 shapes ({})",
+            placed.len()
+        );
+        for sh in &placed {
+            assert!(
+                sh.xfrm.cx.0 > 0 && sh.xfrm.cy.0 > 0,
+                "SmartArt family {fam:?} emitted degenerate shape {:?}",
+                sh.node_id
+            );
+        }
+    }
+}
+
+#[test]
+fn round3_quality_regressions_placeholders_hyperlinks_rtl_and_area3d() {
+    // 1. Placeholder type compatibility: body idx=2 must NOT inherit master dt idx=2
+    let tree_xml = r#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:sp><p:nvSpPr><p:cNvPr id="4" name="Date"/><p:cNvSpPr/><p:nvPr><p:ph type="dt" idx="2"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="6000000"/><a:ext cx="2000000" cy="300000"/></a:xfrm></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="1600200"/><a:ext cx="8000000" cy="4000000"/></a:xfrm></p:spPr></p:sp></p:spTree>"#;
+    let theme = pptx5_model::ThemePalette::default();
+    let cmap = pptx5_model::default_ooxml_color_map();
+    let tree_doc = pptx5_xml::parse_xml(tree_xml).expect("spTree");
+    let raw_nodes = pptx5_model::parse_scene_tree_children(&tree_doc.root, &theme, &cmap);
+    let shapes: Vec<pptx5_model::RawShapeStyle> = raw_nodes
+        .into_iter()
+        .filter_map(|n| match n {
+            pptx5_model::RawSceneNode::Leaf(s) => Some(*s),
+            _ => None,
+        })
+        .collect();
+    let needle = pptx5_model::PlaceholderRef {
+        ph_type: Some("body".to_string()),
+        idx: Some(2),
+    };
+    let matched = pptx5_model::match_placeholder(&needle, &shapes).expect("matched");
+    assert_eq!(matched.name, "Body");
+
+    // 2. UAX #9 paired bracket preservation in RTL paragraph
+    let chars: Vec<char> = "Postulate (Axiom)?".chars().collect();
+    let order = pptx5_layout::compute_visual_bidi_order(&chars, true);
+    let vis: String = order
+        .into_iter()
+        .map(|(i, m)| {
+            if m {
+                pptx5_layout::mirror_rtl_bracket(chars[i])
+            } else {
+                chars[i]
+            }
+        })
+        .collect();
+    assert_eq!(vis, "?Postulate (Axiom)");
+
+    // 3. ChartML Area3D percentStacked + hidden dateAx + empty category
+    let chart_xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:area3DChart><c:grouping val="percentStacked"/><c:ser><c:idx val="0"/><c:order val="0"/><c:cat><c:strRef><c:strCache><c:ptCount val="3"/><c:pt idx="0"><c:v>A</c:v></c:pt><c:pt idx="2"><c:v>C</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numLit><c:ptCount val="3"/><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt><c:pt idx="2"><c:v>30</c:v></c:pt></c:numLit></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:area3DChart><c:dateAx><c:axId val="1"/><c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="none"/><c:tickLblPos val="none"/></c:dateAx><c:valAx><c:axId val="2"/><c:delete val="0"/><c:axPos val="l"/></c:valAx></c:plotArea></c:chart></c:chartSpace>"#;
+    let cdoc = pptx5_xml::parse_xml(chart_xml).expect("chart xml");
+    let cmodel =
+        pptx5_model::parse_chart_space_xml(&cdoc.root, &theme, &cmap).expect("chart model");
+    assert!(cmodel.axes[0].flags.has(pptx5_model::AxisFlags::DELETED));
+    assert_eq!(
+        cmodel
+            .arena
+            .categories_of(cmodel.plots[0].series[0].cat_slice),
+        &["A", "", "C"]
+    );
+
+    // 4. Post-edit roundtrip persistence (edit text + move + fill + add shape + add slide)
+    let mut sess = pptx5_engine::build_sample_presentation().expect("sample");
+    let orig_n = sess.slide_count();
+    let s0 = sess.resolve_slide(0).expect("s0");
+    let sid = s0.nodes[0].id;
+    sess.apply(pptx5_engine::EditCommand::SetShapeText {
+        slide_index: 0,
+        shape_id: sid,
+        text: "Round3 PostEdit Title".to_string(),
+    })
+    .expect("set text");
+    let added_slide = sess.add_slide(1).expect("add slide");
+    sess.add_preset_shape(
+        added_slide,
+        pptx5_engine::PresetId::RECT,
+        pptx5_model::Emu(914_400),
+        pptx5_model::Emu(914_400),
+        pptx5_model::Emu(3_657_600),
+        pptx5_model::Emu(914_400),
+        Some(pptx5_model::RgbColor {
+            r: 46,
+            g: 125,
+            b: 50,
+        }),
+        Some("Round3 Added Slide Marker"),
+    )
+    .expect("add shape");
+    let exported = sess.export_pptx().expect("export");
+    let reopened = PresentationSession::open(&exported, ArchiveLimits::default()).expect("reopen");
+    assert_eq!(reopened.slide_count(), orig_n + 1);
+    assert!(validate_presentation(&reopened).expect("validate").valid);
+    let md = pptx5_engine::export_presentation_markdown_outline(&reopened).expect("md");
+    assert!(md.contains("Round3 PostEdit Title"));
+    assert!(md.contains("Round3 Added Slide Marker"));
 }

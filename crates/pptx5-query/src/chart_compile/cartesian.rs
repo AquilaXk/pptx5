@@ -43,7 +43,12 @@ pub(super) fn render_cartesian_plots(
             PlotKind::Bar {
                 grouping: BarGrouping::PercentStacked,
                 ..
+            } | PlotKind::Bar3D {
+                grouping: BarGrouping::PercentStacked,
+                ..
             } | PlotKind::Area {
+                grouping: BarGrouping::PercentStacked
+            } | PlotKind::Area3D {
                 grouping: BarGrouping::PercentStacked
             } | PlotKind::Line {
                 grouping: BarGrouping::PercentStacked
@@ -133,7 +138,17 @@ pub(super) fn render_cartesian_plots(
                 grouping: BarGrouping::PercentStacked,
                 ..
             }
+            | PlotKind::Bar3D {
+                grouping: BarGrouping::PercentStacked,
+                ..
+            }
             | PlotKind::Area {
+                grouping: BarGrouping::PercentStacked,
+            }
+            | PlotKind::Area3D {
+                grouping: BarGrouping::PercentStacked,
+            }
+            | PlotKind::Line {
                 grouping: BarGrouping::PercentStacked,
             } => {
                 *target_min = target_min.min(0.0);
@@ -143,7 +158,14 @@ pub(super) fn render_cartesian_plots(
                 grouping: BarGrouping::Stacked,
                 ..
             }
+            | PlotKind::Bar3D {
+                grouping: BarGrouping::Stacked,
+                ..
+            }
             | PlotKind::Area {
+                grouping: BarGrouping::Stacked,
+            }
+            | PlotKind::Area3D {
                 grouping: BarGrouping::Stacked,
             }
             | PlotKind::Line {
@@ -517,7 +539,12 @@ pub(super) fn render_cartesian_plots(
                     );
                 }
             }
-        } else if max_cats > 0 {
+        } else if max_cats > 0
+            && !model
+                .axes
+                .iter()
+                .any(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS) && a.flags.has(AxisFlags::DELETED))
+        {
             let is_area_std = matches!(first_kind, PlotKind::Area { .. } | PlotKind::Area3D { .. })
                 && !y_val_ax.is_some_and(|ax| ax.flags.has(AxisFlags::CROSS_BETWEEN_BETWEEN));
             let slot_w = pw / (max_cats as f64);
@@ -545,30 +572,32 @@ pub(super) fn render_cartesian_plots(
                     );
                 }
                 if need_text && ci % label_stride == 0 {
-                    let lbl = primary_cats
-                        .get(ci)
-                        .filter(|s| !s.is_empty())
-                        .cloned()
-                        .unwrap_or_else(|| format!("{}", ci + 1));
-                    let cx = if is_area_std && max_cats > 1 {
-                        px0 + (ci as f64) * area_step_w
+                    let lbl = if primary_cats.is_empty() {
+                        format!("{}", ci + 1)
                     } else {
-                        px0 + (ci as f64 + 0.5) * slot_w
+                        primary_cats.get(ci).cloned().unwrap_or_default()
                     };
-                    let lw = (slot_w * (label_stride as f64)).max(240_000.0) as i64;
-                    emit_chart_label(
-                        prims,
-                        &lbl,
-                        [
-                            (cx as i64) - lw / 2,
-                            (py0 + ph + 40_000.0) as i64,
-                            lw,
-                            ((label_font_100pt as i64) * 180).max(155_000),
-                        ],
-                        (label_font_100pt, false, dk1),
-                        (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
-                        (text_ctx, arena, glyph_cse, explain),
-                    );
+                    if !lbl.is_empty() {
+                        let cx = if is_area_std && max_cats > 1 {
+                            px0 + (ci as f64) * area_step_w
+                        } else {
+                            px0 + (ci as f64 + 0.5) * slot_w
+                        };
+                        let lw = (slot_w * (label_stride as f64)).max(240_000.0) as i64;
+                        emit_chart_label(
+                            prims,
+                            &lbl,
+                            [
+                                (cx as i64) - lw / 2,
+                                (py0 + ph + 40_000.0) as i64,
+                                lw,
+                                ((label_font_100pt as i64) * 180).max(155_000),
+                            ],
+                            (label_font_100pt, false, dk1),
+                            (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
+                            (text_ctx, arena, glyph_cse, explain),
+                        );
+                    }
                 }
             }
         }
@@ -820,7 +849,8 @@ pub(super) fn render_cartesian_plots(
                     global_ser_offset += pg.series.len();
                     continue;
                 }
-                let is_mid_cat = false;
+                let is_mid_cat =
+                    !y_val_ax.is_some_and(|ax| ax.flags.has(AxisFlags::CROSS_BETWEEN_BETWEEN));
                 let slot_w = pw / (max_cats as f64);
                 let step_w = pw / ((max_cats - 1) as f64);
                 let mut prev_stack = vec![0.0f64; max_cats];

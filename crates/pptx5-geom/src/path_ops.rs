@@ -72,7 +72,7 @@ impl Vec2 {
 
 /// Evaluates a quadratic Bezier at parameter `t in [0, 1]`.
 #[inline]
-pub fn eval_quad_bezier(p0: Vec2, p1: Vec2, p2: Vec2, t: f64) -> Vec2 {
+pub(crate) fn eval_quad_bezier(p0: Vec2, p1: Vec2, p2: Vec2, t: f64) -> Vec2 {
     let mt = 1.0 - t;
     Vec2::new(
         mt * mt * p0.x + 2.0 * mt * t * p1.x + t * t * p2.x,
@@ -82,7 +82,7 @@ pub fn eval_quad_bezier(p0: Vec2, p1: Vec2, p2: Vec2, t: f64) -> Vec2 {
 
 /// Evaluates a cubic Bezier at parameter `t in [0, 1]`.
 #[inline]
-pub fn eval_cubic_bezier(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: f64) -> Vec2 {
+pub(crate) fn eval_cubic_bezier(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: f64) -> Vec2 {
     let mt = 1.0 - t;
     let mt2 = mt * mt;
     let t2 = t * t;
@@ -134,7 +134,13 @@ pub fn flatten_cubic_adaptive(
 }
 
 /// Adaptive flatness tessellation of a quadratic Bezier into polyline vertices.
-pub fn flatten_quad_adaptive(p0: Vec2, p1: Vec2, p2: Vec2, tolerance: f64, out: &mut Vec<Vec2>) {
+pub(crate) fn flatten_quad_adaptive(
+    p0: Vec2,
+    p1: Vec2,
+    p2: Vec2,
+    tolerance: f64,
+    out: &mut Vec<Vec2>,
+) {
     let tol = tolerance.max(1e-3);
     let dx = p0.x - 2.0 * p1.x + p2.x;
     let dy = p0.y - 2.0 * p1.y + p2.y;
@@ -197,7 +203,7 @@ pub fn polygon_signed_area(pts: &[Vec2]) -> f64 {
 }
 
 /// Computes exact winding number of point `p` with respect to closed polygon `pts`.
-pub fn polygon_winding_number(p: Vec2, pts: &[Vec2]) -> i32 {
+pub(crate) fn polygon_winding_number(p: Vec2, pts: &[Vec2]) -> i32 {
     if pts.len() < 3 {
         return 0;
     }
@@ -229,7 +235,7 @@ pub fn point_in_polygon_evenodd(p: Vec2, pts: &[Vec2]) -> bool {
 }
 
 /// Minimum Euclidean distance from point `p` to line segment `a..b`.
-pub fn point_to_segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
+pub(crate) fn point_to_segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
     let ab = b.sub(a);
     let len2 = ab.dot(ab);
     if len2 <= 1e-12 {

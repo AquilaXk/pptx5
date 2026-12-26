@@ -555,6 +555,10 @@ impl RunStylePatch {
                 if let Some(hc_clr) = theme.resolve_slot("hlink", color_map) {
                     p.color = Some(hc_clr);
                     p.mask.set(RunPropMask::COLOR);
+                    if !p.mask.has(RunPropMask::TEXT_FILL) {
+                        p.text_fill = Some(FillStyle::solid_opaque(hc_clr));
+                        p.mask.set(RunPropMask::TEXT_FILL);
+                    }
                 }
             }
         }

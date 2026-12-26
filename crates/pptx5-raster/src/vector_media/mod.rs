@@ -14,8 +14,10 @@ use std::f64::consts::PI;
 
 mod emf;
 mod wmf;
-pub use emf::{decode_emf_rgba, decode_emf_rgba_sized};
-pub use wmf::{decode_wmf_rgba, decode_wmf_rgba_sized};
+pub use emf::decode_emf_rgba;
+pub(crate) use emf::decode_emf_rgba_sized;
+pub use wmf::decode_wmf_rgba;
+pub(crate) use wmf::decode_wmf_rgba_sized;
 
 #[derive(Clone, Copy)]
 struct SvgStyleState {

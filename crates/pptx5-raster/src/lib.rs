@@ -74,10 +74,7 @@ pub use swar_blend::{
     blend_pixel_op, blend_premul_span_swar_2x, composite_msaa4x4_span, dilate_tile_bitboard_1,
     iter_dirty_tile_scissors, BlendOp, ClipMaskRow, Msaa4x4Mask, PremulRgba,
 };
-pub use vector_media::{
-    decode_emf_rgba, decode_emf_rgba_sized, decode_svg_rgba, decode_svg_rgba_sized,
-    decode_wmf_rgba, decode_wmf_rgba_sized,
-};
+pub use vector_media::{decode_emf_rgba, decode_svg_rgba, decode_svg_rgba_sized, decode_wmf_rgba};
 pub use webgpu_batch::{compile_webgpu_batch, WebGpuBatchBuffer, WGSL_SLIDE_SHADER};
 
 use pptx5_geom::{FlattenedContour, SubpathShade};

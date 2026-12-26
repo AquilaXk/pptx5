@@ -4,6 +4,26 @@ All notable changes to `pptx5` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-26
+
+### Breaking Changes
+- **`XmlElement` Lexical Namespace Scope Field (`pptx5-xml`)**: Added private lexical namespace scope tracking to `pptx5_xml::XmlElement` so `matches_tag`, `find_child`, `find_children`, `find_child_mut`, `ensure_child_mut`, `attr`, and `effective_children` automatically resolve canonical OOXML prefixes and default `xmlns` bindings by namespace URI (use `XmlElement::new` or `XmlElement::from_parts` instead of struct literals).
+- **Public API Surface Reduction (`4,410 -> 4,392` items)**: Privatized 14 internal low-level helper functions to `pub(crate)` across `pptx5-xml` (`swar_scan_name_end`), `pptx5-geom` (`eval_cubic_bezier`, `eval_quad_bezier`, `flatten_quad_adaptive`, `point_to_segment_distance`, `polygon_winding_number`, `evaluate_polar_warp_point`), `pptx5-raster` (`decode_emf_rgba_sized`, `decode_wmf_rgba_sized`), and `pptx5-model` (`dilate_u16_to_u32`, `quantize_slide_coord`, `parse_single_fill_element_with_ph`, `parse_fill_from_container_with_ph`, `parse_stroke_element_with_ph`).
+
+### Added
+- **DOM-Wide Namespace-URI Resolution (`pptx5-xml`)**: Added `ns::uri_for_canonical_prefix`, `XmlElement::from_parts`, `XmlElement::ns_uri`, `XmlElement::matches_ns`, `XmlElement::find_children`, `XmlElement::find_child_uri`, `XmlElement::find_children_uri`, and `XmlElement::attr_uri`, upgrading all workspace parser `find_child`/`attr` call sites to namespace-URI-aware resolution and verified pixel-identical (`100.0% 0-LSB`) rendering after rewriting every prefix across full `.pptx` packages.
+- **Monotonic Visual Baseline Guard & Quality Queue**: Added `--allow-regression --reason "..."` monotonic enforcement to `scripts/visual_parity_slides.py --write-baseline` (refusing baseline drops or dropped slides by default) and committed `docs/QUALITY_QUEUE.md` tracking remaining `< 30% FG` slides with root causes.
+- **Post-Edit Export Roundtrip + LibreOffice Reopen Verification**: Added `pptx5_cli edit-roundtrip` and upgraded `scripts/verify_export_libreoffice.py` to verify real post-edit `.pptx` persistence (text edit, shape move, fill update, added shape, added slide) via headless `soffice` PDF conversion, `pdftotext` preserved + edited token extraction, and `pdftoppm` reopened visual parity (`SSIM >= 0.98`, `Ink IoU >= 95%`).
+- **All-11-Family SmartArt External Comparison**: Added `scripts/verify_smartart_11_families.py` (wired into `.github/workflows/regression.yml`) and expanded `crates/pptx5-engine/tests/corpus_feature_matrix.rs` to verify all 11 `SmartArtFamily` algorithms uncached against cached/LibreOffice references using SSIM, `±1px` Ink IoU, and BBox IoU floors.
+- **Non-Bypass SemVer Governance (`scripts/run_semver_checks.sh`)**: Forbids same-commit baseline bypass (`baseline == HEAD`), forbids in-place baseline SHA advances within the same `X.Y.Z` version, requires a non-empty `### Breaking Changes` section in `CHANGELOG.md` for breaking bumps or baseline advances, and always runs `cargo-semver-checks` against the prior release baseline (`0.8.0`).
+
+### Fixed
+- **OOXML Text Baseline & Line-Height Metrics**: Normalized standard single-spaced line advance (`1.20 * em`) and baseline offset (`0.995 * em`) for body/display text (`> 14pt`) while preserving native metrics for small `<= 14pt` footers, lifting 210-slide visual parity (`testComment.pptx#0` `25.75% -> 57.55%` FG, `layouts.pptx#0` `29.18% -> 57.16%` FG, `OverlappingRelations.pptx#0` `28.88% -> 53.54%` FG, `testPPT_custom_props.pptx#0` `24.50% -> 54.76%` FG).
+- **Placeholder Inheritance Type Compatibility & No-Op `bodyPr`**: Prevented `body`/`obj` placeholders with `idx="2"` from inheriting `dt`/`ftr`/`sldNum` master slots (`layouts.pptx#7` `16.55% -> 31.04%` FG) and ignored default-only `<a:bodyPr rtlCol="0"/>` elements so master vertical anchors (`anchor="ctr"`) inherit cleanly.
+- **Hyperlink Text Fill (`a:hlinkClick`)**: Populated `RunStylePatch::text_fill` alongside `color` with theme `hlink` color so hyperlinks render blue instead of inheriting paragraph black fill (`txt-text.pptx#0` `23.59% -> 29.20%` FG).
+- **RTL Explicit Alignment & UAX #9 Paired Bracket Algorithm**: Preserved explicit `algn="l"` cascaded with `rtl="1"` and added UAX #9 Rule N0 paired-bracket resolution in `bidi_rtl.rs` (`GeomLec1.pptx#7`).
+- **ChartML 3D Area/Bar Stacking, `midCat` Span, Hidden Date Axes & Empty Categories**: Included `PlotKind::Area3D` and `PlotKind::Bar3D` in stacked/percentStacked Y-axis scaling, enabled `c:crossBetween` `midCat` full-width span on Area charts, honored `tickLblPos="none"` + `majorTickMark="none"` on category/date axes, and preserved explicit empty category slots (`cht-chart-type.pptx#0` SSIM `0.6835 -> 0.7540`, `FG_w16` `30.98% -> 37.68%`).
+
 ## [0.8.0] - 2026-12-25
 
 ### Changed (Public API & SemVer Baseline Boundary)

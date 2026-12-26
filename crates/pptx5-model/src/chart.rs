@@ -1939,7 +1939,11 @@ pub fn parse_chart_space_xml(
                         aflags.set(AxisFlags::CROSS_BETWEEN_BETWEEN, true);
                     }
                 }
-                if child_val_bool(el, "delete", false) {
+                if child_val_bool(el, "delete", false)
+                    || (ln != "valAx"
+                        && child_val_str(el, "tickLblPos") == Some("none")
+                        && child_val_str(el, "majorTickMark") == Some("none"))
+                {
                     aflags.set(AxisFlags::DELETED, true);
                 }
                 let mut min = None;

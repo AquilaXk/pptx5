@@ -1342,11 +1342,11 @@ pub fn synthesize_predefined_table_style(
 use pptx5_xml::{XmlElement, XmlNode};
 
 fn make_xml_el(name: &str, attrs: Vec<(&str, String)>, children: Vec<XmlElement>) -> XmlElement {
-    XmlElement {
-        name: name.to_string(),
-        attrs: attrs.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
-        children: children.into_iter().map(XmlNode::Element).collect(),
-    }
+    XmlElement::from_parts(
+        name,
+        attrs.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        children.into_iter().map(XmlNode::Element).collect(),
+    )
 }
 
 fn serialize_srgb_fill_xml(fill: &FillStyle) -> Option<XmlElement> {

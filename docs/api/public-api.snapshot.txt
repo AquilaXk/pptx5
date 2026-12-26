@@ -1,6 +1,6 @@
 # pptx5 Public API Snapshot
 # Crates: 9 (pptx5, pptx5-engine, pptx5-geom, pptx5-layout, pptx5-model, pptx5-opc, pptx5-query, pptx5-raster, pptx5-xml)
-# Total public items: 4410
+# Total public items: 4392
 # Regenerate: python3 scripts/public_api_snapshot.py --update
 
 ## crate pptx5 (items: 55)
@@ -1547,7 +1547,7 @@ pub variant pptx5_engine::ZOrderMoveKind::BringToFront
 pub variant pptx5_engine::ZOrderMoveKind::SendBackward
 pub variant pptx5_engine::ZOrderMoveKind::SendToBack
 
-## crate pptx5-geom (items: 354)
+## crate pptx5-geom (items: 342)
 #[non_exhaustive] pub enum pptx5_geom::GeomError
 pub const fn pptx5_geom::SubpathFlags::even_odd_norm() -> Self
 pub const fn pptx5_geom::SubpathFlags::fill_only(shade: SubpathShade) -> Self
@@ -1735,22 +1735,16 @@ pub fn pptx5_geom::compile_preset_into_arena(preset: PresetId, width_emu: i64, h
 pub fn pptx5_geom::compile_warped_path_into_arena(arena: &mut crate::PathArena, src_ref: crate::ArenaPathRef, src_to_ink_fn: impl Fn(f64, f64) -> (f64, f64), ink_min_x: f64, ink_min_y: f64, ink_span_w: f64, ink_span_h: f64, spec: TextWarpSpec, frame_w: f64, frame_h: f64) -> crate::ArenaPathRef
 pub fn pptx5_geom::compute_geom_cse_key(preset: PresetId, width_emu: i64, height_emu: i64, adjustments: &[(String, i64)]) -> u64
 pub fn pptx5_geom::cubic_bezier_arc_length(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2) -> f64
-pub fn pptx5_geom::eval_cubic_bezier(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: f64) -> Vec2
-pub fn pptx5_geom::eval_quad_bezier(p0: Vec2, p1: Vec2, p2: Vec2, t: f64) -> Vec2
 pub fn pptx5_geom::evaluate_dual_envelope(spec: TextWarpSpec, u_in: f64) -> ((f64, f64), (f64, f64))
 pub fn pptx5_geom::evaluate_multiline_band_point(spec: TextWarpSpec, line_idx: usize, line_count: usize, u: f64, local_v: f64, frame_w: f64, frame_h: f64) -> (f64, f64)
-pub fn pptx5_geom::evaluate_polar_warp_point(spec: TextWarpSpec, u_in: f64, v_in: f64, frame_w: f64, frame_h: f64) -> (f64, f64)
 pub fn pptx5_geom::evaluate_warp_point(spec: TextWarpSpec, u: f64, v: f64, frame_w: f64, frame_h: f64) -> (f64, f64)
 pub fn pptx5_geom::expand_polyline_stroke(pts: &[Vec2], closed: bool, stroke_width: f64, cap: StrokeCapStyle, join: StrokeJoinStyle, miter_limit: f64) -> Vec<Vec2>
 pub fn pptx5_geom::extrude_and_shade_polygon_3d(poly: &[crate::path_ops::Vec2], extrusion_depth: f64, bevel_inset: f64, rot_x_deg: f64, rot_y_deg: f64, rot_z_deg: f64, fov_deg: f64, material: Material3D, light_dir: Vec3) -> Vec<ProjectedShadedTriangle>
 pub fn pptx5_geom::flatten_cubic_adaptive(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, tolerance: f64, out: &mut Vec<Vec2>)
-pub fn pptx5_geom::flatten_quad_adaptive(p0: Vec2, p1: Vec2, p2: Vec2, tolerance: f64, out: &mut Vec<Vec2>)
 pub fn pptx5_geom::measure_arena_path_metrics(arena: &crate::PathArena, path_ref: crate::ArenaPathRef) -> PathGeometryMetrics
 pub fn pptx5_geom::point_in_polygon_evenodd(p: Vec2, pts: &[Vec2]) -> bool
 pub fn pptx5_geom::point_in_polygon_nonzero(p: Vec2, pts: &[Vec2]) -> bool
-pub fn pptx5_geom::point_to_segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64
 pub fn pptx5_geom::polygon_signed_area(pts: &[Vec2]) -> f64
-pub fn pptx5_geom::polygon_winding_number(p: Vec2, pts: &[Vec2]) -> i32
 pub fn pptx5_geom::simplify_polyline_dp(pts: &[Vec2], epsilon: f64) -> Vec<Vec2>
 pub fn pptx5_geom::split_cubic_de_casteljau(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: f64) -> ([Vec2; 4], [Vec2; 4])
 pub fn pptx5_geom::triangulate_polygon_ear_clipping(poly: &[crate::path_ops::Vec2]) -> Vec<[usize; 3]>
@@ -1817,22 +1811,16 @@ pub use pptx5_geom::compile_custom_mapped_path_into_arena => text_warps::compile
 pub use pptx5_geom::compile_warped_path_into_arena => text_warps::compile_warped_path_into_arena
 pub use pptx5_geom::compute_geom_cse_key => preset_id::compute_geom_cse_key
 pub use pptx5_geom::cubic_bezier_arc_length => path_ops::cubic_bezier_arc_length
-pub use pptx5_geom::eval_cubic_bezier => path_ops::eval_cubic_bezier
-pub use pptx5_geom::eval_quad_bezier => path_ops::eval_quad_bezier
 pub use pptx5_geom::evaluate_dual_envelope => text_warps::evaluate_dual_envelope
 pub use pptx5_geom::evaluate_multiline_band_point => text_warps::evaluate_multiline_band_point
-pub use pptx5_geom::evaluate_polar_warp_point => text_warps::evaluate_polar_warp_point
 pub use pptx5_geom::evaluate_warp_point => text_warps::evaluate_warp_point
 pub use pptx5_geom::expand_polyline_stroke => path_ops::expand_polyline_stroke
 pub use pptx5_geom::extrude_and_shade_polygon_3d => mesh3d_pipeline::extrude_and_shade_polygon_3d
 pub use pptx5_geom::flatten_cubic_adaptive => path_ops::flatten_cubic_adaptive
-pub use pptx5_geom::flatten_quad_adaptive => path_ops::flatten_quad_adaptive
 pub use pptx5_geom::measure_arena_path_metrics => path_ops::measure_arena_path_metrics
 pub use pptx5_geom::point_in_polygon_evenodd => path_ops::point_in_polygon_evenodd
 pub use pptx5_geom::point_in_polygon_nonzero => path_ops::point_in_polygon_nonzero
-pub use pptx5_geom::point_to_segment_distance => path_ops::point_to_segment_distance
 pub use pptx5_geom::polygon_signed_area => path_ops::polygon_signed_area
-pub use pptx5_geom::polygon_winding_number => path_ops::polygon_winding_number
 pub use pptx5_geom::simplify_polyline_dp => path_ops::simplify_polyline_dp
 pub use pptx5_geom::split_cubic_de_casteljau => path_ops::split_cubic_de_casteljau
 pub use pptx5_geom::triangulate_polygon_ear_clipping => mesh3d_pipeline::triangulate_polygon_ear_clipping
@@ -2450,7 +2438,7 @@ pub variant pptx5_layout::SmartArtShapeRole::PrimaryNode
 pub variant pptx5_layout::compiled_scene::ChartPrimitive::Path { path_ref: pptx5_geom::ArenaPathRef, fill: pptx5_model::FillStyle, stroke: Option<pptx5_model::StrokeStyle> }
 pub variant pptx5_layout::compiled_scene::ChartPrimitive::Text { x_emu: i64, y_emu: i64, layout: crate::CompiledTextLayout }
 
-## crate pptx5-model (items: 1372)
+## crate pptx5-model (items: 1362)
 pub const fn pptx5_model::AxisFlags::has(self, bit: u8) -> bool
 pub const fn pptx5_model::BorderMask::has(self, bit: u8) -> bool
 pub const fn pptx5_model::CellFlags::has(self, bit: u8) -> bool
@@ -2482,7 +2470,6 @@ pub const fn pptx5_model::RunPropMask::is_complete(self) -> bool
 pub const fn pptx5_model::SeriesFlags::has(self, bit: u16) -> bool
 pub const fn pptx5_model::ShapeFlags::has(self, bit: u16) -> bool
 pub const fn pptx5_model::TableFlags::has(self, bit: u16) -> bool
-pub const fn pptx5_model::dilate_u16_to_u32(x: u32) -> u32
 pub const fn pptx5_model::morton_encode_2d(qx: u16, qy: u16) -> u32
 pub const fn pptx5_model::sample_pattern_bit(bitboard: u64, x: u32, y: u32) -> bool
 pub const pptx5_model::ALL_12_BEVEL_PRESETS: [BevelPresetType; 12]
@@ -3199,7 +3186,6 @@ pub fn pptx5_model::parse_chart_space_xml(root: &pptx5_xml::XmlElement, theme: &
 pub fn pptx5_model::parse_color_map(clr_map_el: Option<&pptx5_xml::XmlElement>) -> std::collections::BTreeMap<String, String>
 pub fn pptx5_model::parse_extra_shape_effects(sp_pr: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> ExtraShapeEffects
 pub fn pptx5_model::parse_fill_from_container(container: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<FillStyle>
-pub fn pptx5_model::parse_fill_from_container_with_ph(container: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>, ph_color: Option<(crate::RgbColor, u8)>) -> Option<FillStyle>
 pub fn pptx5_model::parse_graphic_frame(gf: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<crate::RawSceneNode>
 pub fn pptx5_model::parse_group_node(grp: &pptx5_xml::XmlElement, theme: &ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<RawGroupNode>
 pub fn pptx5_model::parse_leaf_shape(el: &pptx5_xml::XmlElement, theme: &ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<RawShapeStyle>
@@ -3208,14 +3194,11 @@ pub fn pptx5_model::parse_omath_element(el: &pptx5_xml::XmlElement, theme: &crat
 pub fn pptx5_model::parse_outer_shadow(shdw: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<OuterShadowSpec>
 pub fn pptx5_model::parse_paragraphs(tx_body: &pptx5_xml::XmlElement, theme: &ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Vec<ParagraphModel>
 pub fn pptx5_model::parse_scene_tree_children(container: &pptx5_xml::XmlElement, theme: &ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Vec<RawSceneNode>
-pub fn pptx5_model::parse_single_fill_element_with_ph(el: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>, ph_color: Option<(crate::RgbColor, u8)>) -> Option<FillStyle>
 pub fn pptx5_model::parse_smartart_dsp_drawing(drawing_root: &pptx5_xml::XmlElement, gf_id: u32, gf_name: &str, gf_flags: crate::ShapeFlags, gf_xfrm: crate::Transform2D, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<crate::RawGroupNode>
 pub fn pptx5_model::parse_stroke_element(ln: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<StrokeStyle>
-pub fn pptx5_model::parse_stroke_element_with_ph(ln: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>, ph_color: Option<(crate::RgbColor, u8)>) -> Option<StrokeStyle>
 pub fn pptx5_model::parse_three_d_properties(sp_pr: &pptx5_xml::XmlElement, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<ThreeDProperties>
 pub fn pptx5_model::parse_xfrm(container: &pptx5_xml::XmlElement) -> Option<Transform2D>
 pub fn pptx5_model::pattern_bitboard_8x8(prst: &str) -> u64
-pub fn pptx5_model::quantize_slide_coord(coord_emu: i64, span_emu: i64) -> u16
 pub fn pptx5_model::resolve_accessible_theme_text_color(surface_bg: crate::RgbColor, theme: &crate::ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> crate::RgbColor
 pub fn pptx5_model::resolve_color_container(parent: &pptx5_xml::XmlElement, theme: &ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<RgbColor>
 pub fn pptx5_model::resolve_color_with_alpha(parent: &pptx5_xml::XmlElement, theme: &ThemePalette, color_map: &std::collections::BTreeMap<String, String>) -> Option<(RgbColor, u8)>
@@ -3430,7 +3413,6 @@ pub use pptx5_model::builtin_table_style_registry => predefined_table_styles::bu
 pub use pptx5_model::dark_inverted_color_map => theme_cascade::dark_inverted_color_map
 pub use pptx5_model::default_ooxml_color_map => theme_cascade::default_ooxml_color_map
 pub use pptx5_model::delta_e_2000 => theme_cascade::delta_e_2000
-pub use pptx5_model::dilate_u16_to_u32 => bitpack::dilate_u16_to_u32
 pub use pptx5_model::excel_serial_to_ymd_hms => numfmt::excel_serial_to_ymd_hms
 pub use pptx5_model::format_auto_number => text_style::format_auto_number
 pub use pptx5_model::format_general_number => numfmt::format_general_number
@@ -3446,17 +3428,13 @@ pub use pptx5_model::parse_blip_filter_chain => scene3d::parse_blip_filter_chain
 pub use pptx5_model::parse_chart_space_xml => chart::parse_chart_space_xml
 pub use pptx5_model::parse_extra_shape_effects => fills_strokes::parse_extra_shape_effects
 pub use pptx5_model::parse_fill_from_container => fills_strokes::parse_fill_from_container
-pub use pptx5_model::parse_fill_from_container_with_ph => fills_strokes::parse_fill_from_container_with_ph
 pub use pptx5_model::parse_graphic_frame => table_smartart::parse_graphic_frame
 pub use pptx5_model::parse_omath_element => omath::parse_omath_element
 pub use pptx5_model::parse_outer_shadow => fills_strokes::parse_outer_shadow
-pub use pptx5_model::parse_single_fill_element_with_ph => fills_strokes::parse_single_fill_element_with_ph
 pub use pptx5_model::parse_smartart_dsp_drawing => table_smartart::parse_smartart_dsp_drawing
 pub use pptx5_model::parse_stroke_element => fills_strokes::parse_stroke_element
-pub use pptx5_model::parse_stroke_element_with_ph => fills_strokes::parse_stroke_element_with_ph
 pub use pptx5_model::parse_three_d_properties => scene3d::parse_three_d_properties
 pub use pptx5_model::pattern_bitboard_8x8 => fills_strokes::pattern_bitboard_8x8
-pub use pptx5_model::quantize_slide_coord => bitpack::quantize_slide_coord
 pub use pptx5_model::resolve_accessible_theme_text_color => theme_cascade::resolve_accessible_theme_text_color
 pub use pptx5_model::resolve_theme_font_alias => text_style::resolve_theme_font_alias
 pub use pptx5_model::rgb_to_cielab => theme_cascade::rgb_to_cielab
@@ -4136,7 +4114,7 @@ pub variant pptx5_query::TrendlineModelKind::MovingAverage { period: usize }
 pub variant pptx5_query::TrendlineModelKind::Polynomial { degree: usize }
 pub variant pptx5_query::TrendlineModelKind::Power
 
-## crate pptx5-raster (items: 162)
+## crate pptx5-raster (items: 160)
 #[non_exhaustive] pub enum pptx5_raster::CanvasRoundingMode
 pub const pptx5_raster::RasterSurface::MAX_SURFACE_PIXELS: usize
 pub enum pptx5_raster::BlipColorTransform
@@ -4251,7 +4229,6 @@ pub use pptx5_raster::compute_interior_distance_field => effects_pipeline::compu
 pub use pptx5_raster::convert_working_space_to_srgb => color_management::convert_working_space_to_srgb
 pub use pptx5_raster::decode_bmp_rgba => image_codecs::decode_bmp_rgba
 pub use pptx5_raster::decode_emf_rgba => vector_media::decode_emf_rgba
-pub use pptx5_raster::decode_emf_rgba_sized => vector_media::decode_emf_rgba_sized
 pub use pptx5_raster::decode_gif_rgba => image_codecs::decode_gif_rgba
 pub use pptx5_raster::decode_image_rgba => image_codecs::decode_image_rgba
 pub use pptx5_raster::decode_image_rgba_sized => image_codecs::decode_image_rgba_sized
@@ -4261,7 +4238,6 @@ pub use pptx5_raster::decode_svg_rgba => vector_media::decode_svg_rgba
 pub use pptx5_raster::decode_svg_rgba_sized => vector_media::decode_svg_rgba_sized
 pub use pptx5_raster::decode_tiff_rgba => image_codecs::decode_tiff_rgba
 pub use pptx5_raster::decode_wmf_rgba => vector_media::decode_wmf_rgba
-pub use pptx5_raster::decode_wmf_rgba_sized => vector_media::decode_wmf_rgba_sized
 pub use pptx5_raster::dilate_tile_bitboard_1 => swar_blend::dilate_tile_bitboard_1
 pub use pptx5_raster::draw_sdf_capsule_line => canvas_svg_painter::draw_sdf_capsule_line
 pub use pptx5_raster::draw_sdf_ring_arc => canvas_svg_painter::draw_sdf_ring_arc
@@ -4300,7 +4276,7 @@ pub variant pptx5_raster::ImageResampleFilter::Bilinear
 pub variant pptx5_raster::ImageResampleFilter::CatmullRomBicubic
 pub variant pptx5_raster::ImageResampleFilter::Nearest
 
-## crate pptx5-xml (items: 129)
+## crate pptx5-xml (items: 135)
 #[non_exhaustive] pub enum pptx5_xml::XmlError
 pub const fn pptx5_xml::TagBloom64::count_bits(self) -> u32
 pub const fn pptx5_xml::TagBloom64::might_contain(self, local_name: &[u8]) -> bool
@@ -4360,6 +4336,7 @@ pub fn pptx5_xml::XmlElement::attr_i32(&self, key: &str) -> Option<i32>
 pub fn pptx5_xml::XmlElement::attr_i64(&self, key: &str) -> Option<i64>
 pub fn pptx5_xml::XmlElement::attr_ns(&self, ns_uri: &str, local: &str, scope: &NamespaceScope) -> Option<&str>
 pub fn pptx5_xml::XmlElement::attr_u32(&self, key: &str) -> Option<u32>
+pub fn pptx5_xml::XmlElement::attr_uri(&self, ns_uri: &str, local: &str) -> Option<&str>
 pub fn pptx5_xml::XmlElement::child_elements(&self) -> impl Iterator<Item = &XmlElement>
 pub fn pptx5_xml::XmlElement::child_elements_ns(&self, ns_uri: &str, local: &str, scope: &NamespaceScope) -> Vec<&XmlElement>
 pub fn pptx5_xml::XmlElement::declared_namespaces(&self) -> Vec<(Option<&str>, &str)>
@@ -4370,10 +4347,16 @@ pub fn pptx5_xml::XmlElement::find_child(&self, tag: &str) -> Option<&XmlElement
 pub fn pptx5_xml::XmlElement::find_child_mut(&mut self, tag: &str) -> Option<&mut XmlElement>
 pub fn pptx5_xml::XmlElement::find_child_ns(&self, ns_uri: &str, local: &str, scope: &NamespaceScope) -> Option<&XmlElement>
 pub fn pptx5_xml::XmlElement::find_child_ns_mut(&mut self, ns_uri: &str, local: &str, scope: &NamespaceScope) -> Option<&mut XmlElement>
+pub fn pptx5_xml::XmlElement::find_child_uri(&self, ns_uri: &str, local: &str) -> Option<&XmlElement>
+pub fn pptx5_xml::XmlElement::find_children(&self, tag: &str) -> Vec<&XmlElement>
+pub fn pptx5_xml::XmlElement::find_children_uri(&self, ns_uri: &str, local: &str) -> Vec<&XmlElement>
+pub fn pptx5_xml::XmlElement::from_parts(name: impl Into<String>, attrs: Vec<(String, String)>, children: Vec<XmlNode>) -> Self
 pub fn pptx5_xml::XmlElement::local_name(&self) -> &str
 pub fn pptx5_xml::XmlElement::matches_expanded(&self, ns_uri: &str, local: &str, scope: &NamespaceScope) -> bool
+pub fn pptx5_xml::XmlElement::matches_ns(&self, ns_uri: &str, local: &str) -> bool
 pub fn pptx5_xml::XmlElement::matches_tag(&self, target: &str) -> bool
 pub fn pptx5_xml::XmlElement::new(name: impl Into<String>) -> Self
+pub fn pptx5_xml::XmlElement::ns_uri(&self) -> Option<&str>
 pub fn pptx5_xml::XmlElement::prefix(&self) -> Option<&str>
 pub fn pptx5_xml::XmlElement::resolve_ns_uri(&self, parent_scope: &NamespaceScope) -> Option<String>
 pub fn pptx5_xml::XmlElement::set_attr(&mut self, key: &str, val: impl Into<String>)
@@ -4386,6 +4369,7 @@ pub fn pptx5_xml::escape_xml_attr(s: &str) -> String
 pub fn pptx5_xml::escape_xml_text(s: &str) -> String
 pub fn pptx5_xml::local_tag_name(qname: &str) -> &str
 pub fn pptx5_xml::ns::is_supported_mc_uri(uri: &str) -> bool
+pub fn pptx5_xml::ns::uri_for_canonical_prefix(prefix: &str) -> Option<&'static str>
 pub fn pptx5_xml::parse_hex_rgb24_fast(bytes: &[u8]) -> Option<(u8, u8, u8)>
 pub fn pptx5_xml::parse_i64_fast(bytes: &[u8]) -> Option<i64>
 pub fn pptx5_xml::parse_xml<S: AsRef<str>>(src: S) -> Result<XmlDocument, XmlError>
@@ -4396,7 +4380,6 @@ pub fn pptx5_xml::split_qname(qname: &str) -> (Option<&str>, &str)
 pub fn pptx5_xml::swar_find_any3(haystack: &[u8], start: usize, b1: u8, b2: u8, b3: u8) -> Option<usize>
 pub fn pptx5_xml::swar_find_byte(haystack: &[u8], start: usize, needle: u8) -> Option<usize>
 pub fn pptx5_xml::swar_find_either2(haystack: &[u8], start: usize, b1: u8, b2: u8) -> Option<usize>
-pub fn pptx5_xml::swar_scan_name_end(haystack: &[u8], start: usize) -> usize
 pub fn pptx5_xml::swar_skip_ws(haystack: &[u8], start: usize) -> usize
 pub fn pptx5_xml::unescape_xml(raw: &str) -> String
 pub fn pptx5_xml::unescape_xml_checked(raw: &str) -> Result<String, XmlError>
@@ -4417,7 +4400,6 @@ pub use pptx5_xml::prescan_xml_swar => swar_scan::prescan_xml_swar
 pub use pptx5_xml::swar_find_any3 => swar_scan::swar_find_any3
 pub use pptx5_xml::swar_find_byte => swar_scan::swar_find_byte
 pub use pptx5_xml::swar_find_either2 => swar_scan::swar_find_either2
-pub use pptx5_xml::swar_scan_name_end => swar_scan::swar_scan_name_end
 pub use pptx5_xml::swar_skip_ws => swar_scan::swar_skip_ws
 pub variant pptx5_xml::XmlError::ForbiddenConstruct(&'static str)
 pub variant pptx5_xml::XmlError::ForbiddenControlChar(u32)

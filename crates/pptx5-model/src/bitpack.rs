@@ -573,7 +573,7 @@ impl ShapeFlags {
 
 /// Dilates the lower 16 bits of `x` into even bit positions of a `u32` for Morton interleaving.
 #[inline(always)]
-pub const fn dilate_u16_to_u32(mut x: u32) -> u32 {
+pub(crate) const fn dilate_u16_to_u32(mut x: u32) -> u32 {
     x &= 0x0000_FFFF;
     x = (x | (x << 8)) & 0x00FF_00FF;
     x = (x | (x << 4)) & 0x0F0F_0F0F;
@@ -590,7 +590,7 @@ pub const fn morton_encode_2d(qx: u16, qy: u16) -> u32 {
 
 /// Quantizes a signed EMU coordinate along `0..=span_emu` into `0..=u16::MAX`.
 #[inline]
-pub fn quantize_slide_coord(coord_emu: i64, span_emu: i64) -> u16 {
+pub(crate) fn quantize_slide_coord(coord_emu: i64, span_emu: i64) -> u16 {
     if span_emu <= 0 || coord_emu <= 0 {
         return 0;
     }

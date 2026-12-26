@@ -48,7 +48,7 @@ pub fn decode_wmf_rgba(data: &[u8]) -> Option<DecodedImage> {
     decode_wmf_rgba_sized(data, 256)
 }
 
-pub fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedImage> {
+pub(crate) fn decode_wmf_rgba_sized(data: &[u8], target_max_px: u32) -> Option<DecodedImage> {
     if !is_wmf_magic(data) {
         return None;
     }

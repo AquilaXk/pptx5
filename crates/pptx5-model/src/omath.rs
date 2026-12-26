@@ -144,7 +144,7 @@ fn parse_math_children_bounded(
                 let mut plain_upright = false;
                 let mut bold = false;
                 if let Some(mrpr) = ch.child_elements().find(|e| {
-                    e.name.starts_with("m:") && e.local_name() == "rPr"
+                    e.matches_tag("m:rPr")
                         || (e.local_name() == "rPr" && e.find_child("sty").is_some())
                         || (e.local_name() == "rPr" && e.find_child("nor").is_some())
                 }) {
