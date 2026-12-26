@@ -180,18 +180,19 @@ if (builder.ok) {
 
 ## 벤치마크 및 시각 일치율
 
-슬라이드별 상세 일치율 표, 오라클 출처, 런타임 간 결정성 검증, `PPTX5_FONT_DIR` 사용법은 [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md)에 정리했습니다. 외부 시각 회귀 비교는 오픈소스 헤드리스 PDF-PNG 변환 파이프라인(`soffice` + `pdftoppm`)을 참조하며 상용 데스크톱 제품과의 완전 일치를 뜻하지 않습니다. `.github/workflows/regression.yml`은 **평균 기준과 슬라이드·문서별 최솟값 하한선**을 함께 강제합니다.
+슬라이드별 상세 일치율 표, 오라클 출처, 런타임 간 결정성 검증, `PPTX5_FONT_DIR` 사용법은 [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md)에, 하위 슬라이드 품질 개선 대기열은 [docs/QUALITY_QUEUE.md](docs/QUALITY_QUEUE.md)에 정리했습니다. 외부 시각 회귀 비교는 오픈소스 헤드리스 PDF-PNG 변환 파이프라인(`soffice` + `pdftoppm`)을 참조하며 상용 데스크톱 제품과의 완전 일치를 뜻하지 않습니다. `.github/workflows/regression.yml`은 **210슬라이드 / 103문서 기준 Linux CI 평균·슬라이드·문서별 최솟값 하한선과 단조 기준선 래칫**을 함께 강제합니다.
 
-| 검증 지표 | 측정 결과 |
-| :--- | ---: |
-| 네이티브 CLI PNG == 브라우저 WASM RGBA8 (업스트림 3슬라이드) | **100.000% `0-LSB`** (`0` 바이트 차이) |
-| 자체 왕복 시각 게이트 (`init-sample` -> `roundtrip` -> `render-diff`) | **`0.0000%`** 불일치 (**SSIM `1.000000`**) |
-| 통합 PDF 1.7 결정성 및 텍스트 추출 (`export-pdf` 2회 + `pdftotext`) | **100% 바이트 동일**, 유니코드 전문 추출 |
-| 헤드리스 참조 전체 슬라이드 `within16` (96 DPI, 66슬라이드 / 45문서) | **94.897%** (`±1px` **95.571%**) |
-| 헤드리스 참조 전경 영역 `within16` / `±1px` | **68.220%** / **72.890%** |
-| 헤드리스 참조 Ink IoU / `±1px` Ink IoU | **81.122%** / **90.450%** |
-| 헤드리스 참조 평균 `MAE` (0–255) / `SSIM` | **4.094** / **0.9343** |
-| 슬라이드·문서별 최솟값 하한선 (64개 게이트 슬라이드 / 45문서) | `min_slide_ssim 0.3946 >= 0.35`, `min_deck_ssim 0.4650 >= 0.40`, `min_ink_iou_pm1 66.39% >= 60.0%` |
+| 검증 지표 | Linux CI 강제 / 측정 (`210`슬라이드 / `103`문서) | macOS 측정 (`210`슬라이드 / `103`문서) |
+| :--- | ---: | ---: |
+| 네이티브 CLI PNG == 브라우저 WASM RGBA8 (업스트림 3슬라이드) | **100.000% `0-LSB`** (`0` 바이트 차이) | **100.000% `0-LSB`** (`0` 바이트 차이) |
+| 커스텀 네임스페이스 접두사 패키지 렌더 (`5`개 `.pptx` 문서) | **100.000% `0-LSB`** (`0` 바이트 차이) | **100.000% `0-LSB`** (`0` 바이트 차이) |
+| 편집 후 내보내기 + 헤드리스 재열기 (`verify_export_libreoffice.py`) | 왕복 `26`문서(`137`슬라이드), 시각 `8`건(`SSIM 1.0`), 편집 `6`문서 | 왕복 `26`문서(`137`슬라이드), 시각 `8`건(`SSIM 1.0`), 편집 `6`문서 |
+| 비캐시 SmartArt 전체 `11`개 계열 외부 비교 | CI 게이트(`verify_smartart_11_families.py`) | **`11/11` 통과** (`SSIM 0.8272`, `IoU±1 76.73%`, `BBox 93.08%`) |
+| 헤드리스 참조 전체 슬라이드 `within16` (`96 DPI`) | `94.954%` (게이트 `>= 93.5%`) | **`95.346%`** (`±1px` **`95.865%`**) |
+| 헤드리스 참조 전경 영역 `within16` | `69.036%` (게이트 `>= 66.0%`) | **`72.661%`** (`±1px` **`77.225%`**) |
+| 헤드리스 참조 Ink IoU / `±1px` Ink IoU | `81.678%` / `90.634%` (게이트 `>= 88.0%`) | **`85.757%`** / **`93.590%`** |
+| 헤드리스 참조 평균 `MAE` (0–255) / `SSIM` | `4.622` / `0.9316` (게이트 `>= 0.92`) | **`3.911`** / **`0.9403`** |
+| 슬라이드·문서별 CI 하한선 (`208`개 게이트 슬라이드 / `103`문서) | `슬라이드/문서 FG >= 11.0%`, `IoU±1 >= 40.0%`, `슬라이드 SSIM >= 0.38`, `문서 SSIM >= 0.65` | `min_slide_ssim 0.3981`, `min_deck_ssim 0.6850`, `min_deck_fg 19.76%`, `min_slide_iou 55.55%` |
 
 순수 Rust 벤치마크 (`cargo bench --workspace --locked`):
 
@@ -258,7 +259,8 @@ cargo test --workspace --doc --locked
 ## 문서
 
 - [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — 11개 크레이트 계층 아키텍처와 보안 불변 조건
-- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 66슬라이드 / 45문서 시각 일치율 표, 오라클 출처, 하한선 및 `PPTX5_FONT_DIR`
+- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 210슬라이드 / 103문서 Linux CI·macOS 시각 일치율 표, 오라클 출처, 하한선 및 `PPTX5_FONT_DIR`
+- [docs/QUALITY_QUEUE.md](docs/QUALITY_QUEUE.md) — `< 30% FG` 하위 슬라이드 품질 개선 대기열, 원인 분석 및 단조 기준선 가드
 - [docs/CORPUS_FEATURE_MATRIX.md](docs/CORPUS_FEATURE_MATRIX.md) — 223개 문서 × 18개 기능 코퍼스 커버리지 매트릭스
 - [fuzz/README.md](fuzz/README.md) — 격리 `cargo-fuzz` 커버리지 기반 퍼징 타깃 안내
 - [docs/policy-decisions.md](docs/policy-decisions.md) — 엔지니어링 정책 및 기본값 결정 기록

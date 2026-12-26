@@ -180,18 +180,19 @@ if (builder.ok) {
 
 ## Benchmarks & Visual Parity
 
-Full per-slide parity tables, oracle provenance, cross-runtime determinism checks, and `PPTX5_FONT_DIR` usage live in [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md). External visual regression compares against an open-source headless PDF-to-PNG converter (`soffice` + `pdftoppm`), **not** a proprietary desktop suite, and enforces **mean + per-slide + per-deck minimum floors** in `.github/workflows/regression.yml`.
+Full per-slide parity tables, oracle provenance, cross-runtime determinism checks, and `PPTX5_FONT_DIR` usage live in [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md), and the tracked worst-slide queue lives in [docs/QUALITY_QUEUE.md](docs/QUALITY_QUEUE.md). External visual regression compares against an open-source headless PDF-to-PNG converter (`soffice` + `pdftoppm`), **not** a proprietary desktop suite, and enforces **Linux CI mean + per-slide + per-deck minimum floors AND a monotonic per-slide baseline ratchet** in `.github/workflows/regression.yml` across **210 slides / 103 decks**.
 
-| Verification Metric | Verified Result |
-| :--- | ---: |
-| Native CLI PNG == Browser WASM RGBA8 (`3` upstream slides) | **100.000% `0-LSB`** (`0` byte diffs) |
-| Self-Roundtrip Visual Gate (`init-sample` -> `roundtrip` -> `render-diff`) | **`0.0000%`** mismatch (**SSIM `1.000000`**) |
-| Unified PDF 1.7 Determinism & Text Layer (`export-pdf` × 2 + `pdftotext`) | **100% byte-identical**, full Unicode extraction |
-| Headless Reference Whole-Slide `within16` (`66` slides / `45` decks @ 96 DPI) | **94.897%** (`±1px` **95.571%**) |
-| Headless Reference Foreground-Only `within16` / `±1px` | **68.220%** / **72.890%** |
-| Headless Reference Ink IoU / `±1px` Ink IoU | **81.122%** / **90.450%** |
-| Headless Reference Mean `MAE` (0–255) & `SSIM` | **4.094** / **0.9343** |
-| Per-Slide / Per-Deck Floor Gates (64 gated slides / 45 decks) | `min_slide_ssim 0.3946 >= 0.35`, `min_deck_ssim 0.4650 >= 0.40`, `min_ink_iou_pm1 66.39% >= 60.0%` |
+| Verification Metric | Linux CI Enforced / Measured (`210` slides / `103` decks) | macOS Measured (`210` slides / `103` decks) |
+| :--- | ---: | ---: |
+| Native CLI PNG == Browser WASM RGBA8 (`3` upstream slides) | **100.000% `0-LSB`** (`0` byte diffs) | **100.000% `0-LSB`** (`0` byte diffs) |
+| Custom Namespace-Prefix Full-Package Render (`5` `.pptx` decks) | **100.000% `0-LSB`** (`0` byte diffs) | **100.000% `0-LSB`** (`0` byte diffs) |
+| Post-Edit Export + Headless Reopen (`verify_export_libreoffice.py`) | `26` roundtrip (`137` slides), `8` visual (`SSIM 1.0`), `6` post-edit | `26` roundtrip (`137` slides), `8` visual (`SSIM 1.0`), `6` post-edit |
+| Uncached SmartArt All `11` Families External Comparison | CI-gated (`verify_smartart_11_families.py`) | **`11/11` PASS** (`SSIM 0.8272`, `IoU±1 76.73%`, `BBox 93.08%`) |
+| Headless Reference Whole-Slide `within16` (`96 DPI`) | `94.954%` (gate `>= 93.5%`) | **`95.346%`** (`±1px` **`95.865%`**) |
+| Headless Reference Foreground-Only `within16` | `69.036%` (gate `>= 66.0%`) | **`72.661%`** (`±1px` **`77.225%`**) |
+| Headless Reference Ink IoU / `±1px` Ink IoU | `81.678%` / `90.634%` (gate `>= 88.0%`) | **`85.757%`** / **`93.590%`** |
+| Headless Reference Mean `MAE` (0–255) & `SSIM` | `4.622` / `0.9316` (gate `>= 0.92`) | **`3.911`** / **`0.9403`** |
+| Per-Slide / Per-Deck CI Floor Gates (`208` gated slides / `103` decks) | `slide/deck FG >= 11.0%`, `IoU±1 >= 40.0%`, `slide SSIM >= 0.38`, `deck SSIM >= 0.65` | `min_slide_ssim 0.3981`, `min_deck_ssim 0.6850`, `min_deck_fg 19.76%`, `min_slide_iou 55.55%` |
 
 Pure-Rust benchmarks (`cargo bench --workspace --locked`):
 
@@ -258,7 +259,8 @@ cargo test --workspace --doc --locked
 ## Documentation
 
 - [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — 11-crate layered architecture & security invariants
-- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 66-slide / 45-deck visual parity tables, oracle provenance, floors & `PPTX5_FONT_DIR`
+- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 210-slide / 103-deck Linux CI + macOS visual parity tables, oracle provenance, floors & `PPTX5_FONT_DIR`
+- [docs/QUALITY_QUEUE.md](docs/QUALITY_QUEUE.md) — Tracked worst-slide quality queue (`< 30% FG`), root causes & monotonic baseline guard
 - [docs/CORPUS_FEATURE_MATRIX.md](docs/CORPUS_FEATURE_MATRIX.md) — 223-deck × 18-feature corpus coverage matrix
 - [fuzz/README.md](fuzz/README.md) — Isolated `cargo-fuzz` coverage-guided fuzzing targets
 - [docs/policy-decisions.md](docs/policy-decisions.md) — Engineering policies & default decisions

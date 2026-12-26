@@ -791,6 +791,16 @@ def main() -> int:
         help="Optional output path to write updated visual-baseline.json",
     )
     parser.add_argument(
+        "--allow-regression",
+        action="store_true",
+        help="Allow --write-baseline to lower existing per-slide/per-deck metrics or drop slides (requires --reason)",
+    )
+    parser.add_argument(
+        "--reason",
+        default="",
+        help="Mandatory justification (>= 8 chars) when --allow-regression is passed with --write-baseline",
+    )
+    parser.add_argument(
         "--max-ssim-drop",
         type=float,
         default=0.03,
@@ -1193,6 +1203,68 @@ def main() -> int:
                     }
             except json.JSONDecodeError:
                 existing_profiles = {}
+        prev_profile = existing_profiles.get(resolved_profile)
+        if isinstance(prev_profile, dict):
+            prev_slides = prev_profile.get("slides_baseline", {})
+            prev_decks = prev_profile.get("decks_baseline", {})
+            new_slides = profile_entry["slides_baseline"]
+            new_decks = profile_entry["decks_baseline"]
+            mono_violations: List[str] = []
+            for skey, pv in prev_slides.items():
+                if skey not in new_slides:
+                    mono_violations.append(f"dropped baseline slide: {skey}")
+                    continue
+                nv = new_slides[skey]
+                if pv.get("oracle_known_cjk_drop") or nv.get("oracle_known_cjk_drop"):
+                    continue
+                if float(nv["ssim"]) + 1e-6 < float(pv["ssim"]):
+                    mono_violations.append(
+                        f"slide {skey} ssim lowered {pv['ssim']:.4f} -> {nv['ssim']:.4f}"
+                    )
+                if float(nv["fg_within16_pct"]) + 1e-3 < float(pv["fg_within16_pct"]):
+                    mono_violations.append(
+                        f"slide {skey} fg_w16 lowered {pv['fg_within16_pct']:.2f}% -> {nv['fg_within16_pct']:.2f}%"
+                    )
+                if float(nv["ink_iou_pm1_pct"]) + 1e-3 < float(pv["ink_iou_pm1_pct"]):
+                    mono_violations.append(
+                        f"slide {skey} ink_iou_pm1 lowered {pv['ink_iou_pm1_pct']:.2f}% -> {nv['ink_iou_pm1_pct']:.2f}%"
+                    )
+            for dkey, pd in prev_decks.items():
+                if dkey not in new_decks:
+                    mono_violations.append(f"dropped baseline deck: {dkey}")
+                    continue
+                nd = new_decks[dkey]
+                if float(nd["mean_ssim"]) + 1e-6 < float(pd["mean_ssim"]):
+                    mono_violations.append(
+                        f"deck {dkey} mean_ssim lowered {pd['mean_ssim']:.4f} -> {nd['mean_ssim']:.4f}"
+                    )
+                if float(nd["mean_fg_within16_pct"]) + 1e-3 < float(pd["mean_fg_within16_pct"]):
+                    mono_violations.append(
+                        f"deck {dkey} mean_fg_w16 lowered {pd['mean_fg_within16_pct']:.2f}% -> {nd['mean_fg_within16_pct']:.2f}%"
+                    )
+                if float(nd["mean_ink_iou_pm1_pct"]) + 1e-3 < float(pd["mean_ink_iou_pm1_pct"]):
+                    mono_violations.append(
+                        f"deck {dkey} mean_ink_iou_pm1 lowered {pd['mean_ink_iou_pm1_pct']:.2f}% -> {nd['mean_ink_iou_pm1_pct']:.2f}%"
+                    )
+            if mono_violations:
+                if not args.allow_regression:
+                    print(
+                        f"MONOTONIC BASELINE GUARD FAILED ({len(mono_violations)} regressions/drops in profile '{resolved_profile}'). "
+                        "Pass --allow-regression --reason \"...\" to override:",
+                        file=sys.stderr,
+                    )
+                    for mv in mono_violations[:25]:
+                        print(f"  - {mv}", file=sys.stderr)
+                    if len(mono_violations) > 25:
+                        print(f"  ... and {len(mono_violations) - 25} more", file=sys.stderr)
+                    return 3
+                if len(args.reason.strip()) < 8:
+                    print(
+                        "ERROR: --allow-regression requires --reason \"...\" with at least 8 non-whitespace characters",
+                        file=sys.stderr,
+                    )
+                    return 2
+                profile_entry["regression_override_reason"] = args.reason.strip()
         existing_profiles[resolved_profile] = profile_entry
         primary = existing_profiles.get("macos", profile_entry)
         baseline_payload = {
