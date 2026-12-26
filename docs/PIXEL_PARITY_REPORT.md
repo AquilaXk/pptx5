@@ -28,17 +28,17 @@ Measured by `scripts/visual_parity_slides.py --rounding pdf-ceil --fail-on-dim-m
 
 ### Linux CI-Enforced vs macOS Summary (210 Slides / 103 Decks)
 
-| Metric | Linux CI R2 | Linux CI R3 Measured (Run `51870973882`) | Enforced Linux CI Gate (`regression.yml`) | macOS R3 | macOS Post-Fix (`pdf-ceil`, All / Non-Blank 204) |
+| Metric | Linux CI R3 (`51870973882`) | Linux CI Post-Fix (`51882348845`, `pdf-ceil`, All / Non-Blank 204) | Enforced Linux CI Gate (`regression.yml`) | macOS R3 | macOS Post-Fix (`pdf-ceil`, All / Non-Blank 204) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Exact Dimension Match | `133/210` | `133/210` | **`--fail-on-dim-mismatch`** | `133/210` | **`210/210` (`100.0%`)** |
-| Whole-Slide Exact `0-LSB` | `79.837%` | **`79.985%`** | tracked | `80.109%` | **`80.101%`** / **`79.516%`** |
-| Foreground Exact `0-LSB` | — | tracked | tracked | tracked | **`42.722%`** / **`41.037%`** |
-| Whole-Slide `within16` | `94.954%` | **`95.149%`** (`±1px` `95.665%`) | **`--min-w16 93.5`** | `95.346%` | **`95.554%`** / **`95.423%`** |
-| **Foreground-Only `within16`** | `69.036%` | **`72.377%`** (`+3.34pp`) | **`--min-fg-w16 66.0`** | `72.661%` | **`73.084%`** / **`72.293%`** |
-| Ink IoU | `81.678%` | **`85.338%`** (`+3.66pp`) | tracked | `85.757%` | **`86.096%`** / **`85.687%`** |
-| **Ink IoU `±1px`** | `90.634%` | **`92.749%`** (`+2.12pp`) | **`--min-ink-iou 88.0`** | `93.590%` | **`93.849%`** / **`93.668%`** |
-| Mean `MAE` (0–255) | `4.622` | **`4.219`** (`-0.403`) | tracked | `3.911` | **`3.861`** / **`3.975`** |
-| Structural Similarity (`SSIM`) | `0.9316` | **`0.9365`** (`+0.0049`) | **`--min-ssim 0.92`** | `0.9403` | **`0.9401`** / **`0.9383`** |
+| Exact Dimension Match | `133/210` | **`210/210` (`100.0%`)** | **`--fail-on-dim-mismatch`** | `133/210` | **`210/210` (`100.0%`)** |
+| Whole-Slide Exact `0-LSB` | `79.985%` | **`79.990%`** / **`79.401%`** | tracked | `80.109%` | **`80.101%`** / **`79.516%`** |
+| Foreground Exact `0-LSB` | tracked | **`42.472%`** / **`40.779%`** | tracked | tracked | **`42.722%`** / **`41.037%`** |
+| Whole-Slide `within16` | `95.149%` | **`95.351%`** / **`95.214%`** (`±1px` `95.874%`) | **`--min-w16 93.5`** | `95.346%` | **`95.554%`** / **`95.423%`** |
+| **Foreground-Only `within16`** | `72.377%` | **`72.848%`** / **`72.050%`** (`+0.47pp`) | **`--min-fg-w16 66.0`** | `72.661%` | **`73.084%`** / **`72.293%`** |
+| Ink IoU | `85.338%` | **`85.695%`** / **`85.274%`** (`+0.36pp`) | tracked | `85.757%` | **`86.096%`** / **`85.687%`** |
+| **Ink IoU `±1px`** | `92.749%` | **`93.029%`** / **`92.824%`** (`+0.28pp`) | **`--min-ink-iou 88.0`** | `93.590%` | **`93.849%`** / **`93.668%`** |
+| Mean `MAE` (0–255) | `4.219` | **`4.145`** / **`4.267`** (`-0.074`) | tracked | `3.911` | **`3.861`** / **`3.975`** |
+| Structural Similarity (`SSIM`) | `0.9365` | **`0.9368`** / **`0.9349`** (`+0.0003`) | **`--min-ssim 0.92`** | `0.9403` | **`0.9401`** / **`0.9383`** |
 
 ### Per-Slide, Per-Deck & Monotonic Baseline Ratchet (`docs/visual-baseline.json`)
 
@@ -49,7 +49,7 @@ Measured by `scripts/visual_parity_slides.py --rounding pdf-ceil --fail-on-dim-m
 | Per-Slide `SSIM` | **`--min-slide-ssim 0.38`** | `0.3981` (`drawing.pptx#8`) | `0.3981` (`drawing.pptx#8`) |
 | Per-Slide `FG within16` | **`--min-slide-fg-w16 9.5`** | `10.12%` (`testComment.pptx#0`, up from `7.63%`) | `13.63%` (`drawing.pptx#8`) |
 | Per-Slide `±1px Ink IoU` | **`--min-slide-ink-iou 35.0`** | `36.86%` (`testComment.pptx#0`, up from `31.07%`) | `55.55%` (`sample.pptx#11`) |
-| Per-Deck Mean `SSIM` | **`--min-deck-ssim 0.65`** | `0.6817` (`pptx2svg.pptx`) | `0.6861` (`pptx2svg.pptx`) |
+| Per-Deck Mean `SSIM` | **`--min-deck-ssim 0.65`** | `0.6811` (`pptx2svg.pptx`) | `0.6861` (`pptx2svg.pptx`) |
 | Per-Deck Mean `FG within16` | **`--min-deck-fg-w16 9.5`** | `10.12%` (`testComment.pptx`, up from `7.63%`) | `19.76%` (`line-chart.pptx`, up from `15.19%`) |
 | Per-Deck Mean `±1px Ink IoU` | **`--min-deck-ink-iou 35.0`** | `36.86%` (`testComment.pptx`, up from `31.07%`) | `61.60%` (`cht-category-access.pptx`, up from `57.87%`) |
 
