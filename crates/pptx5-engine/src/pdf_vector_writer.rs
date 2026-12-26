@@ -12,8 +12,9 @@
 //!   each `SvgTextSpan` baseline) backed by a `/Type0` `Identity-H` CIDFont and chunked
 //!   `/ToUnicode` CMap (`beginbfchar` UTF-16BE mappings) for ASCII, CJK, Arabic, Indic, and symbols.
 
+use crate::ttf_subset::{build_truetype_subset, SubsetTtfResult};
 use pptx5_geom::{ArenaPathRef, CmdOpcode, PathArena, SubpathShade, SubpathSpan};
-use pptx5_layout::{CompiledTextLayout, DecorationKind};
+use pptx5_layout::{CompiledTextLayout, DecorationKind, FontRegistry};
 use pptx5_model::{Affine2D, DashPreset, Emu, FillStyle, PackedRgba, RgbColor, StrokeStyle};
 use pptx5_opc::{zlib_compress, zlib_decompress};
 use pptx5_query::{ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable};
@@ -22,10 +23,131 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
 const EMU_PER_PT_F64: f64 = 12_700.0;
+const LETTER_W_PT: f64 = 612.0;
+const LETTER_H_PT: f64 = 792.0;
 
 #[inline]
 fn emu_to_pt(v: f64) -> f64 {
     v / EMU_PER_PT_F64
+}
+
+/// Color rendering mode for PDF export.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PdfColorMode {
+    /// Full RGB color (default).
+    #[default]
+    Color,
+    /// ITU-R BT.601 luminance grayscale for all vectors, text, and images.
+    Grayscale,
+    /// High-contrast pure black-and-white thresholding for all vectors, text, and images.
+    PureBlackAndWhite,
+}
+
+impl PdfColorMode {
+    #[inline]
+    pub(crate) fn map_rgb_u8(self, r: u8, g: u8, b: u8) -> (u8, u8, u8) {
+        match self {
+            Self::Color => (r, g, b),
+            Self::Grayscale => {
+                let l = (((r as u32) * 77 + (g as u32) * 150 + (b as u32) * 29) >> 8) as u8;
+                (l, l, l)
+            }
+            Self::PureBlackAndWhite => {
+                let l = ((r as u32) * 77 + (g as u32) * 150 + (b as u32) * 29) >> 8;
+                if l >= 160 {
+                    (255, 255, 255)
+                } else {
+                    (0, 0, 0)
+                }
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn map_rgb_color(self, c: RgbColor) -> (f64, f64, f64) {
+        let (r, g, b) = self.map_rgb_u8(c.r, c.g, c.b);
+        ((r as f64) / 255.0, (g as f64) / 255.0, (b as f64) / 255.0)
+    }
+
+    #[inline]
+    pub(crate) fn map_rgb_f64(self, rgb: (f64, f64, f64)) -> (f64, f64, f64) {
+        if self == Self::Color {
+            return rgb;
+        }
+        let r = (rgb.0.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let g = (rgb.1.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let b = (rgb.2.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let (mr, mg, mb) = self.map_rgb_u8(r, g, b);
+        (
+            (mr as f64) / 255.0,
+            (mg as f64) / 255.0,
+            (mb as f64) / 255.0,
+        )
+    }
+}
+
+/// Supported slide counts per portrait page for handout PDF export.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PdfHandoutCount {
+    One = 1,
+    Two = 2,
+    Three = 3,
+    Four = 4,
+    #[default]
+    Six = 6,
+    Nine = 9,
+}
+
+impl PdfHandoutCount {
+    /// Converts a raw slide-per-page integer (`1`, `2`, `3`, `4`, `6`, or `9`) into a handout count.
+    #[must_use]
+    pub const fn from_u8(n: u8) -> Option<Self> {
+        match n {
+            1 => Some(Self::One),
+            2 => Some(Self::Two),
+            3 => Some(Self::Three),
+            4 => Some(Self::Four),
+            6 => Some(Self::Six),
+            9 => Some(Self::Nine),
+            _ => None,
+        }
+    }
+
+    /// Returns the numeric slide count per handout page.
+    #[must_use]
+    pub const fn as_u8(self) -> u8 {
+        self as u8
+    }
+}
+
+/// Page layout mode for PDF export.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PdfLayoutMode {
+    /// One full-bleed slide per PDF page (default).
+    #[default]
+    Slides,
+    /// Portrait notes pages with a scaled slide preview above wrapped speaker notes.
+    NotesPages,
+    /// Portrait handout grid placing 1, 2, 3 (with ruled note lines), 4, 6, or 9 slides per page.
+    Handouts {
+        slides_per_page: PdfHandoutCount,
+        frame_slides: bool,
+    },
+}
+
+/// Glyph emission strategy for PDF text.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PdfFontEmbeddingMode {
+    /// Emit vector Bezier glyph outlines plus a `3 Tr` searchable Unicode text overlay (default).
+    #[default]
+    OutlinedPaths,
+    /// Embed TrueType font subsets (`/FontFile2` + `/CIDFontType2` + `/ToUnicode`) for visible
+    /// selectable text, falling back to vector outlines only for non-TrueType or missing faces.
+    TrueTypeSubset,
 }
 
 /// Options for pure-Rust PDF 1.7 vector slide export.
@@ -35,6 +157,9 @@ pub struct PdfVectorExportOptions {
     pub title: String,
     pub author: String,
     pub compress_streams: bool,
+    pub color_mode: PdfColorMode,
+    pub layout_mode: PdfLayoutMode,
+    pub font_embedding: PdfFontEmbeddingMode,
 }
 
 impl Default for PdfVectorExportOptions {
@@ -43,6 +168,9 @@ impl Default for PdfVectorExportOptions {
             title: "pptx5 Presentation".to_string(),
             author: "pptx5".to_string(),
             compress_streams: true,
+            color_mode: PdfColorMode::Color,
+            layout_mode: PdfLayoutMode::Slides,
+            font_embedding: PdfFontEmbeddingMode::OutlinedPaths,
         }
     }
 }
@@ -65,6 +193,24 @@ impl PdfVectorExportOptions {
         self.compress_streams = yes;
         self
     }
+
+    /// Sets the PDF color rendering mode (color, grayscale, or pure black-and-white).
+    pub fn with_color_mode(mut self, mode: PdfColorMode) -> Self {
+        self.color_mode = mode;
+        self
+    }
+
+    /// Sets the PDF page layout mode (slides, notes pages, or N-up handouts).
+    pub fn with_layout_mode(mut self, mode: PdfLayoutMode) -> Self {
+        self.layout_mode = mode;
+        self
+    }
+
+    /// Sets the glyph emission strategy (vector outlines vs embedded TrueType subsets).
+    pub fn with_font_embedding(mut self, mode: PdfFontEmbeddingMode) -> Self {
+        self.font_embedding = mode;
+        self
+    }
 }
 
 /// Internal per-slide payload consumed by the unified PDF writer.
@@ -74,6 +220,7 @@ pub(crate) struct PdfSlidePayload<'a> {
     pub nodes: &'a [CompiledSceneNode],
     pub arena: &'a PathArena,
     pub media: &'a HashMap<String, DecodedImage>,
+    pub notes: Option<&'a str>,
 }
 
 /// Manages deduplicated `/ExtGState` alpha opacity slots for a PDF page stream.
@@ -238,6 +385,7 @@ fn register_pdf_image(
     media: &HashMap<String, DecodedImage>,
     reg: &mut HashMap<String, usize>,
     images: &mut Vec<PdfImageResource>,
+    color_mode: PdfColorMode,
 ) -> Option<String> {
     if let Some(&idx) = reg.get(key) {
         return Some(images[idx].pdf_name.clone());
@@ -254,9 +402,10 @@ fn register_pdf_image(
     let mut alpha = Vec::with_capacity(npx);
     let mut has_non_opaque = false;
     for p in &img.pixels[..npx] {
-        rgb.push(p.r());
-        rgb.push(p.g());
-        rgb.push(p.b());
+        let (r, g, b) = color_mode.map_rgb_u8(p.r(), p.g(), p.b());
+        rgb.push(r);
+        rgb.push(g);
+        rgb.push(b);
         let a = p.a();
         if a < 255 {
             has_non_opaque = true;
@@ -433,14 +582,153 @@ fn emit_subpath_bezier_commands(
     emitted
 }
 
+struct EmbeddedSubsetFont {
+    pdf_name: String,
+    base_font_name: String,
+    subset: SubsetTtfResult,
+}
+
+struct PdfSubsetCatalog {
+    /// `FontRegistry` font_id -> index into `fonts`.
+    font_id_to_slot: BTreeMap<u16, usize>,
+    fonts: Vec<EmbeddedSubsetFont>,
+    /// Pre-resolved `(family, bold, italic)` -> `font_id` so emission is read-only.
+    span_font_lookup: BTreeMap<(String, bool, bool), u16>,
+    /// Pre-resolved `(font_id, ch)` -> `subset_gid`.
+    char_to_subset_gid: BTreeMap<(u16, char), u16>,
+}
+
+fn sanitize_pdf_font_name(raw: &str) -> String {
+    let mut out = String::new();
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            out.push(ch);
+        }
+    }
+    if out.is_empty() {
+        "EmbeddedTTF".to_string()
+    } else {
+        out
+    }
+}
+
+fn collect_text_layouts_from_nodes<'a>(
+    nodes: &'a [CompiledSceneNode],
+    out: &mut Vec<&'a CompiledTextLayout>,
+) {
+    for node in nodes {
+        if let Some(ref tl) = node.text_layout {
+            out.push(tl);
+        }
+        if let Some(ref tbl) = node.table {
+            for cell in &tbl.cells {
+                if let Some(ref tl) = cell.text_layout {
+                    out.push(tl);
+                }
+            }
+        }
+        if let Some(ref ch) = node.chart {
+            for prim in &ch.primitives {
+                if let ChartPrimitive::Text { ref layout, .. } = prim {
+                    out.push(layout);
+                }
+            }
+        }
+    }
+}
+
+fn build_pdf_subset_catalog(
+    slides: &[PdfSlidePayload<'_>],
+    opts: &PdfVectorExportOptions,
+    fonts: &mut FontRegistry,
+) -> PdfSubsetCatalog {
+    let mut used_by_font: BTreeMap<u16, BTreeMap<u16, char>> = BTreeMap::new();
+    let mut span_font_lookup: BTreeMap<(String, bool, bool), u16> = BTreeMap::new();
+
+    let mut register_text = |family: &str, bold: bool, italic: bool, text: &str| {
+        for ch in text.chars() {
+            if ch == '\r' || ch == '\n' {
+                continue;
+            }
+            let m = fonts.resolve_char(ch, family, None, None, bold, italic);
+            if let Some(fid) = m.font_id {
+                if fonts.font_by_id(fid).is_some_and(|f| f.is_truetype()) {
+                    used_by_font.entry(fid).or_default().insert(m.glyph_id, ch);
+                    span_font_lookup
+                        .entry((family.to_string(), bold, italic))
+                        .or_insert(fid);
+                }
+            }
+        }
+    };
+
+    for slide in slides {
+        let mut layouts = Vec::new();
+        collect_text_layouts_from_nodes(slide.nodes, &mut layouts);
+        for tl in layouts {
+            for sp in &tl.svg_spans {
+                if !sp.text.is_empty() {
+                    register_text(&sp.font_family, sp.bold, sp.italic, &sp.text);
+                }
+            }
+        }
+        if opts.layout_mode == PdfLayoutMode::NotesPages {
+            register_text("Calibri", true, false, "Slide 0123456789");
+            if let Some(notes) = slide.notes {
+                register_text("Calibri", false, false, notes);
+            }
+        }
+    }
+
+    let mut catalog = PdfSubsetCatalog {
+        font_id_to_slot: BTreeMap::new(),
+        fonts: Vec::new(),
+        span_font_lookup,
+        char_to_subset_gid: BTreeMap::new(),
+    };
+
+    for (fid, orig_map) in used_by_font {
+        let Some(sfnt) = fonts.font_by_id(fid) else {
+            continue;
+        };
+        if !sfnt.is_truetype() {
+            continue;
+        }
+        let hint = fonts.font_family_hint(fid).unwrap_or("Font").to_string();
+        let Some(subset) =
+            build_truetype_subset(sfnt.raw_data(), sfnt.face_index(), &hint, &orig_map)
+        else {
+            continue;
+        };
+        for (&orig_gid, &ch) in &orig_map {
+            if let Some(&sub_gid) = subset.orig_to_subset_gid.get(&orig_gid) {
+                catalog.char_to_subset_gid.insert((fid, ch), sub_gid);
+            }
+        }
+        let slot = catalog.fonts.len();
+        let pdf_name = format!("FT{}", slot + 1);
+        let base_font_name = format!("{}+{}", subset.subset_tag, sanitize_pdf_font_name(&hint));
+        catalog.font_id_to_slot.insert(fid, slot);
+        catalog.fonts.push(EmbeddedSubsetFont {
+            pdf_name,
+            base_font_name,
+            subset,
+        });
+    }
+
+    catalog
+}
+
 struct PageEmitContext<'a> {
     out: &'a mut String,
     page_h_pt: f64,
+    color_mode: PdfColorMode,
     media: &'a HashMap<String, DecodedImage>,
     img_reg: &'a mut HashMap<String, usize>,
     images: &'a mut Vec<PdfImageResource>,
     alpha_reg: &'a mut PdfAlphaRegistry,
     unicode_reg: &'a mut PdfUnicodeRegistry,
+    subset_catalog: Option<&'a PdfSubsetCatalog>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -461,7 +749,9 @@ fn emit_path_ref_vector(
         } else {
             ""
         };
-        if let Some(im_name) = register_pdf_image(key, ctx.media, ctx.img_reg, ctx.images) {
+        if let Some(im_name) =
+            register_pdf_image(key, ctx.media, ctx.img_reg, ctx.images, ctx.color_mode)
+        {
             let (x0, y0) = xf.apply(0.0, 0.0);
             let (x1, y1) = xf.apply(local_size_emu.0 as f64, 0.0);
             let (x3, y3) = xf.apply(0.0, local_size_emu.1 as f64);
@@ -510,7 +800,8 @@ fn emit_path_ref_vector(
             continue;
         }
         let _ = writeln!(ctx.out, "q");
-        if let Some((r, g, b, a)) = want_fill {
+        if let Some((r0, g0, b0, a)) = want_fill {
+            let (r, g, b) = ctx.color_mode.map_rgb_f64((r0, g0, b0));
             if a < 255 {
                 let gs = ctx.alpha_reg.ensure_alpha(a);
                 let _ = writeln!(ctx.out, "/{} gs", gs);
@@ -523,14 +814,8 @@ fn emit_path_ref_vector(
                 let _ = writeln!(ctx.out, "/{} gs", gs);
             }
             let w_pt = emu_to_pt(st.width.0 as f64).max(0.25);
-            let _ = writeln!(
-                ctx.out,
-                "{:.4} {:.4} {:.4} RG {:.3} w",
-                (st.color.r as f64) / 255.0,
-                (st.color.g as f64) / 255.0,
-                (st.color.b as f64) / 255.0,
-                w_pt
-            );
+            let (sr, sg, sb) = ctx.color_mode.map_rgb_color(st.color);
+            let _ = writeln!(ctx.out, "{:.4} {:.4} {:.4} RG {:.3} w", sr, sg, sb, w_pt);
             emit_pdf_dash(ctx.out, st.dash, w_pt);
         }
         if emit_subpath_bezier_commands(ctx.out, arena, span, xf, ctx.page_h_pt) {
@@ -566,12 +851,13 @@ fn emit_text_layout_vector(
             let (x1, y1) = parent_xf.apply(q.x_emu + q.w_emu, q.y_emu);
             let (x2, y2) = parent_xf.apply(q.x_emu + q.w_emu, q.y_emu + q.h_emu);
             let (x3, y3) = parent_xf.apply(q.x_emu, q.y_emu + q.h_emu);
+            let (qr, qg, qb) = ctx.color_mode.map_rgb_color(q.color);
             let _ = writeln!(
                 ctx.out,
                 "q {:.4} {:.4} {:.4} rg {:.3} {:.3} m {:.3} {:.3} l {:.3} {:.3} l {:.3} {:.3} l h f Q",
-                (q.color.r as f64) / 255.0,
-                (q.color.g as f64) / 255.0,
-                (q.color.b as f64) / 255.0,
+                qr,
+                qg,
+                qb,
                 emu_to_pt(x0),
                 ctx.page_h_pt - emu_to_pt(y0),
                 emu_to_pt(x1),
@@ -586,7 +872,13 @@ fn emit_text_layout_vector(
 
     // 2. Picture bullets
     for pb in &tl.pic_bullets {
-        if let Some(im_name) = register_pdf_image(&pb.rel_id, ctx.media, ctx.img_reg, ctx.images) {
+        if let Some(im_name) = register_pdf_image(
+            &pb.rel_id,
+            ctx.media,
+            ctx.img_reg,
+            ctx.images,
+            ctx.color_mode,
+        ) {
             let (wx0, wy0) = parent_xf.apply(pb.x_emu, pb.y_emu);
             let (wx1, wy1) = parent_xf.apply(pb.x_emu + pb.w_emu, pb.y_emu);
             let (wx3, wy3) = parent_xf.apply(pb.x_emu, pb.y_emu + pb.h_emu);
@@ -607,60 +899,116 @@ fn emit_text_layout_vector(
         }
     }
 
-    // 3. Searchable / selectable Unicode text layer (3 Tr = invisible text positioned on exact baseline)
-    for sp in &tl.svg_spans {
-        if sp.text.trim().is_empty() {
-            continue;
+    // 3. TrueTypeSubset fast path: emit visible selectable text directly via embedded /FontFile2
+    //    subsets when every span resolves to a TrueType subset font (and no math vector paths).
+    let mut emitted_via_subset = false;
+    if let Some(cat) = ctx.subset_catalog {
+        if !tl.svg_spans.is_empty() && tl.svg_math_paths.is_empty() {
+            let mut prepared_spans: Vec<(&str, f64, f64, f64, f64, RgbColor, String)> =
+                Vec::with_capacity(tl.svg_spans.len());
+            let mut all_covered = true;
+            for sp in &tl.svg_spans {
+                if sp.text.is_empty() {
+                    continue;
+                }
+                let Some(&fid) =
+                    cat.span_font_lookup
+                        .get(&(sp.font_family.clone(), sp.bold, sp.italic))
+                else {
+                    all_covered = false;
+                    break;
+                };
+                let Some(&slot) = cat.font_id_to_slot.get(&fid) else {
+                    all_covered = false;
+                    break;
+                };
+                let mut hex = String::with_capacity(sp.text.len() * 4);
+                for ch in sp.text.chars() {
+                    if ch == '\r' || ch == '\n' {
+                        continue;
+                    }
+                    let Some(&sgid) = cat.char_to_subset_gid.get(&(fid, ch)) else {
+                        all_covered = false;
+                        break;
+                    };
+                    let _ = write!(hex, "{:04X}", sgid);
+                }
+                if !all_covered {
+                    break;
+                }
+                if !hex.is_empty() {
+                    let (wx, wy) = parent_xf.apply(sp.x_emu, sp.y_emu);
+                    prepared_spans.push((
+                        cat.fonts[slot].pdf_name.as_str(),
+                        emu_to_pt(wx),
+                        ctx.page_h_pt - emu_to_pt(wy),
+                        emu_to_pt(sp.font_size_emu).clamp(2.0, 288.0),
+                        sp.rotate_deg,
+                        sp.color,
+                        hex,
+                    ));
+                }
+            }
+            if all_covered {
+                for (pdf_name, x_pt, y_pt, sz_pt, rot_deg, color, hex) in prepared_spans {
+                    let (r, g, b) = ctx.color_mode.map_rgb_color(color);
+                    let rad = (-rot_deg).to_radians();
+                    let (sin_a, cos_a) = rad.sin_cos();
+                    let _ = writeln!(
+                        ctx.out,
+                        "q {:.4} {:.4} {:.4} rg BT /{} {:.2} Tf 0 Tr {:.4} {:.4} {:.4} {:.4} {:.3} {:.3} Tm <{}> Tj ET Q",
+                        r, g, b, pdf_name, sz_pt, cos_a, sin_a, -sin_a, cos_a, x_pt, y_pt, hex
+                    );
+                }
+                emitted_via_subset = true;
+            }
         }
-        let hex_cids = ctx.unicode_reg.encode_hex_string(&sp.text);
-        if hex_cids.is_empty() {
-            continue;
-        }
-        let (wx, wy) = parent_xf.apply(sp.x_emu, sp.y_emu);
-        let x_pt = emu_to_pt(wx);
-        let y_pt = ctx.page_h_pt - emu_to_pt(wy);
-        let sz_pt = emu_to_pt(sp.font_size_emu).clamp(2.0, 288.0);
-        let rad = (-sp.rotate_deg).to_radians();
-        let (sin_a, cos_a) = rad.sin_cos();
-        let _ = writeln!(
-            ctx.out,
-            "q BT /F0 {:.2} Tf 3 Tr {:.4} {:.4} {:.4} {:.4} {:.3} {:.3} Tm <{}> Tj ET Q",
-            sz_pt, cos_a, sin_a, -sin_a, cos_a, x_pt, y_pt, hex_cids
-        );
     }
 
-    // 4. Visible vector glyph outlines
-    for g in &tl.glyphs {
-        let full_xf = parent_xf.compose(&g.local_affine_emu);
-        let _ = writeln!(
-            ctx.out,
-            "q {:.4} {:.4} {:.4} rg",
-            (g.color.r as f64) / 255.0,
-            (g.color.g as f64) / 255.0,
-            (g.color.b as f64) / 255.0
-        );
-        let mut any = false;
-        for &span in arena.subpaths_of(g.path_ref) {
-            if emit_subpath_bezier_commands(ctx.out, arena, span, &full_xf, ctx.page_h_pt) {
-                any = true;
+    if !emitted_via_subset {
+        // 3b. Searchable / selectable Unicode text layer (3 Tr = invisible text positioned on baseline)
+        for sp in &tl.svg_spans {
+            if sp.text.trim().is_empty() {
+                continue;
             }
-        }
-        if any {
-            if g.faux_bold_stroke_emu > 0.0 {
-                let sw = emu_to_pt(g.faux_bold_stroke_emu).max(0.2);
-                let _ = writeln!(
-                    ctx.out,
-                    "{:.4} {:.4} {:.4} RG {:.3} w B",
-                    (g.color.r as f64) / 255.0,
-                    (g.color.g as f64) / 255.0,
-                    (g.color.b as f64) / 255.0,
-                    sw
-                );
-            } else {
-                let _ = writeln!(ctx.out, "f");
+            let hex_cids = ctx.unicode_reg.encode_hex_string(&sp.text);
+            if hex_cids.is_empty() {
+                continue;
             }
+            let (wx, wy) = parent_xf.apply(sp.x_emu, sp.y_emu);
+            let x_pt = emu_to_pt(wx);
+            let y_pt = ctx.page_h_pt - emu_to_pt(wy);
+            let sz_pt = emu_to_pt(sp.font_size_emu).clamp(2.0, 288.0);
+            let rad = (-sp.rotate_deg).to_radians();
+            let (sin_a, cos_a) = rad.sin_cos();
+            let _ = writeln!(
+                ctx.out,
+                "q BT /F0 {:.2} Tf 3 Tr {:.4} {:.4} {:.4} {:.4} {:.3} {:.3} Tm <{}> Tj ET Q",
+                sz_pt, cos_a, sin_a, -sin_a, cos_a, x_pt, y_pt, hex_cids
+            );
         }
-        let _ = writeln!(ctx.out, "Q");
+
+        // 4. Visible vector glyph outlines
+        for g in &tl.glyphs {
+            let full_xf = parent_xf.compose(&g.local_affine_emu);
+            let (gr, gg, gb) = ctx.color_mode.map_rgb_color(g.color);
+            let _ = writeln!(ctx.out, "q {:.4} {:.4} {:.4} rg", gr, gg, gb);
+            let mut any = false;
+            for &span in arena.subpaths_of(g.path_ref) {
+                if emit_subpath_bezier_commands(ctx.out, arena, span, &full_xf, ctx.page_h_pt) {
+                    any = true;
+                }
+            }
+            if any {
+                if g.faux_bold_stroke_emu > 0.0 {
+                    let sw = emu_to_pt(g.faux_bold_stroke_emu).max(0.2);
+                    let _ = writeln!(ctx.out, "{:.4} {:.4} {:.4} RG {:.3} w B", gr, gg, gb, sw);
+                } else {
+                    let _ = writeln!(ctx.out, "f");
+                }
+            }
+            let _ = writeln!(ctx.out, "Q");
+        }
     }
 
     // 5. Underline & strikethrough quads
@@ -670,12 +1018,13 @@ fn emit_text_layout_vector(
             let (x1, y1) = parent_xf.apply(q.x_emu + q.w_emu, q.y_emu);
             let (x2, y2) = parent_xf.apply(q.x_emu + q.w_emu, q.y_emu + q.h_emu);
             let (x3, y3) = parent_xf.apply(q.x_emu, q.y_emu + q.h_emu);
+            let (qr, qg, qb) = ctx.color_mode.map_rgb_color(q.color);
             let _ = writeln!(
                 ctx.out,
                 "q {:.4} {:.4} {:.4} rg {:.3} {:.3} m {:.3} {:.3} l {:.3} {:.3} l {:.3} {:.3} l h f Q",
-                (q.color.r as f64) / 255.0,
-                (q.color.g as f64) / 255.0,
-                (q.color.b as f64) / 255.0,
+                qr,
+                qg,
+                qb,
                 emu_to_pt(x0),
                 ctx.page_h_pt - emu_to_pt(y0),
                 emu_to_pt(x1),
@@ -696,7 +1045,8 @@ fn emit_table_vector(
     arena: &PathArena,
 ) {
     let xf = &node.world_affine;
-    if let Some((r, g, b, _)) = fill_representative_rgba(&tbl.table_bg, SubpathShade::Norm) {
+    if let Some((r0, g0, b0, _)) = fill_representative_rgba(&tbl.table_bg, SubpathShade::Norm) {
+        let (r, g, b) = ctx.color_mode.map_rgb_f64((r0, g0, b0));
         let (x0, y0) = xf.apply(0.0, 0.0);
         let (x1, y1) = xf.apply(tbl.total_w_emu as f64, 0.0);
         let (x2, y2) = xf.apply(tbl.total_w_emu as f64, tbl.total_h_emu as f64);
@@ -731,7 +1081,9 @@ fn emit_table_vector(
             } else {
                 ""
             };
-            if let Some(im_name) = register_pdf_image(key, ctx.media, ctx.img_reg, ctx.images) {
+            if let Some(im_name) =
+                register_pdf_image(key, ctx.media, ctx.img_reg, ctx.images, ctx.color_mode)
+            {
                 let (wx0, wy0) = xf.apply(cx0, cy0);
                 let (wx1, wy1) = xf.apply(cx0 + cw, cy0);
                 let (wx3, wy3) = xf.apply(cx0, cy0 + ch);
@@ -750,8 +1102,10 @@ fn emit_table_vector(
                     im_name
                 );
             }
-        } else if let Some((r, g, b, _)) = fill_representative_rgba(&cell.fill, SubpathShade::Norm)
+        } else if let Some((r0, g0, b0, _)) =
+            fill_representative_rgba(&cell.fill, SubpathShade::Norm)
         {
+            let (r, g, b) = ctx.color_mode.map_rgb_f64((r0, g0, b0));
             let (x0, y0) = xf.apply(cx0, cy0);
             let (x1, y1) = xf.apply(cx0 + cw, cy0);
             let (x2, y2) = xf.apply(cx0 + cw, cy0 + ch);
@@ -782,14 +1136,8 @@ fn emit_table_vector(
         let (x0, y0) = xf.apply(seg.x0_emu as f64, seg.y0_emu as f64);
         let (x1, y1) = xf.apply(seg.x1_emu as f64, seg.y1_emu as f64);
         let w_pt = emu_to_pt(seg.stroke.width.0 as f64).max(0.25);
-        let _ = writeln!(
-            ctx.out,
-            "q {:.4} {:.4} {:.4} RG {:.3} w",
-            (seg.stroke.color.r as f64) / 255.0,
-            (seg.stroke.color.g as f64) / 255.0,
-            (seg.stroke.color.b as f64) / 255.0,
-            w_pt
-        );
+        let (sr, sg, sb) = ctx.color_mode.map_rgb_color(seg.stroke.color);
+        let _ = writeln!(ctx.out, "q {:.4} {:.4} {:.4} RG {:.3} w", sr, sg, sb, w_pt);
         emit_pdf_dash(ctx.out, seg.stroke.dash, w_pt);
         let _ = writeln!(
             ctx.out,
@@ -873,12 +1221,13 @@ fn emit_slide_background(
                 }
                 let bh = page_h_pt / (bands as f64);
                 let y_bot = page_h_pt - ((bi + 1) as f64) * bh;
+                let (cr, cg, cb) = ctx.color_mode.map_rgb_color(c);
                 let _ = writeln!(
                     ctx.out,
                     "{:.4} {:.4} {:.4} rg 0 {:.3} {:.3} {:.3} re f",
-                    (c.r as f64) / 255.0,
-                    (c.g as f64) / 255.0,
-                    (c.b as f64) / 255.0,
+                    cr,
+                    cg,
+                    cb,
                     y_bot,
                     page_w_pt,
                     bh + 0.5
@@ -893,36 +1242,161 @@ fn emit_slide_background(
             } else {
                 ""
             };
-            if let Some(im_name) = register_pdf_image(key, ctx.media, ctx.img_reg, ctx.images) {
+            if let Some(im_name) =
+                register_pdf_image(key, ctx.media, ctx.img_reg, ctx.images, ctx.color_mode)
+            {
                 let _ = writeln!(
                     ctx.out,
                     "q {:.3} 0 0 {:.3} 0 0 cm /{} Do Q",
                     page_w_pt, page_h_pt, im_name
                 );
             } else {
+                let (br, bg, bb) = ctx.color_mode.map_rgb_color(bg_color);
                 let _ = writeln!(
                     ctx.out,
                     "{:.4} {:.4} {:.4} rg 0 0 {:.3} {:.3} re f",
-                    (bg_color.r as f64) / 255.0,
-                    (bg_color.g as f64) / 255.0,
-                    (bg_color.b as f64) / 255.0,
-                    page_w_pt,
-                    page_h_pt
+                    br, bg, bb, page_w_pt, page_h_pt
                 );
             }
         }
         _ => {
+            let (br, bg, bb) = ctx.color_mode.map_rgb_color(bg_color);
             let _ = writeln!(
                 ctx.out,
                 "q {:.4} {:.4} {:.4} rg 0 0 {:.3} {:.3} re f Q",
-                (bg_color.r as f64) / 255.0,
-                (bg_color.g as f64) / 255.0,
-                (bg_color.b as f64) / 255.0,
-                page_w_pt,
-                page_h_pt
+                br, bg, bb, page_w_pt, page_h_pt
             );
         }
     }
+}
+
+fn wrap_notes_lines(text: &str, max_chars: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    for para in text.lines() {
+        let trimmed = para.trim();
+        if trimmed.is_empty() {
+            lines.push(String::new());
+            continue;
+        }
+        let mut cur = String::new();
+        for word in trimmed.split_whitespace() {
+            if !cur.is_empty() && cur.chars().count() + 1 + word.chars().count() > max_chars {
+                lines.push(std::mem::take(&mut cur));
+            }
+            if !cur.is_empty() {
+                cur.push(' ');
+            }
+            cur.push_str(word);
+        }
+        if !cur.is_empty() {
+            lines.push(cur);
+        }
+    }
+    lines
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_pdf_text_line(
+    out: &mut String,
+    text: &str,
+    x_pt: f64,
+    y_pt: f64,
+    sz_pt: f64,
+    bold: bool,
+    color_mode: PdfColorMode,
+    unicode_reg: &mut PdfUnicodeRegistry,
+    subset_catalog: Option<&PdfSubsetCatalog>,
+) {
+    if text.trim().is_empty() {
+        return;
+    }
+    let (r, g, b) = color_mode.map_rgb_color(RgbColor {
+        r: 24,
+        g: 24,
+        b: 27,
+    });
+    if let Some(cat) = subset_catalog {
+        if let Some(&fid) = cat
+            .span_font_lookup
+            .get(&("Calibri".to_string(), bold, false))
+        {
+            if let Some(&slot) = cat.font_id_to_slot.get(&fid) {
+                let mut hex = String::with_capacity(text.len() * 4);
+                let mut ok = true;
+                for ch in text.chars() {
+                    if let Some(&sgid) = cat.char_to_subset_gid.get(&(fid, ch)) {
+                        let _ = write!(hex, "{:04X}", sgid);
+                    } else {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok && !hex.is_empty() {
+                    let _ = writeln!(
+                        out,
+                        "q {:.4} {:.4} {:.4} rg BT /{} {:.2} Tf 0 Tr 1 0 0 1 {:.3} {:.3} Tm <{}> Tj ET Q",
+                        r, g, b, cat.fonts[slot].pdf_name, sz_pt, x_pt, y_pt, hex
+                    );
+                    return;
+                }
+            }
+        }
+    }
+    let hex_cids = unicode_reg.encode_hex_string(text);
+    if !hex_cids.is_empty() {
+        let _ = writeln!(
+            out,
+            "q {:.4} {:.4} {:.4} rg BT /F0 {:.2} Tf 0 Tr 1 0 0 1 {:.3} {:.3} Tm <{}> Tj ET Q",
+            r, g, b, sz_pt, x_pt, y_pt, hex_cids
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_scaled_slide_into_box(
+    out: &mut String,
+    slide_stream: &str,
+    slide_w: f64,
+    slide_h: f64,
+    box_x: f64,
+    box_y: f64,
+    box_w: f64,
+    box_h: f64,
+    frame: bool,
+    color_mode: PdfColorMode,
+) {
+    let scale = (box_w / slide_w.max(1.0)).min(box_h / slide_h.max(1.0));
+    let draw_w = slide_w * scale;
+    let draw_h = slide_h * scale;
+    let tx = box_x + (box_w - draw_w) * 0.5;
+    let ty = box_y + (box_h - draw_h) * 0.5;
+    let _ = writeln!(
+        out,
+        "q {:.3} {:.3} {:.3} {:.3} re W n {:.5} 0 0 {:.5} {:.3} {:.3} cm",
+        tx, ty, draw_w, draw_h, scale, scale, tx, ty
+    );
+    out.push_str(slide_stream);
+    let _ = writeln!(out, "Q");
+    if frame {
+        let (r, g, b) = color_mode.map_rgb_color(RgbColor {
+            r: 148,
+            g: 163,
+            b: 184,
+        });
+        let _ = writeln!(
+            out,
+            "q {:.4} {:.4} {:.4} RG 0.500 w {:.3} {:.3} {:.3} {:.3} re S Q",
+            r, g, b, tx, ty, draw_w, draw_h
+        );
+    }
+}
+
+struct BuiltPdfPage {
+    width_pt: f64,
+    height_pt: f64,
+    stream: String,
+    used_imgs: Vec<usize>,
+    alpha_reg: PdfAlphaRegistry,
 }
 
 /// Core unified PDF 1.7 document assembler shared by both `PresentationSession::export_vector_pdf`
@@ -931,15 +1405,29 @@ pub(crate) fn write_unified_pdf_document(
     slide_size: (Emu, Emu),
     slides: &[PdfSlidePayload<'_>],
     opts: &PdfVectorExportOptions,
+    fonts: Option<&mut FontRegistry>,
 ) -> Vec<u8> {
     let w_pt = (emu_to_pt(slide_size.0 .0.max(12_700) as f64)).clamp(72.0, 14_400.0);
     let h_pt = (emu_to_pt(slide_size.1 .0.max(12_700) as f64)).clamp(72.0, 14_400.0);
 
+    let subset_catalog = match (opts.font_embedding, fonts) {
+        (PdfFontEmbeddingMode::TrueTypeSubset, Some(font_reg)) => {
+            let cat = build_pdf_subset_catalog(slides, opts, font_reg);
+            if cat.fonts.is_empty() {
+                None
+            } else {
+                Some(cat)
+            }
+        }
+        _ => None,
+    };
+
     let mut images: Vec<PdfImageResource> = Vec::new();
     let mut unicode_reg = PdfUnicodeRegistry::default();
-    let mut page_payloads: Vec<(String, Vec<usize>, PdfAlphaRegistry)> =
-        Vec::with_capacity(slides.len());
 
+    // First emit each slide's vector content stream in slide coordinates `[0..w_pt, 0..h_pt]`.
+    let mut slide_streams: Vec<(String, Vec<usize>, PdfAlphaRegistry, Option<&str>)> =
+        Vec::with_capacity(slides.len());
     for slide in slides {
         let mut img_reg: HashMap<String, usize> = HashMap::new();
         let mut alpha_reg = PdfAlphaRegistry::default();
@@ -948,11 +1436,13 @@ pub(crate) fn write_unified_pdf_document(
             let mut ctx = PageEmitContext {
                 out: &mut stream,
                 page_h_pt: h_pt,
+                color_mode: opts.color_mode,
                 media: slide.media,
                 img_reg: &mut img_reg,
                 images: &mut images,
                 alpha_reg: &mut alpha_reg,
                 unicode_reg: &mut unicode_reg,
+                subset_catalog: subset_catalog.as_ref(),
             };
             emit_slide_background(&mut ctx, w_pt, h_pt, slide.bg_color, &slide.bg_fill);
             for node in slide.nodes {
@@ -983,12 +1473,192 @@ pub(crate) fn write_unified_pdf_document(
         let mut used_imgs: Vec<usize> = img_reg.values().copied().collect();
         used_imgs.sort_unstable();
         used_imgs.dedup();
-        page_payloads.push((stream, used_imgs, alpha_reg));
+        slide_streams.push((stream, used_imgs, alpha_reg, slide.notes));
+    }
+
+    // Compose final PDF pages according to `opts.layout_mode`.
+    let mut built_pages: Vec<BuiltPdfPage> = Vec::new();
+    match opts.layout_mode {
+        PdfLayoutMode::Slides => {
+            for (stream, used_imgs, alpha_reg, _) in slide_streams {
+                built_pages.push(BuiltPdfPage {
+                    width_pt: w_pt,
+                    height_pt: h_pt,
+                    stream,
+                    used_imgs,
+                    alpha_reg,
+                });
+            }
+        }
+        PdfLayoutMode::NotesPages => {
+            for (idx, (slide_stream, used_imgs, alpha_reg, notes)) in
+                slide_streams.into_iter().enumerate()
+            {
+                let mut page_stream = String::with_capacity(slide_stream.len() + 2048);
+                let _ = writeln!(
+                    page_stream,
+                    "q 1.0000 1.0000 1.0000 rg 0 0 {:.3} {:.3} re f Q",
+                    LETTER_W_PT, LETTER_H_PT
+                );
+                emit_scaled_slide_into_box(
+                    &mut page_stream,
+                    &slide_stream,
+                    w_pt,
+                    h_pt,
+                    36.0,
+                    420.0,
+                    LETTER_W_PT - 72.0,
+                    336.0,
+                    true,
+                    opts.color_mode,
+                );
+                let header = format!("Slide {}", idx + 1);
+                emit_pdf_text_line(
+                    &mut page_stream,
+                    &header,
+                    48.0,
+                    392.0,
+                    12.0,
+                    true,
+                    opts.color_mode,
+                    &mut unicode_reg,
+                    subset_catalog.as_ref(),
+                );
+                if let Some(note_txt) = notes {
+                    let mut y = 370.0;
+                    for line in wrap_notes_lines(note_txt, 82) {
+                        if y < 48.0 {
+                            break;
+                        }
+                        if !line.is_empty() {
+                            emit_pdf_text_line(
+                                &mut page_stream,
+                                &line,
+                                48.0,
+                                y,
+                                10.5,
+                                false,
+                                opts.color_mode,
+                                &mut unicode_reg,
+                                subset_catalog.as_ref(),
+                            );
+                        }
+                        y -= 15.0;
+                    }
+                }
+                built_pages.push(BuiltPdfPage {
+                    width_pt: LETTER_W_PT,
+                    height_pt: LETTER_H_PT,
+                    stream: page_stream,
+                    used_imgs,
+                    alpha_reg,
+                });
+            }
+        }
+        PdfLayoutMode::Handouts {
+            slides_per_page,
+            frame_slides,
+        } => {
+            let per_page = slides_per_page.as_u8() as usize;
+            let (cols, rows): (usize, usize) = match slides_per_page {
+                PdfHandoutCount::One => (1, 1),
+                PdfHandoutCount::Two => (1, 2),
+                PdfHandoutCount::Three => (1, 3),
+                PdfHandoutCount::Four => (2, 2),
+                PdfHandoutCount::Six => (2, 3),
+                PdfHandoutCount::Nine => (3, 3),
+            };
+            let margin = 36.0;
+            let gap = 16.0;
+            let avail_w = LETTER_W_PT - margin * 2.0;
+            let avail_h = LETTER_H_PT - margin * 2.0;
+            let cell_w = (avail_w - gap * ((cols - 1) as f64)) / (cols as f64);
+            let cell_h = (avail_h - gap * ((rows - 1) as f64)) / (rows as f64);
+
+            for chunk in slide_streams.chunks(per_page) {
+                let mut page_stream = String::with_capacity(8192);
+                let _ = writeln!(
+                    page_stream,
+                    "q 1.0000 1.0000 1.0000 rg 0 0 {:.3} {:.3} re f Q",
+                    LETTER_W_PT, LETTER_H_PT
+                );
+                let mut combined_imgs: Vec<usize> = Vec::new();
+                let mut combined_alpha = PdfAlphaRegistry::default();
+                for (slot_i, (s_stream, s_imgs, s_alpha, _)) in chunk.iter().enumerate() {
+                    combined_imgs.extend_from_slice(s_imgs);
+                    for (&a, name) in &s_alpha.slots {
+                        combined_alpha
+                            .slots
+                            .entry(a)
+                            .or_insert_with(|| name.clone());
+                    }
+                    let row = slot_i / cols;
+                    let col = slot_i % cols;
+                    let cx = margin + (col as f64) * (cell_w + gap);
+                    let cy =
+                        LETTER_H_PT - margin - ((row + 1) as f64) * cell_h - (row as f64) * gap;
+                    if slides_per_page == PdfHandoutCount::Three {
+                        let slide_box_w = cell_w * 0.52;
+                        emit_scaled_slide_into_box(
+                            &mut page_stream,
+                            s_stream,
+                            w_pt,
+                            h_pt,
+                            cx,
+                            cy,
+                            slide_box_w,
+                            cell_h,
+                            frame_slides,
+                            opts.color_mode,
+                        );
+                        // Emit 5 ruled horizontal writing lines to the right of the slide.
+                        let lx0 = cx + slide_box_w + 18.0;
+                        let lx1 = cx + cell_w;
+                        let (lr, lg, lb) = opts.color_mode.map_rgb_color(RgbColor {
+                            r: 180,
+                            g: 185,
+                            b: 195,
+                        });
+                        for li in 0..5 {
+                            let ly = cy + cell_h - 24.0 - (li as f64) * ((cell_h - 36.0) / 4.0);
+                            let _ = writeln!(
+                                page_stream,
+                                "q {:.4} {:.4} {:.4} RG 0.500 w {:.3} {:.3} m {:.3} {:.3} l S Q",
+                                lr, lg, lb, lx0, ly, lx1, ly
+                            );
+                        }
+                    } else {
+                        emit_scaled_slide_into_box(
+                            &mut page_stream,
+                            s_stream,
+                            w_pt,
+                            h_pt,
+                            cx,
+                            cy,
+                            cell_w,
+                            cell_h,
+                            frame_slides,
+                            opts.color_mode,
+                        );
+                    }
+                }
+                combined_imgs.sort_unstable();
+                combined_imgs.dedup();
+                built_pages.push(BuiltPdfPage {
+                    width_pt: LETTER_W_PT,
+                    height_pt: LETTER_H_PT,
+                    stream: page_stream,
+                    used_imgs: combined_imgs,
+                    alpha_reg: combined_alpha,
+                });
+            }
+        }
     }
 
     // Assemble indirect objects deterministically:
     // 1 = Catalog, 2 = Pages, 3 = Info, then optional Type0 Searchable Font + ToUnicode CMap,
-    // then Image/SMask XObjects, then per-page Content + ExtGState + Page dicts.
+    // then embedded TrueType subset Type0 fonts (/FT1..), then Image/SMask XObjects,
+    // then per-page Content + ExtGState + Page dicts.
     let mut bodies: Vec<Vec<u8>> = Vec::new();
     bodies.push(Vec::new()); // 1: Catalog
     bodies.push(Vec::new()); // 2: Pages
@@ -1037,6 +1707,89 @@ pub(crate) fn write_unified_pdf_document(
         None
     };
 
+    // Emit embedded TrueType subset fonts (`/FontFile2` + `/ToUnicode` + `/FontDescriptor` + `/CIDFontType2` + `/Type0`).
+    let mut subset_font_obj_ids: Vec<(String, usize)> = Vec::new();
+    if let Some(ref cat) = subset_catalog {
+        for ef in &cat.fonts {
+            let ttf_raw_len = ef.subset.ttf_bytes.len();
+            let font_file_obj_id = bodies.len() + 1;
+            match zlib_compress(&ef.subset.ttf_bytes) {
+                Ok(compressed) => {
+                    let mut ff = format!(
+                        "<< /Length {} /Length1 {} /Filter /FlateDecode >>\nstream\n",
+                        compressed.len(),
+                        ttf_raw_len
+                    )
+                    .into_bytes();
+                    ff.extend_from_slice(&compressed);
+                    ff.extend_from_slice(b"\nendstream");
+                    bodies.push(ff);
+                }
+                Err(_) => {
+                    let mut ff = format!(
+                        "<< /Length {} /Length1 {} >>\nstream\n",
+                        ttf_raw_len, ttf_raw_len
+                    )
+                    .into_bytes();
+                    ff.extend_from_slice(&ef.subset.ttf_bytes);
+                    ff.extend_from_slice(b"\nendstream");
+                    bodies.push(ff);
+                }
+            }
+
+            let cmap_obj_id = bodies.len() + 1;
+            let cmap_bytes = &ef.subset.tounicode_cmap;
+            let mut cmap_body =
+                format!("<< /Length {} >>\nstream\n", cmap_bytes.len()).into_bytes();
+            cmap_body.extend_from_slice(cmap_bytes);
+            cmap_body.extend_from_slice(b"\nendstream");
+            bodies.push(cmap_body);
+
+            let bb = ef.subset.bbox_1000;
+            let fd_obj_id = bodies.len() + 1;
+            bodies.push(
+                format!(
+                    "<< /Type /FontDescriptor /FontName /{} /Flags 32 /FontBBox [{} {} {} {}] /ItalicAngle 0 /Ascent {} /Descent {} /CapHeight {} /StemV 80 /FontFile2 {} 0 R >>",
+                    ef.base_font_name,
+                    bb[0],
+                    bb[1],
+                    bb[2],
+                    bb[3],
+                    ef.subset.ascent_1000,
+                    ef.subset.descent_1000,
+                    ef.subset.ascent_1000,
+                    font_file_obj_id
+                )
+                .into_bytes(),
+            );
+
+            let mut w_arr = String::from("[ 0 [");
+            for &w in &ef.subset.subset_widths_1000 {
+                let _ = write!(w_arr, " {}", w);
+            }
+            w_arr.push_str(" ] ]");
+
+            let cid_obj_id = bodies.len() + 1;
+            bodies.push(
+                format!(
+                    "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {} 0 R /CIDToGIDMap /Identity /DW 1000 /W {} >>",
+                    ef.base_font_name, fd_obj_id, w_arr
+                )
+                .into_bytes(),
+            );
+
+            let type0_obj_id = bodies.len() + 1;
+            bodies.push(
+                format!(
+                    "<< /Type /Font /Subtype /Type0 /BaseFont /{} /Encoding /Identity-H /DescendantFonts [{} 0 R] /ToUnicode {} 0 R >>",
+                    ef.base_font_name, cid_obj_id, cmap_obj_id
+                )
+                .into_bytes(),
+            );
+            subset_font_obj_ids.push((ef.pdf_name.clone(), type0_obj_id));
+        }
+    }
+
     let mut img_obj_ids = Vec::with_capacity(images.len());
     for img in &images {
         let smask_obj_id = if let Some(ref alpha_z) = img.alpha_deflated {
@@ -1073,9 +1826,10 @@ pub(crate) fn write_unified_pdf_document(
         img_obj_ids.push(iid);
     }
 
-    let mut page_ids = Vec::with_capacity(page_payloads.len());
+    let mut page_ids = Vec::with_capacity(built_pages.len());
     let mut deferred_pages: Vec<(usize, String)> = Vec::new();
-    for (stream_txt, used_imgs, alpha_reg) in &page_payloads {
+    for page in &built_pages {
+        let stream_txt = &page.stream;
         let stream_obj_id = bodies.len() + 1;
         if opts.compress_streams {
             match zlib_compress(stream_txt.as_bytes()) {
@@ -1105,12 +1859,19 @@ pub(crate) fn write_unified_pdf_document(
         }
 
         let mut res_parts = String::new();
-        if let Some(fid) = font_f0_obj_id {
-            let _ = write!(res_parts, " /Font << /F0 {} 0 R >>", fid);
+        if font_f0_obj_id.is_some() || !subset_font_obj_ids.is_empty() {
+            res_parts.push_str(" /Font <<");
+            if let Some(fid) = font_f0_obj_id {
+                let _ = write!(res_parts, " /F0 {} 0 R", fid);
+            }
+            for (fname, fobj) in &subset_font_obj_ids {
+                let _ = write!(res_parts, " /{} {} 0 R", fname, fobj);
+            }
+            res_parts.push_str(" >>");
         }
-        if !alpha_reg.slots.is_empty() {
+        if !page.alpha_reg.slots.is_empty() {
             res_parts.push_str(" /ExtGState <<");
-            for (alpha_u8, name) in &alpha_reg.slots {
+            for (alpha_u8, name) in &page.alpha_reg.slots {
                 let af = (*alpha_u8 as f64) / 255.0;
                 let gs_id = bodies.len() + 1;
                 bodies.push(
@@ -1120,9 +1881,9 @@ pub(crate) fn write_unified_pdf_document(
             }
             res_parts.push_str(" >>");
         }
-        if !used_imgs.is_empty() {
+        if !page.used_imgs.is_empty() {
             res_parts.push_str(" /XObject <<");
-            for &idx in used_imgs {
+            for &idx in &page.used_imgs {
                 let _ = write!(
                     res_parts,
                     " /{} {} 0 R",
@@ -1136,7 +1897,7 @@ pub(crate) fn write_unified_pdf_document(
         page_ids.push(page_id);
         let page_dict = format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.3} {:.3}] /Resources <<{} >> /Contents {} 0 R >>",
-            w_pt, h_pt, res_parts, stream_obj_id
+            page.width_pt, page.height_pt, res_parts, stream_obj_id
         );
         bodies.push(Vec::new());
         deferred_pages.push((page_id, page_dict));
@@ -1201,110 +1962,189 @@ pub fn write_vector_pdf_document(
             nodes: nodes.as_slice(),
             arena,
             media: &empty_media,
+            notes: None,
         })
         .collect();
-    write_unified_pdf_document(slide_size, &payloads, opts)
+    write_unified_pdf_document(slide_size, &payloads, opts, None)
 }
 
-/// Pure-Rust helper extracting searchable Unicode text from a `pptx5`-emitted PDF by parsing
-/// its `/ToUnicode` CMap (`beginbfchar`) and decoding `<HEX> Tj` text operators across streams.
-pub fn extract_pdf_searchable_text(pdf_bytes: &[u8]) -> String {
-    let mut cid_map: BTreeMap<u16, String> = BTreeMap::new();
-    let mut streams: Vec<Vec<u8>> = Vec::new();
-
-    // Scan PDF objects for stream ... endstream blocks
-    let mut pos = 0usize;
-    while let Some(st_rel) = find_subslice(&pdf_bytes[pos..], b"stream\n") {
-        let header_start = pos.saturating_sub(0);
-        let st_idx = pos + st_rel;
-        let dict_window_start = st_idx.saturating_sub(256).max(header_start);
-        let dict_slice = &pdf_bytes[dict_window_start..st_idx];
-        let is_flate = find_subslice(dict_slice, b"/FlateDecode").is_some();
-        let is_image = find_subslice(dict_slice, b"/Subtype /Image").is_some();
-        let data_start = st_idx + 7;
-        let Some(end_rel) = find_subslice(&pdf_bytes[data_start..], b"\nendstream") else {
-            break;
-        };
-        let raw_stream = &pdf_bytes[data_start..data_start + end_rel];
-        if !is_image {
-            let decoded = if is_flate {
-                zlib_decompress(raw_stream, 32 * 1024 * 1024).unwrap_or_default()
-            } else {
-                raw_stream.to_vec()
-            };
-            if !decoded.is_empty() {
-                streams.push(decoded);
-            }
-        }
-        pos = data_start + end_rel + 10;
-    }
-
-    // 1. Parse /ToUnicode CMap bfchar mappings
-    for st in &streams {
-        let Ok(txt) = std::str::from_utf8(st) else {
-            continue;
-        };
-        if !txt.contains("beginbfchar") {
+fn parse_bfchar_cmap(txt: &str) -> BTreeMap<u16, String> {
+    let mut map = BTreeMap::new();
+    let mut in_bfchar = false;
+    for line in txt.lines() {
+        let trimmed = line.trim();
+        if trimmed.ends_with("beginbfchar") {
+            in_bfchar = true;
             continue;
         }
-        let mut in_bfchar = false;
-        for line in txt.lines() {
-            let trimmed = line.trim();
-            if trimmed.ends_with("beginbfchar") {
-                in_bfchar = true;
-                continue;
-            }
-            if trimmed == "endbfchar" {
-                in_bfchar = false;
-                continue;
-            }
-            if !in_bfchar {
-                continue;
-            }
-            if let (Some(a0), Some(a1)) = (trimmed.find('<'), trimmed.find('>')) {
-                let cid_hex = &trimmed[a0 + 1..a1];
-                let rest = &trimmed[a1 + 1..];
-                if let (Some(b0), Some(b1)) = (rest.find('<'), rest.find('>')) {
-                    let u16_hex = &rest[b0 + 1..b1];
-                    if let Ok(cid) = u16::from_str_radix(cid_hex, 16) {
-                        let units: Vec<u16> = u16_hex
-                            .as_bytes()
-                            .chunks_exact(4)
-                            .filter_map(|c| {
-                                std::str::from_utf8(c)
-                                    .ok()
-                                    .and_then(|h| u16::from_str_radix(h, 16).ok())
-                            })
-                            .collect();
-                        if let Ok(decoded_str) = String::from_utf16(&units) {
-                            cid_map.insert(cid, decoded_str);
-                        }
+        if trimmed == "endbfchar" {
+            in_bfchar = false;
+            continue;
+        }
+        if !in_bfchar {
+            continue;
+        }
+        if let (Some(a0), Some(a1)) = (trimmed.find('<'), trimmed.find('>')) {
+            let cid_hex = &trimmed[a0 + 1..a1];
+            let rest = &trimmed[a1 + 1..];
+            if let (Some(b0), Some(b1)) = (rest.find('<'), rest.find('>')) {
+                let u16_hex = &rest[b0 + 1..b1];
+                if let Ok(cid) = u16::from_str_radix(cid_hex, 16) {
+                    let units: Vec<u16> = u16_hex
+                        .as_bytes()
+                        .chunks_exact(4)
+                        .filter_map(|c| {
+                            std::str::from_utf8(c)
+                                .ok()
+                                .and_then(|h| u16::from_str_radix(h, 16).ok())
+                        })
+                        .collect();
+                    if let Ok(decoded_str) = String::from_utf16(&units) {
+                        map.insert(cid, decoded_str);
                     }
                 }
             }
         }
     }
+    map
+}
 
-    // 2. Decode `<HEX> Tj` text operators across page content streams
+/// Pure-Rust helper extracting searchable Unicode text from a `pptx5`-emitted PDF by parsing
+/// every `/ToUnicode` CMap (`beginbfchar`, supporting both `/F0` and embedded `/FT*` TrueType
+/// subset fonts) and decoding `<HEX> Tj` text operators across streams.
+pub fn extract_pdf_searchable_text(pdf_bytes: &[u8]) -> String {
+    let mut obj_streams: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
+    let mut obj_dicts: BTreeMap<usize, String> = BTreeMap::new();
+    let mut content_streams: Vec<Vec<u8>> = Vec::new();
+
+    // Parse top-level `N 0 obj ... endobj` blocks.
+    let mut pos = 0usize;
+    while let Some(rel) = find_subslice(&pdf_bytes[pos..], b" 0 obj\n") {
+        let obj_marker = pos + rel;
+        let num_start = pdf_bytes[..obj_marker]
+            .iter()
+            .rposition(|&b| !b.is_ascii_digit())
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        let obj_id = std::str::from_utf8(&pdf_bytes[num_start..obj_marker])
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok());
+        let body_start = obj_marker + 7;
+        let Some(end_rel) = find_subslice(&pdf_bytes[body_start..], b"\nendobj") else {
+            break;
+        };
+        let body = &pdf_bytes[body_start..body_start + end_rel];
+        if let Some(id) = obj_id {
+            if let Some(st_rel) = find_subslice(body, b"stream\n") {
+                let dict_slice = &body[..st_rel];
+                let is_flate = find_subslice(dict_slice, b"/FlateDecode").is_some();
+                let is_image = find_subslice(dict_slice, b"/Subtype /Image").is_some();
+                let is_font_file = find_subslice(dict_slice, b"/Length1 ").is_some();
+                let data_start = st_rel + 7;
+                if let Some(es_rel) = find_subslice(&body[data_start..], b"\nendstream") {
+                    if !is_image && !is_font_file {
+                        let raw_stream = &body[data_start..data_start + es_rel];
+                        let decoded = if is_flate {
+                            zlib_decompress(raw_stream, 32 * 1024 * 1024).unwrap_or_default()
+                        } else {
+                            raw_stream.to_vec()
+                        };
+                        if !decoded.is_empty() {
+                            obj_streams.insert(id, decoded.clone());
+                            content_streams.push(decoded);
+                        }
+                    }
+                }
+            } else if let Ok(dict_str) = std::str::from_utf8(body) {
+                obj_dicts.insert(id, dict_str.to_string());
+            }
+        }
+        pos = body_start + end_rel + 7;
+    }
+
+    // 1. Parse /ToUnicode CMap streams keyed by object ID.
+    let mut cmap_by_obj: BTreeMap<usize, BTreeMap<u16, String>> = BTreeMap::new();
+    let mut merged_fallback_cmap: BTreeMap<u16, String> = BTreeMap::new();
+    for (&obj_id, st) in &obj_streams {
+        if let Ok(txt) = std::str::from_utf8(st) {
+            if txt.contains("beginbfchar") {
+                let parsed = parse_bfchar_cmap(txt);
+                for (k, v) in &parsed {
+                    merged_fallback_cmap.entry(*k).or_insert_with(|| v.clone());
+                }
+                cmap_by_obj.insert(obj_id, parsed);
+            }
+        }
+    }
+
+    // 2. Map Type0 font object ID -> ToUnicode CMap object ID, and font resource name (/F0, /FT1) -> CMap.
+    let mut type0_to_cmap: BTreeMap<usize, usize> = BTreeMap::new();
+    for (&obj_id, dict) in &obj_dicts {
+        if let Some(tu_pos) = dict.find("/ToUnicode ") {
+            let tail = &dict[tu_pos + 11..];
+            if let Some(num) = tail
+                .split_ascii_whitespace()
+                .next()
+                .and_then(|s| s.parse::<usize>().ok())
+            {
+                type0_to_cmap.insert(obj_id, num);
+            }
+        }
+    }
+    let mut font_name_to_cmap: BTreeMap<String, usize> = BTreeMap::new();
+    for dict in obj_dicts.values() {
+        if let Some(fpos) = dict.find("/Font <<") {
+            let tail = &dict[fpos + 8..];
+            let end = tail.find(">>").unwrap_or(tail.len());
+            let tokens: Vec<&str> = tail[..end].split_ascii_whitespace().collect();
+            let mut i = 0usize;
+            while i + 3 < tokens.len() {
+                if tokens[i].starts_with('/') && tokens[i + 2] == "0" && tokens[i + 3] == "R" {
+                    if let Ok(fobj) = tokens[i + 1].parse::<usize>() {
+                        if let Some(&cmap_id) = type0_to_cmap.get(&fobj) {
+                            font_name_to_cmap.insert(tokens[i].to_string(), cmap_id);
+                        }
+                    }
+                    i += 4;
+                } else {
+                    i += 1;
+                }
+            }
+        }
+    }
+
+    // 3. Decode `<HEX> Tj` text operators across page content streams using active font's CMap.
     let mut extracted = String::new();
-    for st in &streams {
+    for st in &content_streams {
         let Ok(txt) = std::str::from_utf8(st) else {
             continue;
         };
         if txt.contains("beginbfchar") || !txt.contains(" Tj") {
             continue;
         }
+        let mut active_font = String::from("/F0");
         for line in txt.lines() {
+            if let Some(tf_pos) = line.find(" Tf") {
+                if let Some(slash) = line[..tf_pos].rfind('/') {
+                    if let Some(name) = line[slash..tf_pos].split_ascii_whitespace().next() {
+                        active_font = name.to_string();
+                    }
+                }
+            }
             if let Some(tj_pos) = line.find("> Tj") {
                 if let Some(lt_pos) = line[..tj_pos].rfind('<') {
                     let hex = &line[lt_pos + 1..tj_pos];
+                    let cmap = font_name_to_cmap
+                        .get(&active_font)
+                        .and_then(|id| cmap_by_obj.get(id))
+                        .unwrap_or(&merged_fallback_cmap);
                     if !extracted.is_empty() {
                         extracted.push('\n');
                     }
                     for chunk in hex.as_bytes().chunks_exact(4) {
                         if let Ok(h) = std::str::from_utf8(chunk) {
                             if let Ok(cid) = u16::from_str_radix(h, 16) {
-                                if let Some(s) = cid_map.get(&cid) {
+                                if let Some(s) = cmap.get(&cid) {
                                     extracted.push_str(s);
                                 }
                             }

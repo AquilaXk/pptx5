@@ -61,7 +61,8 @@ pub use odp_importer::{
     MAX_ODP_TEXT_BYTES,
 };
 pub use pdf_vector_writer::{
-    extract_pdf_searchable_text, write_vector_pdf_document, PdfVectorExportOptions,
+    extract_pdf_searchable_text, write_vector_pdf_document, PdfColorMode, PdfFontEmbeddingMode,
+    PdfHandoutCount, PdfLayoutMode, PdfVectorExportOptions,
 };
 pub use pptx5_query::{SearchSourceKind, TextSearchIndex, TextSearchMatch, TextSearchOptions};
 pub use speaker_script::{
@@ -88,6 +89,7 @@ pub use session_resolve::OpenOptions;
 mod svg_writer;
 mod template_merge;
 mod theme_package;
+mod ttf_subset;
 mod xlsx_sync;
 mod xml_builders;
 pub(crate) use xml_builders::{

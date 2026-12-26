@@ -148,6 +148,7 @@ pub use pptx5_engine::{
     parse_theme_xml_package, read_thmx_bytes, validate_presentation, write_thmx_bytes,
     AccessibilityAuditReport, ChartBuilder, ChartKindSpec, ChartSeriesSpec, ChartValuePatchBuilder,
     EditCommand, Emu, EngineError, IncrementalSlideEditor, OpenOptions, OptimizationProfile,
+    PdfColorMode, PdfFontEmbeddingMode, PdfHandoutCount, PdfLayoutMode, PdfVectorExportOptions,
     PresentationBuilder, PresentationSession, Projection, RenderConfig, ResolvedSlide, RgbColor,
     ShapePatchBuilder, SharedFontDb, SlideBm25Index, SlideBuilder, TableBuilder,
     TableCellPatchBuilder, ThemePackage,

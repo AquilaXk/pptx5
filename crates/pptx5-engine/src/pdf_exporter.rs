@@ -27,24 +27,28 @@ impl PresentationSession {
             let ctx = self.get_cached_slide_context(s_idx)?;
             let out = self.execute_render_query(s_idx, &SceneQuery::full_render())?;
             let media = self.decode_slide_media_map_at_dpi(s_idx, 150.0)?;
-            prepared.push((ctx, out, media));
+            let notes = self.notes_slide_text(s_idx);
+            prepared.push((ctx, out, media, notes));
         }
 
         let payloads: Vec<PdfSlidePayload<'_>> = prepared
             .iter()
-            .map(|(ctx, out, media)| PdfSlidePayload {
+            .map(|(ctx, out, media, notes)| PdfSlidePayload {
                 bg_color: ctx.background,
                 bg_fill: ctx.background_fill.clone(),
                 nodes: &out.nodes,
                 arena: &out.arena,
                 media,
+                notes: notes.as_deref(),
             })
             .collect();
 
+        let mut font_reg = self.font_registry.borrow_mut();
         Ok(write_unified_pdf_document(
             (self.slide_width, self.slide_height),
             &payloads,
             opts,
+            Some(&mut *font_reg),
         ))
     }
 }
