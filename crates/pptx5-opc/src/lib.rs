@@ -18,9 +18,14 @@
 //! ```
 
 pub(crate) mod deflate_pure;
+mod external_rels;
 #[doc(hidden)]
 pub mod ole_package;
 mod package_validator;
+pub use external_rels::{
+    classify_external_target, ExternalRelationshipPolicy, ExternalTargetKind,
+    QuarantinedRelationship, MAX_RELATIONSHIPS_PER_PART, QUARANTINED_TARGET,
+};
 pub use ole_package::{
     build_cfbf_ole10_container, extract_cfbf_ole10_payload, synthesize_ole_icon_rgba,
     unwrap_ole10_native_stream, wrap_ole10_native_stream, DecodedOle10Payload, OleObjectKind,
@@ -32,7 +37,7 @@ pub use package_validator::{
 };
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::convert::TryFrom;
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -72,6 +77,9 @@ pub struct ZipSecurityPolicy {
     pub reject_path_traversal: bool,
     pub reject_duplicates: bool,
     pub reject_overlapping_entries: bool,
+    /// Open-time handling of relationships that point outside the package
+    /// (default: [`ExternalRelationshipPolicy::Quarantine`]).
+    pub external_relationships: ExternalRelationshipPolicy,
 }
 
 impl Default for ZipSecurityPolicy {
@@ -92,6 +100,7 @@ impl From<ArchiveLimits> for ZipSecurityPolicy {
             reject_path_traversal: true,
             reject_duplicates: true,
             reject_overlapping_entries: true,
+            external_relationships: ExternalRelationshipPolicy::Quarantine,
         }
     }
 }
@@ -105,6 +114,9 @@ pub enum OpcError {
     UnsupportedCompression(u16),
     CodecFailure(&'static str),
     PartNotFound(String),
+    /// An external relationship (`rels part#Id`) was refused by
+    /// [`ExternalRelationshipPolicy::Reject`].
+    UnsafeExternalRelationship(String),
 }
 
 impl fmt::Display for OpcError {
@@ -117,6 +129,9 @@ impl fmt::Display for OpcError {
             }
             Self::CodecFailure(msg) => write!(f, "deflate codec failure: {}", msg),
             Self::PartNotFound(name) => write!(f, "opc part not found: {}", name),
+            Self::UnsafeExternalRelationship(rel) => {
+                write!(f, "external relationship rejected by policy: {}", rel)
+            }
         }
     }
 }
@@ -226,6 +241,7 @@ pub struct OpcPackage {
     order: Vec<String>,
     parts: BTreeMap<String, StoredPart>,
     decoded_cache: Mutex<DecodedLruCache>,
+    quarantined: Vec<QuarantinedRelationship>,
 }
 
 impl fmt::Debug for OpcPackage {
@@ -244,6 +260,7 @@ impl Clone for OpcPackage {
             order: self.order.clone(),
             parts: self.parts.clone(),
             decoded_cache: Mutex::new(DecodedLruCache::default()),
+            quarantined: self.quarantined.clone(),
         }
     }
 }
@@ -369,6 +386,7 @@ impl OpcPackage {
             order: Vec::new(),
             parts: BTreeMap::new(),
             decoded_cache: Mutex::new(DecodedLruCache::default()),
+            quarantined: Vec::new(),
         }
     }
 
@@ -449,6 +467,9 @@ impl OpcPackage {
         let mut total_actual_uncompressed: usize = 0;
         let mut order = Vec::with_capacity(entry_count);
         let mut parts = BTreeMap::new();
+        // OPC part names compare ASCII-case-insensitively (ECMA-376 Part 2 §6.2.2.3), so
+        // `ppt/Slide1.xml` and `ppt/slide1.xml` are the same part and must not both exist.
+        let mut folded_names: BTreeSet<String> = BTreeSet::new();
         let mut local_spans: Vec<(usize, usize)> = Vec::with_capacity(entry_count);
 
         for _ in 0..entry_count {
@@ -570,8 +591,10 @@ impl OpcPackage {
             if clean_name.is_empty() {
                 return Err(OpcError::MalformedZip("empty normalized entry path"));
             }
-            if policy.reject_duplicates && parts.contains_key(&clean_name) {
-                return Err(OpcError::MalformedZip("duplicate zip entry path"));
+            if policy.reject_duplicates && !folded_names.insert(clean_name.to_ascii_lowercase()) {
+                return Err(OpcError::MalformedZip(
+                    "duplicate zip entry path (ASCII case-insensitive)",
+                ));
             }
 
             let comp_slice = &bytes[data_start..data_end];
@@ -671,12 +694,54 @@ impl OpcPackage {
         }
 
         let archive_arc: Arc<[u8]> = Arc::from(bytes.to_vec().into_boxed_slice());
-        Ok(Self {
+        let mut pkg = Self {
             archive_raw: Some(archive_arc),
             order,
             parts,
             decoded_cache: Mutex::new(DecodedLruCache::default()),
-        })
+            quarantined: Vec::new(),
+        };
+        pkg.apply_external_relationship_policy(policy.external_relationships)?;
+        Ok(pkg)
+    }
+
+    /// Applies `policy` to every `.rels` part. [`OpcPackage::from_bytes_with_policy`] calls this
+    /// at open; hosts may call it again on packages assembled in memory. Quarantined targets are
+    /// rewritten to [`QUARANTINED_TARGET`] and appended to
+    /// [`OpcPackage::quarantined_external_relationships`].
+    pub fn apply_external_relationship_policy(
+        &mut self,
+        policy: ExternalRelationshipPolicy,
+    ) -> Result<(), OpcError> {
+        if policy == ExternalRelationshipPolicy::Allow {
+            return Ok(());
+        }
+        let rels_names: Vec<String> = self
+            .order
+            .iter()
+            .filter(|n| {
+                let b = n.as_bytes();
+                b.len() >= 5 && b[b.len() - 5..].eq_ignore_ascii_case(b".rels")
+            })
+            .cloned()
+            .collect();
+        for name in rels_names {
+            let outcome = {
+                let xml = self.get_part_str(&name)?;
+                external_rels::apply_policy_to_rels(&name, &xml, policy)?
+            };
+            if let Some(rewritten) = outcome.rewritten {
+                self.set_part(&name, rewritten.into_bytes());
+            }
+            self.quarantined.extend(outcome.quarantined);
+        }
+        Ok(())
+    }
+
+    /// External relationships neutralized by [`ExternalRelationshipPolicy::Quarantine`].
+    #[must_use]
+    pub fn quarantined_external_relationships(&self) -> &[QuarantinedRelationship] {
+        &self.quarantined
     }
 
     pub fn part_names(&self) -> &[String] {

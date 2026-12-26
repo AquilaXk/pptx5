@@ -177,9 +177,30 @@ pub fn audit_opc_package(pkg: &OpcPackage, limits: ArchiveLimits) -> OpcPackageA
         }
         let owner_part = rels_path_to_owner_part(name);
         if let Ok(xml) = pkg.get_part_str(name) {
-            for (target, is_external) in extract_rels_targets_fast(&xml) {
+            let targets = match extract_rels_targets_fast(&xml) {
+                Ok(t) => t,
+                Err(reason) => {
+                    findings.push(OpcAuditFinding {
+                        severity: OpcAuditSeverity::Error,
+                        code: "OPC_MALFORMED_RELS",
+                        part: name.to_string(),
+                        detail: reason.to_string(),
+                    });
+                    continue;
+                }
+            };
+            for (target, is_external) in targets {
                 rels_edges += 1;
                 if is_external {
+                    let kind = crate::classify_external_target(&target);
+                    if !kind.is_safe() {
+                        findings.push(OpcAuditFinding {
+                            severity: OpcAuditSeverity::Error,
+                            code: "OPC_UNSAFE_EXTERNAL_REL",
+                            part: name.to_string(),
+                            detail: format!("External target '{}' classified {:?}", target, kind),
+                        });
+                    }
                     continue;
                 }
                 match resolve_rels_target(&owner_part, &target) {
@@ -243,33 +264,9 @@ fn rels_path_to_owner_part(rels_path: &str) -> String {
         .to_string()
 }
 
-fn extract_rels_targets_fast(xml: &str) -> Vec<(String, bool)> {
-    let mut out = Vec::new();
-    let mut rest = xml;
-    while let Some(idx) = rest.find("<Relationship") {
-        let tail = &rest[idx..];
-        let end = match tail.find('>') {
-            Some(e) => e,
-            None => break,
-        };
-        let tag = &tail[..end];
-        if let Some(tgt) = extract_xml_attr(tag, "Target") {
-            let is_ext = extract_xml_attr(tag, "TargetMode")
-                .map(|m| m.eq_ignore_ascii_case("External"))
-                .unwrap_or(false);
-            out.push((tgt, is_ext));
-        }
-        rest = &tail[end + 1..];
-    }
-    out
-}
-
-fn extract_xml_attr(tag: &str, name: &str) -> Option<String> {
-    let pat = format!("{}=\"", name);
-    let pos = tag.find(&pat)?;
-    let start = pos + pat.len();
-    let end = tag[start..].find('"')?;
-    Some(tag[start..start + end].to_string())
+fn extract_rels_targets_fast(xml: &str) -> Result<Vec<(String, bool)>, &'static str> {
+    crate::external_rels::scan_relationships(xml)
+        .map(|rels| rels.into_iter().map(|r| (r.target, r.external)).collect())
 }
 
 fn count_directed_cycles(adj: &HashMap<String, Vec<String>>) -> usize {
