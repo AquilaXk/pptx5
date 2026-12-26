@@ -164,19 +164,15 @@ fn discover_platform_font_dirs() -> Vec<PathBuf> {
         push_unique(PathBuf::from(sys));
     }
 
-    // Bundled OFL reference fonts (cross-platform fallback when host fonts are absent)
+    // Bundled OFL reference fonts (cross-platform fallback when host fonts are absent).
+    // Only runtime-relative locations are probed so release binaries never embed build paths.
     push_unique(PathBuf::from("assets").join("fonts"));
-    if let Some(ws_assets) = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(Path::parent)
-    {
-        push_unique(ws_assets.join("assets").join("fonts"));
-    }
     if let Ok(exe) = env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
-            push_unique(exe_dir.join("assets").join("fonts"));
-            if let Some(root) = exe_dir.parent().and_then(Path::parent) {
-                push_unique(root.join("assets").join("fonts"));
+            // `<root>/assets/fonts` next to the executable or up to three levels above it
+            // (covers `<root>/target/<profile>/deps/<binary>` without a compile-time path).
+            for dir in exe_dir.ancestors().take(4) {
+                push_unique(dir.join("assets").join("fonts"));
             }
         }
     }

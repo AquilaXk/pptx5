@@ -79,6 +79,7 @@ mod xlsx_sync;
 mod xml_builders;
 pub(crate) use xml_builders::{
     append_slide_relationship, find_shape_recursive_mut, find_shape_recursive_ref,
+    write_chart_embedded_workbook,
 };
 
 pub use template_merge::{
@@ -169,7 +170,10 @@ pub use pptx5_model::{
     StrikeKind, StrokeStyle, TableFlags, TextAlign, TextAnchor, TextBodyProps, TextVerticalMode,
     Transform2D, UnderlineKind,
 };
-pub use pptx5_opc::{ArchiveLimits, OpcError, OpcPackage};
+pub use pptx5_opc::{
+    ArchiveLimits, ExternalRelationshipPolicy, ExternalTargetKind, OpcError, OpcPackage,
+    QuarantinedRelationship, ZipSecurityPolicy,
+};
 pub use pptx5_query::{
     ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable, CompiledTableBorderSegment,
     CompiledTableCell, ExplainPlan, MortonSpatialIndex, PhysicalAccessPath, Projection,

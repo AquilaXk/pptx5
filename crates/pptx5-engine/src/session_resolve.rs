@@ -57,8 +57,22 @@ fn prefix_scene_node_rel_ids(node: &mut RawSceneNode, prefix: &str) {
 }
 
 impl PresentationSession {
+    /// Opens a decrypted `.pptx`/`.ppsx`/`.potx` package with the default
+    /// [`ZipSecurityPolicy`] derived from `limits` (external relationships quarantined).
     pub fn open(bytes: &[u8], limits: ArchiveLimits) -> Result<Self, EngineError> {
-        let package = OpcPackage::from_bytes(bytes, limits)?;
+        Self::open_with_policy(bytes, ZipSecurityPolicy::from(limits))
+    }
+
+    /// Opens a decrypted package with an explicit ZIP / relationship security policy.
+    ///
+    /// Encryption is the host's concern: pass the already-decrypted package bytes here and
+    /// encrypt the bytes returned by [`PresentationSession::export_pptx`] if required.
+    pub fn open_with_policy(bytes: &[u8], policy: ZipSecurityPolicy) -> Result<Self, EngineError> {
+        Self::from_package(OpcPackage::from_bytes_with_policy(bytes, policy)?)
+    }
+
+    /// Builds a session over an already-opened (and policy-checked) package.
+    pub fn from_package(package: OpcPackage) -> Result<Self, EngineError> {
         let pres_xml = package.get_part_str("ppt/presentation.xml")?;
         let pres_doc = parse_xml(pres_xml)?;
         let pres_rels = read_rels_map(&package, "ppt/presentation.xml");

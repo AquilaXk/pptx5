@@ -1,7 +1,8 @@
 use super::*;
 use crate::{
     append_slide_relationship, build_embedded_chart_xlsx, find_shape_recursive_ref, read_rels_map,
-    Emu, EngineError, PartTransaction, PresentationSession, UndoEntry,
+    write_chart_embedded_workbook, Emu, EngineError, PartTransaction, PresentationSession,
+    UndoEntry,
 };
 use pptx5_opc::{normalize_opc_path, rels_path_for, OpcError, OpcPackage};
 use pptx5_xml::{
@@ -650,19 +651,14 @@ impl PresentationSession {
         let mut tx = PartTransaction::new();
         let chart_num = next_free_chart_number(&self.package, &tx);
         let chart_part_path = format!("ppt/charts/chart{}.xml", chart_num);
-        let xlsx_part_path = format!("ppt/embeddings/Microsoft_Excel_Worksheet{}.xlsx", chart_num);
 
         ensure_chart_ct_and_xlsx_default(&self.package, &mut tx, &chart_part_path)?;
-        tx.write_part(&self.package, &xlsx_part_path, xlsx_bytes);
-
-        let chart_rels_xml = format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n  <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/package\" Target=\"../embeddings/Microsoft_Excel_Worksheet{}.xlsx\"/>\n</Relationships>",
-            chart_num
-        );
-        tx.write_part(
+        write_chart_embedded_workbook(
             &self.package,
-            &rels_path_for(&chart_part_path),
-            chart_rels_xml.into_bytes(),
+            &mut tx,
+            &chart_part_path,
+            chart_num,
+            xlsx_bytes,
         );
 
         let mut ext_data = XmlElement::new("c:externalData");

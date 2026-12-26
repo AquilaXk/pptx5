@@ -183,7 +183,7 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
 
     let xlsx_before = sess
         .package()
-        .get_part("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
+        .get_part("ppt/embeddings/embeddedWorkbook1.xlsx")
         .expect("embedded xlsx created");
     let cells_before = read_xlsx_sheet1_cells(&xlsx_before).expect("parse sheet1");
     assert!(cells_before.iter().any(|(r, v)| r == "B3" && v == "180"));
@@ -193,7 +193,7 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
 
     let xlsx_after = sess
         .package()
-        .get_part("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
+        .get_part("ppt/embeddings/embeddedWorkbook1.xlsx")
         .expect("embedded xlsx updated");
     let cells_after = read_xlsx_sheet1_cells(&xlsx_after).expect("parse updated sheet1");
     assert!(cells_after.iter().any(|(r, v)| r == "B3" && v == "315.5"));
@@ -201,7 +201,7 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
     assert!(sess.undo());
     let xlsx_undone = sess
         .package()
-        .get_part("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
+        .get_part("ppt/embeddings/embeddedWorkbook1.xlsx")
         .expect("embedded xlsx undone");
     let cells_undone = read_xlsx_sheet1_cells(&xlsx_undone).expect("parse undone sheet1");
     assert!(cells_undone.iter().any(|(r, v)| r == "B3" && v == "180"));
@@ -369,4 +369,54 @@ fn pr6_greenfield_authoring_master_lifecycle_freeform_connector_media_and_xlsx_s
     std::fs::write(&png_out, clean_deck.render_slide_png(0, 96.0).unwrap()).unwrap();
     let _ = std::fs::remove_file(&pptx_out);
     let _ = std::fs::remove_file(&png_out);
+}
+
+#[test]
+fn chart_workbook_uses_neutral_name_and_legacy_names_are_still_followed() {
+    use pptx5_engine::OpcPackage;
+
+    let mut sess = PresentationSession::new_widescreen_16x9().expect("deck");
+    sess.apply_chart(
+        ChartBuilder::on_slide(0, 700, ChartKindSpec::ClusteredColumn)
+            .categories(["A", "B"])
+            .add_series(ChartSeriesSpec::new("S", vec![1.0, 2.0])),
+    )
+    .expect("chart");
+    let names = sess.package().part_names().to_vec();
+    assert!(names
+        .iter()
+        .any(|n| n == "ppt/embeddings/embeddedWorkbook1.xlsx"));
+    assert!(names.iter().all(|n| !n.contains("Excel")), "{names:?}");
+
+    // Rename the embedding the way other writers name it and re-point the relationship.
+    let exported = sess.export_pptx().expect("export");
+    let mut pkg = OpcPackage::from_bytes(&exported, ArchiveLimits::default()).expect("pkg");
+    let legacy = "ppt/embeddings/Legacy_Sheet_Name7.xlsx";
+    let xlsx = pkg
+        .get_part("ppt/embeddings/embeddedWorkbook1.xlsx")
+        .expect("xlsx")
+        .into_owned();
+    pkg.remove_part("ppt/embeddings/embeddedWorkbook1.xlsx");
+    pkg.set_part(legacy, xlsx);
+    let rels = pkg
+        .get_part_str("ppt/charts/_rels/chart1.xml.rels")
+        .expect("chart rels")
+        .replace("embeddedWorkbook1.xlsx", "Legacy_Sheet_Name7.xlsx");
+    pkg.set_part("ppt/charts/_rels/chart1.xml.rels", rels.into_bytes());
+    let renamed = pkg.to_bytes().expect("renamed");
+
+    let mut reopened = PresentationSession::open(&renamed, ArchiveLimits::default()).expect("open");
+    reopened
+        .apply_chart_value_patch(ChartValuePatchBuilder::on_slide(0, 700, 0, 1, 42.0))
+        .expect("patch");
+    let cells = read_xlsx_sheet1_cells(reopened.package().get_part(legacy).expect("legacy part"))
+        .expect("cells");
+    assert!(
+        cells.iter().any(|(r, v)| r == "B3" && v == "42"),
+        "{cells:?}"
+    );
+    assert!(reopened
+        .package()
+        .get_part("ppt/embeddings/embeddedWorkbook1.xlsx")
+        .is_none());
 }

@@ -15,6 +15,40 @@ pub(crate) fn next_available_chart_index(pkg: &OpcPackage, tx: &PartTransaction)
     }
 }
 
+/// Writes a chart's embedded SpreadsheetML workbook under a vendor-neutral part name
+/// (`ppt/embeddings/embeddedWorkbook{N}.xlsx`, first free `N >= chart_num`) and points the
+/// chart's `rId1` `package` relationship at it. Readers follow the relationship, so packages
+/// produced by other writers keep working whatever their embedding is called.
+pub(crate) fn write_chart_embedded_workbook(
+    pkg: &OpcPackage,
+    tx: &mut PartTransaction,
+    chart_part_path: &str,
+    chart_num: usize,
+    xlsx_bytes: Vec<u8>,
+) {
+    let mut n = chart_num;
+    let file_name = loop {
+        let candidate = format!("embeddedWorkbook{}.xlsx", n);
+        if tx
+            .read_current(pkg, &format!("ppt/embeddings/{}", candidate))
+            .is_none()
+        {
+            break candidate;
+        }
+        n += 1;
+    };
+    tx.write_part(pkg, &format!("ppt/embeddings/{}", file_name), xlsx_bytes);
+    let chart_rels_xml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n  <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/package\" Target=\"../embeddings/{}\"/>\n</Relationships>",
+        file_name
+    );
+    tx.write_part(
+        pkg,
+        &rels_path_for(chart_part_path),
+        chart_rels_xml.into_bytes(),
+    );
+}
+
 pub(crate) fn append_slide_relationship(
     pkg: &OpcPackage,
     tx: &mut PartTransaction,

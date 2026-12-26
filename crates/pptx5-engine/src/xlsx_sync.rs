@@ -1,4 +1,4 @@
-//! Pure-Rust Embedded SpreadsheetML (`ppt/embeddings/Microsoft_Excel_WorksheetN.xlsx`)
+//! Pure-Rust Embedded SpreadsheetML (`ppt/embeddings/embeddedWorkbookN.xlsx`)
 //! generator and live chart synchronizer built directly on `pptx5-opc` and `pptx5-xml`.
 
 use crate::EngineError;
