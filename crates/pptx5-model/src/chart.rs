@@ -840,11 +840,12 @@ fn is_ooxml_date_format_code(fmt: &str) -> bool {
     let has_d = cleaned.contains('d');
     let has_m = cleaned.contains('m');
     let has_time = cleaned.contains('h') || cleaned.contains('s');
-    (has_y && has_m) || (has_m && has_d) || (has_y && has_d) || (has_d && !has_time)
+    let date_tokens = usize::from(has_y) + usize::from(has_m) + usize::from(has_d);
+    date_tokens >= 2 || (has_d && !has_time)
 }
 
 fn ooxml_serial_to_ymd(serial: f64) -> Option<(i32, u32, u32)> {
-    if !serial.is_finite() || serial < 1.0 || serial > 2_958_465.0 {
+    if !serial.is_finite() || !(1.0..=2_958_465.0).contains(&serial) {
         return None;
     }
     let mut days = serial.floor() as i64;
