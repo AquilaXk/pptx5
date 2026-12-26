@@ -98,10 +98,9 @@ fn parse_font_size_hundredths_pt(raw: &str) -> Option<u32> {
         v.trim().parse::<f64>().ok()? * 72.0 / 25.4
     } else if let Some(v) = s.strip_suffix("in") {
         v.trim().parse::<f64>().ok()? * 72.0
-    } else if let Some(v) = s.strip_suffix("px") {
-        v.trim().parse::<f64>().ok()? * 0.75
     } else {
-        return None;
+        let v = s.strip_suffix("px")?;
+        v.trim().parse::<f64>().ok()? * 0.75
     };
     if !pts.is_finite() || pts <= 0.0 {
         return None;
@@ -2084,13 +2083,11 @@ fn collect_anim_targets(
 
 fn build_ooxml_timing_element(targets: &[(u32, u32)]) -> XmlElement {
     let mut child_tn_lst = XmlElement::new("p:childTnLst");
-    let mut next_tn_id = 3u32;
-    for &(shape_id, dur_ms) in targets {
+    for (next_tn_id, &(shape_id, dur_ms)) in (3u32..).zip(targets.iter()) {
         let mut set_el = XmlElement::new("p:set");
         let mut cbhvr = XmlElement::new("p:cBhvr");
         let mut ctn = XmlElement::new("p:cTn");
         ctn.set_attr("id", next_tn_id.to_string());
-        next_tn_id += 1;
         ctn.set_attr("dur", dur_ms.to_string());
         ctn.set_attr("fill", "hold");
         cbhvr.children.push(XmlNode::Element(ctn));
