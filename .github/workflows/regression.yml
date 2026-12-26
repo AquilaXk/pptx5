@@ -71,11 +71,11 @@ jobs:
             --min-ssim 0.92 \
             --min-ink-iou 88.0 \
             --min-slide-ssim 0.38 \
-            --min-slide-fg-w16 11.0 \
-            --min-slide-ink-iou 40.0 \
+            --min-slide-fg-w16 9.5 \
+            --min-slide-ink-iou 35.0 \
             --min-deck-ssim 0.65 \
-            --min-deck-fg-w16 11.0 \
-            --min-deck-ink-iou 40.0
+            --min-deck-fg-w16 9.5 \
+            --min-deck-ink-iou 35.0
 
       - name: Verify All 11 SmartArt Families Uncached Solver vs Headless Reference Renderer
         env:

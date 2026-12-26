@@ -188,11 +188,11 @@ Full per-slide parity tables, oracle provenance, cross-runtime determinism check
 | Custom Namespace-Prefix Full-Package Render (`5` `.pptx` decks) | **100.000% `0-LSB`** (`0` byte diffs) | **100.000% `0-LSB`** (`0` byte diffs) |
 | Post-Edit Export + Headless Reopen (`verify_export_libreoffice.py`) | `26` roundtrip (`137` slides), `8` visual (`SSIM 1.0`), `6` post-edit | `26` roundtrip (`137` slides), `8` visual (`SSIM 1.0`), `6` post-edit |
 | Uncached SmartArt All `11` Families External Comparison | CI-gated (`verify_smartart_11_families.py`) | **`11/11` PASS** (`SSIM 0.8272`, `IoU±1 76.73%`, `BBox 93.08%`) |
-| Headless Reference Whole-Slide `within16` (`96 DPI`) | `94.954%` (gate `>= 93.5%`) | **`95.346%`** (`±1px` **`95.865%`**) |
-| Headless Reference Foreground-Only `within16` | `69.036%` (gate `>= 66.0%`) | **`72.661%`** (`±1px` **`77.225%`**) |
-| Headless Reference Ink IoU / `±1px` Ink IoU | `81.678%` / `90.634%` (gate `>= 88.0%`) | **`85.757%`** / **`93.590%`** |
-| Headless Reference Mean `MAE` (0–255) & `SSIM` | `4.622` / `0.9316` (gate `>= 0.92`) | **`3.911`** / **`0.9403`** |
-| Per-Slide / Per-Deck CI Floor Gates (`208` gated slides / `103` decks) | `slide/deck FG >= 11.0%`, `IoU±1 >= 40.0%`, `slide SSIM >= 0.38`, `deck SSIM >= 0.65` | `min_slide_ssim 0.3981`, `min_deck_ssim 0.6850`, `min_deck_fg 19.76%`, `min_slide_iou 55.55%` |
+| Headless Reference Whole-Slide `within16` (`96 DPI`) | **`95.149%`** (`±1px` `95.665%`, gate `>= 93.5%`) | **`95.346%`** (`±1px` **`95.865%`**) |
+| Headless Reference Foreground-Only `within16` | **`72.377%`** (`±1px` `76.346%`, gate `>= 66.0%`) | **`72.661%`** (`±1px` **`77.225%`**) |
+| Headless Reference Ink IoU / `±1px` Ink IoU | **`85.338%`** / **`92.749%`** (gate `>= 88.0%`) | **`85.757%`** / **`93.590%`** |
+| Headless Reference Mean `MAE` (0–255) & `SSIM` | **`4.219`** / **`0.9365`** (gate `>= 0.92`) | **`3.911`** / **`0.9403`** |
+| Per-Slide / Per-Deck CI Floor Gates (`208` gated slides / `103` decks) | `slide/deck FG >= 9.5%` (min `10.12%`), `IoU±1 >= 35.0%` (min `36.86%`), `slide SSIM >= 0.38` (`0.3981`), `deck SSIM >= 0.65` (`0.6817`) | `min_slide_ssim 0.3981`, `min_deck_ssim 0.6850`, `min_deck_fg 19.76%`, `min_slide_iou 55.55%` |
 
 Pure-Rust benchmarks (`cargo bench --workspace --locked`):
 
