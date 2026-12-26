@@ -41,6 +41,7 @@ mod dom_placeholders;
 mod html_player;
 mod modern_parts;
 mod odp_exporter;
+mod odp_importer;
 mod pdf_exporter;
 mod pdf_vector_writer;
 mod presentation_parts;
@@ -54,6 +55,11 @@ pub use modern_parts::{
     DrawingGuide, GuideOrientation, ModernCommentReply, ModernCommentThread, ShapeTransformOrient,
 };
 pub use odp_exporter::OdpExportOptions;
+pub use odp_importer::{
+    is_odp_bytes, MAX_ODP_GROUP_DEPTH, MAX_ODP_PATH_COMMANDS, MAX_ODP_SHAPES_PER_SLIDE,
+    MAX_ODP_SLIDES, MAX_ODP_TABLE_CELLS, MAX_ODP_TABLE_COLS, MAX_ODP_TABLE_ROWS,
+    MAX_ODP_TEXT_BYTES,
+};
 pub use pdf_vector_writer::{
     extract_pdf_searchable_text, write_vector_pdf_document, PdfVectorExportOptions,
 };

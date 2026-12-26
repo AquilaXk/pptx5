@@ -144,7 +144,7 @@ pub use pptx5_xml as xml;
 pub use pptx5_engine::{
     audit_presentation_accessibility, build_presentation_storyboard, build_sample_presentation,
     diff_presentations, explain_slide_cost_plan, export_presentation_markdown_outline,
-    extract_pdf_searchable_text, inspect_presentation, is_legacy_ppt_bytes,
+    extract_pdf_searchable_text, inspect_presentation, is_legacy_ppt_bytes, is_odp_bytes,
     parse_theme_xml_package, read_thmx_bytes, validate_presentation, write_thmx_bytes,
     AccessibilityAuditReport, ChartBuilder, ChartKindSpec, ChartSeriesSpec, ChartValuePatchBuilder,
     EditCommand, Emu, EngineError, IncrementalSlideEditor, OpenOptions, OptimizationProfile,
