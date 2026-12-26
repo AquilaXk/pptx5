@@ -146,9 +146,10 @@ pub use pptx5_engine::{
     diff_presentations, explain_slide_cost_plan, export_presentation_markdown_outline,
     extract_pdf_searchable_text, inspect_presentation, validate_presentation,
     AccessibilityAuditReport, ChartBuilder, ChartKindSpec, ChartSeriesSpec, ChartValuePatchBuilder,
-    EditCommand, Emu, EngineError, IncrementalSlideEditor, OptimizationProfile,
+    EditCommand, Emu, EngineError, IncrementalSlideEditor, OpenOptions, OptimizationProfile,
     PresentationBuilder, PresentationSession, Projection, RenderConfig, ResolvedSlide, RgbColor,
-    ShapePatchBuilder, SlideBm25Index, SlideBuilder, TableBuilder, TableCellPatchBuilder,
+    ShapePatchBuilder, SharedFontDb, SlideBm25Index, SlideBuilder, TableBuilder,
+    TableCellPatchBuilder,
 };
 pub use pptx5_opc::{
     audit_opc_package, ArchiveLimits, ExternalRelationshipPolicy, ExternalTargetKind, OpcError,

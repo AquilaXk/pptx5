@@ -56,6 +56,60 @@ fn prefix_scene_node_rel_ids(node: &mut RawSceneNode, prefix: &str) {
     }
 }
 
+/// Options controlling how a [`PresentationSession`] is opened.
+///
+/// Hosts that supply their own font database (or run inside a sandbox) can set
+/// `isolated_fonts = true` together with `shared_font_db` so that opening, laying out,
+/// rasterizing, and exporting PDF never probe the host filesystem for fonts.
+#[non_exhaustive]
+#[derive(Clone, Default)]
+pub struct OpenOptions {
+    pub zip_policy: ZipSecurityPolicy,
+    pub isolated_fonts: bool,
+    pub shared_font_db: Option<Arc<dyn SharedFontDb>>,
+}
+
+impl std::fmt::Debug for OpenOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OpenOptions")
+            .field("zip_policy", &self.zip_policy)
+            .field("isolated_fonts", &self.isolated_fonts)
+            .field("has_shared_font_db", &self.shared_font_db.is_some())
+            .finish()
+    }
+}
+
+impl OpenOptions {
+    /// Applies [`ArchiveLimits`] to the underlying ZIP security policy.
+    #[must_use]
+    pub fn with_limits(mut self, limits: ArchiveLimits) -> Self {
+        self.zip_policy = ZipSecurityPolicy::from(limits);
+        self
+    }
+
+    /// Sets an explicit [`ZipSecurityPolicy`].
+    #[must_use]
+    pub fn with_zip_policy(mut self, policy: ZipSecurityPolicy) -> Self {
+        self.zip_policy = policy;
+        self
+    }
+
+    /// Disables all host filesystem font probing during open, layout, rasterization, and PDF export.
+    #[must_use]
+    pub fn with_isolated_fonts(mut self, isolated: bool) -> Self {
+        self.isolated_fonts = isolated;
+        self
+    }
+
+    /// Injects a host [`SharedFontDb`] into the session's [`FontRegistry`] before embedded fonts
+    /// are loaded.
+    #[must_use]
+    pub fn with_shared_font_db(mut self, db: Arc<dyn SharedFontDb>) -> Self {
+        self.shared_font_db = Some(db);
+        self
+    }
+}
+
 impl PresentationSession {
     /// Opens a decrypted `.pptx`/`.ppsx`/`.potx` package with the default
     /// [`ZipSecurityPolicy`] derived from `limits` (external relationships quarantined).
@@ -68,11 +122,27 @@ impl PresentationSession {
     /// Encryption is the host's concern: pass the already-decrypted package bytes here and
     /// encrypt the bytes returned by [`PresentationSession::export_pptx`] if required.
     pub fn open_with_policy(bytes: &[u8], policy: ZipSecurityPolicy) -> Result<Self, EngineError> {
-        Self::from_package(OpcPackage::from_bytes_with_policy(bytes, policy)?)
+        Self::open_with_options(bytes, &OpenOptions::default().with_zip_policy(policy))
+    }
+
+    /// Opens a decrypted package with explicit ZIP security, font isolation, and host font DB options.
+    pub fn open_with_options(bytes: &[u8], options: &OpenOptions) -> Result<Self, EngineError> {
+        Self::from_package_with_options(
+            OpcPackage::from_bytes_with_policy(bytes, options.zip_policy)?,
+            options,
+        )
     }
 
     /// Builds a session over an already-opened (and policy-checked) package.
     pub fn from_package(package: OpcPackage) -> Result<Self, EngineError> {
+        Self::from_package_with_options(package, &OpenOptions::default())
+    }
+
+    /// Builds a session over an already-opened package with explicit font isolation and host font DB.
+    pub fn from_package_with_options(
+        package: OpcPackage,
+        options: &OpenOptions,
+    ) -> Result<Self, EngineError> {
         let pres_xml = package.get_part_str("ppt/presentation.xml")?;
         let pres_doc = parse_xml(pres_xml)?;
         let pres_rels = read_rels_map(&package, "ppt/presentation.xml");
@@ -121,7 +191,17 @@ impl PresentationSession {
             }
         }
 
-        let mut font_reg = FontRegistry::new();
+        let mut font_reg = if options.isolated_fonts {
+            match options.shared_font_db.as_ref() {
+                Some(db) => FontRegistry::with_isolated_shared_font_db(Arc::clone(db)),
+                None => FontRegistry::new_isolated(),
+            }
+        } else {
+            match options.shared_font_db.as_ref() {
+                Some(db) => FontRegistry::with_shared_font_db(Arc::clone(db)),
+                None => FontRegistry::new(),
+            }
+        };
         if let Some(emb_lst) = pres_doc
             .root
             .find_child_ns(pptx5_xml::ns::PML, "embeddedFontLst", &pres_scope)
@@ -220,6 +300,17 @@ impl PresentationSession {
     pub fn set_shared_font_db(&self, db: Arc<dyn SharedFontDb>) {
         self.font_registry.borrow_mut().set_shared_font_db(db);
         self.slide_cache.borrow_mut().clear();
+    }
+
+    /// Enables or disables isolated font mode (disabling all host filesystem font probing).
+    pub fn set_isolated_fonts(&self, isolated: bool) {
+        self.font_registry.borrow_mut().set_isolated_fonts(isolated);
+        self.slide_cache.borrow_mut().clear();
+    }
+
+    /// Returns `true` when this session's font registry has filesystem probing disabled.
+    pub fn is_isolated_fonts(&self) -> bool {
+        self.font_registry.borrow().is_isolated()
     }
 
     pub fn set_max_undo_steps(&mut self, max_steps: usize) {

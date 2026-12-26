@@ -101,6 +101,7 @@ enum OutlineBackend {
 #[derive(Debug, Clone)]
 pub struct SfntFont {
     data: Arc<[u8]>,
+    face_index: usize,
     pub units_per_em: u16,
     pub ascender: i16,
     pub descender: i16,
@@ -261,6 +262,7 @@ impl SfntFont {
 
         Some(Self {
             data: raw,
+            face_index,
             units_per_em,
             ascender,
             descender,
@@ -285,6 +287,24 @@ impl SfntFont {
     #[inline]
     pub fn upem_f64(&self) -> f64 {
         self.units_per_em as f64
+    }
+
+    /// Returns the raw SFNT/TTC byte backing this parsed face.
+    #[inline]
+    pub fn raw_data(&self) -> &Arc<[u8]> {
+        &self.data
+    }
+
+    /// Returns the zero-based face index inside a TrueType Collection (`0` for standalone files).
+    #[inline]
+    pub const fn face_index(&self) -> usize {
+        self.face_index
+    }
+
+    /// Returns `true` when the face uses TrueType `loca`/`glyf` outlines (rather than CFF).
+    #[inline]
+    pub const fn is_truetype(&self) -> bool {
+        matches!(self.outlines, OutlineBackend::TrueType { .. })
     }
 
     #[inline]

@@ -67,8 +67,10 @@ enum LogicalFamily {
 
 struct LoadedFontEntry {
     font: SfntFont,
+    family_hint: String,
     is_bold_face: bool,
     is_italic_face: bool,
+    from_filesystem: bool,
 }
 
 pub struct FontRegistry {
@@ -78,6 +80,7 @@ pub struct FontRegistry {
     named_faces: HashMap<String, [Option<u16>; 4]>,
     slot_cache: HashMap<(LogicalFamily, bool, bool), Option<u16>>,
     search_dirs: Vec<PathBuf>,
+    isolated: bool,
     shared_db: Option<Arc<dyn SharedFontDb>>,
     symbol_fallback: Option<u16>,
     unicode_sym_fallback: Option<u16>,
@@ -189,6 +192,7 @@ impl FontRegistry {
             named_faces: HashMap::new(),
             slot_cache: HashMap::new(),
             search_dirs: discover_platform_font_dirs(),
+            isolated: false,
             shared_db: None,
             symbol_fallback: None,
             unicode_sym_fallback: None,
@@ -198,15 +202,143 @@ impl FontRegistry {
         reg
     }
 
+    /// Creates a font registry with filesystem probing disabled.
+    ///
+    /// Only fonts supplied via [`Self::register_font_bytes`], [`Self::register_font_arc`], or
+    /// [`Self::set_shared_font_db`] (plus embedded presentation fonts) are resolved; neither
+    /// environment variables nor OS font directories are touched.
+    pub fn new_isolated() -> Self {
+        Self {
+            entries: Vec::new(),
+            path_to_id: HashMap::new(),
+            raw_file_cache: HashMap::new(),
+            named_faces: HashMap::new(),
+            slot_cache: HashMap::new(),
+            search_dirs: Vec::new(),
+            isolated: true,
+            shared_db: None,
+            symbol_fallback: None,
+            unicode_sym_fallback: None,
+            cjk_fallback: None,
+        }
+    }
+
     pub fn with_shared_font_db(db: Arc<dyn SharedFontDb>) -> Self {
         let mut reg = Self::new();
         reg.set_shared_font_db(db);
         reg
     }
 
+    /// Creates an isolated font registry backed exclusively by a host [`SharedFontDb`]
+    /// (zero filesystem probing).
+    pub fn with_isolated_shared_font_db(db: Arc<dyn SharedFontDb>) -> Self {
+        let mut reg = Self::new_isolated();
+        reg.set_shared_font_db(db);
+        reg
+    }
+
+    /// Returns `true` when filesystem font probing is disabled.
+    #[inline]
+    pub const fn is_isolated(&self) -> bool {
+        self.isolated
+    }
+
+    /// Enables or disables isolated mode (no filesystem font probing).
+    ///
+    /// Switching isolated mode on clears all filesystem search paths and evicts any previously
+    /// disk-loaded fallback slots while retaining fonts registered in memory or through
+    /// [`SharedFontDb`].
+    pub fn set_isolated_fonts(&mut self, isolated: bool) {
+        if isolated {
+            self.isolated = true;
+            self.search_dirs.clear();
+            self.path_to_id.clear();
+            self.raw_file_cache.clear();
+            self.slot_cache.clear();
+            let entries = &self.entries;
+            let is_fs = |id: u16| {
+                entries
+                    .get(id as usize)
+                    .map(|e| e.from_filesystem)
+                    .unwrap_or(true)
+            };
+            if self.symbol_fallback.is_some_and(is_fs) {
+                self.symbol_fallback = None;
+            }
+            if self.unicode_sym_fallback.is_some_and(is_fs) {
+                self.unicode_sym_fallback = None;
+            }
+            if self.cjk_fallback.is_some_and(is_fs) {
+                self.cjk_fallback = None;
+            }
+            for slots in self.named_faces.values_mut() {
+                for slot in slots.iter_mut() {
+                    if slot.is_some_and(is_fs) {
+                        *slot = None;
+                    }
+                }
+            }
+            self.named_faces
+                .retain(|_, slots| slots.iter().any(Option::is_some));
+            for (idx, entry) in self.entries.iter().enumerate() {
+                if entry.from_filesystem {
+                    continue;
+                }
+                let id = idx as u16;
+                match Self::classify_family(&entry.family_hint) {
+                    LogicalFamily::Cjk if self.cjk_fallback.is_none() => {
+                        self.cjk_fallback = Some(id);
+                    }
+                    LogicalFamily::Symbol if self.symbol_fallback.is_none() => {
+                        self.symbol_fallback = Some(id);
+                    }
+                    _ if self.unicode_sym_fallback.is_none() => {
+                        self.unicode_sym_fallback = Some(id);
+                    }
+                    _ => {}
+                }
+            }
+        } else if self.isolated {
+            self.isolated = false;
+            self.search_dirs = discover_platform_font_dirs();
+            self.slot_cache.clear();
+            self.init_default_fallbacks();
+        }
+    }
+
     pub fn set_shared_font_db(&mut self, db: Arc<dyn SharedFontDb>) {
         self.shared_db = Some(db);
         self.slot_cache.clear();
+    }
+
+    /// Returns the loaded [`SfntFont`] for a resolved font id, if present and permitted by
+    /// the current isolation mode.
+    #[inline]
+    pub fn font_by_id(&self, font_id: u16) -> Option<&SfntFont> {
+        let entry = self.entries.get(font_id as usize)?;
+        if self.isolated && entry.from_filesystem {
+            return None;
+        }
+        Some(&entry.font)
+    }
+
+    /// Returns the registered family hint for `font_id`, if any.
+    #[inline]
+    pub fn font_family_hint(&self, font_id: u16) -> Option<&str> {
+        let entry = self.entries.get(font_id as usize)?;
+        if self.isolated && entry.from_filesystem {
+            return None;
+        }
+        Some(entry.family_hint.as_str())
+    }
+
+    /// Number of active font faces currently loaded in this registry (excluding evicted
+    /// filesystem faces when isolated).
+    pub fn active_font_count(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|e| !(self.isolated && e.from_filesystem))
+            .count()
     }
 
     fn init_default_fallbacks(&mut self) {
@@ -252,8 +384,10 @@ impl FontRegistry {
         let id = self.entries.len() as u16;
         self.entries.push(LoadedFontEntry {
             font: parsed,
+            family_hint: family_hint.to_string(),
             is_bold_face,
             is_italic_face,
+            from_filesystem: false,
         });
         let slot_idx = (is_bold_face as usize) | ((is_italic_face as usize) << 1);
         let norm_key = normalize_family_key(family_hint);
@@ -349,6 +483,9 @@ impl FontRegistry {
         is_bold_face: bool,
         is_italic_face: bool,
     ) -> Option<u16> {
+        if self.isolated {
+            return None;
+        }
         let path_str = path.to_string_lossy();
         let key = format!("{}#{}", path_str, face_index);
         if let Some(&id) = self.path_to_id.get(&key) {
@@ -371,16 +508,26 @@ impl FontRegistry {
             return None;
         }
         let id = self.entries.len() as u16;
+        let hint = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
         self.entries.push(LoadedFontEntry {
             font: parsed,
+            family_hint: hint,
             is_bold_face,
             is_italic_face,
+            from_filesystem: true,
         });
         self.path_to_id.insert(key, id);
         Some(id)
     }
 
     fn try_load_filenames(&mut self, candidates: &[(&str, usize, bool, bool)]) -> Option<u16> {
+        if self.isolated {
+            return None;
+        }
         let env_dirs = discover_env_font_dirs();
         let dirs = self.search_dirs.clone();
         // Candidate-first priority: check each requested filename across PPTX5_FONT_DIR
@@ -611,9 +758,38 @@ impl FontRegistry {
                 .or(self.unicode_sym_fallback),
             (LogicalFamily::Cjk, false, _) => self.cjk_fallback.or(self.unicode_sym_fallback),
         };
+        let id = id.or_else(|| self.try_query_shared_family_slot(fam, bold, italic));
         let resolved = id.or(self.unicode_sym_fallback).or(self.cjk_fallback);
         self.slot_cache.insert((fam, bold, italic), resolved);
         resolved
+    }
+
+    fn try_query_shared_family_slot(
+        &mut self,
+        fam: LogicalFamily,
+        bold: bool,
+        italic: bool,
+    ) -> Option<u16> {
+        self.shared_db.as_ref()?;
+        let names: &[&str] = match fam {
+            LogicalFamily::Calibri => &["Calibri", "Carlito", "Arial", "Liberation Sans"],
+            LogicalFamily::Sans => &["Arial", "Carlito", "Liberation Sans", "DejaVu Sans"],
+            LogicalFamily::Serif => &["Times New Roman", "Caladea", "Liberation Serif"],
+            LogicalFamily::Mono => &["Courier New", "Consolas", "Liberation Mono"],
+            LogicalFamily::Cjk => &[
+                "Noto Sans CJK KR",
+                "Malgun Gothic",
+                "Apple SD Gothic Neo",
+                "Noto Sans CJK",
+            ],
+            LogicalFamily::Symbol => &["Symbol", "Wingdings"],
+        };
+        for &family in names {
+            if let Some(id) = self.lookup_or_query_named_face(family, bold, italic) {
+                return Some(id);
+            }
+        }
+        None
     }
 
     pub fn resolve_char(
@@ -656,6 +832,9 @@ impl FontRegistry {
 
         for fid in try_ids.into_iter().flatten() {
             let entry = &self.entries[fid as usize];
+            if self.isolated && entry.from_filesystem {
+                continue;
+            }
             let gid = entry.font.map_char(ch);
             if gid != 0 {
                 let upem = entry.font.upem_f64();

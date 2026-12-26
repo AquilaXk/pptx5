@@ -73,6 +73,7 @@ mod incremental;
 mod morph_engine;
 mod session_edit;
 mod session_resolve;
+pub use session_resolve::OpenOptions;
 mod svg_writer;
 mod template_merge;
 mod xlsx_sync;
