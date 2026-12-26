@@ -76,6 +76,7 @@ mod session_resolve;
 pub use session_resolve::OpenOptions;
 mod svg_writer;
 mod template_merge;
+mod theme_package;
 mod xlsx_sync;
 mod xml_builders;
 pub(crate) use xml_builders::{
@@ -86,6 +87,10 @@ pub(crate) use xml_builders::{
 pub use template_merge::{
     discover_template_tokens, escape_xml_text, extract_slide_subset_pptx,
     merge_pptx_template_bytes, render_mustache_string, TemplateMergeReport,
+};
+pub use theme_package::{
+    parse_theme_xml_package, read_thmx_bytes, write_thmx_bytes, ThemePackage, MAX_THMX_BYTES,
+    MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,
 };
 
 pub use dx_builder::{
