@@ -12,21 +12,59 @@ readme.workspace = true
 documentation = "https://docs.rs/pptx5"
 keywords.workspace = true
 categories.workspace = true
+# Benchmarks read the repository fixture corpus and are not shipped in the crate archive.
+exclude = ["benches/"]
+
+[features]
+# The default build keeps the full facade (identical to releases without features).
+default = ["engine"]
+# Typography, shaping, and scene compilation (`pptx5::layout`).
+layout = ["dep:pptx5-layout"]
+# Cost-based query optimizer and chart/table compilers (`pptx5::query`).
+query = ["layout", "dep:pptx5-query"]
+# Software rasterizer, image codecs, and PNG helpers (`pptx5::raster`).
+raster = ["layout", "dep:pptx5-raster"]
+# Stateful session, authoring builders, and every exporter (`pptx5::engine`).
+engine = ["query", "raster", "dep:pptx5-engine"]
 
 [dependencies]
 pptx5-opc = { workspace = true }
 pptx5-xml = { workspace = true }
 pptx5-geom = { workspace = true }
 pptx5-model = { workspace = true }
-pptx5-layout = { workspace = true }
-pptx5-query = { workspace = true }
-pptx5-raster = { workspace = true }
-pptx5-engine = { workspace = true }
+pptx5-layout = { workspace = true, optional = true }
+pptx5-query = { workspace = true, optional = true }
+pptx5-raster = { workspace = true, optional = true }
+pptx5-engine = { workspace = true, optional = true }
 
 [lints]
 workspace = true
 
 [[bench]]
 name = "engine_benchmarks"
-path = "../../benches/engine_benchmarks.rs"
 harness = false
+required-features = ["engine"]
+
+[[test]]
+name = "facade_and_cli_suite"
+required-features = ["engine"]
+
+[[test]]
+name = "facade_end_to_end"
+required-features = ["engine"]
+
+[[example]]
+name = "chart_and_table_authoring"
+required-features = ["engine"]
+
+[[example]]
+name = "incremental_edit_and_render"
+required-features = ["engine"]
+
+[[example]]
+name = "query_and_search"
+required-features = ["engine"]
+
+[[example]]
+name = "quickstart_build_and_pdf"
+required-features = ["engine"]

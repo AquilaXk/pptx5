@@ -226,11 +226,11 @@ pptx5/
 │   ├── pptx5-query/     # Cost-based query planner, BM25 search, semantic diff & a11y audit
 │   ├── pptx5-raster/    # 4x4 MSAA software rasterizer, DirtyTileBitboard & SVG/PDF codecs
 │   ├── pptx5-engine/    # PresentationSession, incremental editor, undo/redo & exporters
-│   ├── pptx5/           # Unified facade crate, fluent authoring SDK & executable doctests
+│   ├── pptx5/           # Unified facade crate, fluent authoring SDK, doctests & benches/
 │   ├── pptx5-cli/       # Native CLI binary (pptx5_cli)
 │   └── pptx5-wasm/      # Zero-copy wasm32-unknown-unknown cdylib (76 exports)
 ├── web/                 # Private local pptx5-web ESM runtime, WebGPU/Canvas2D, embed & Studio
-├── benches/             # Pure-Rust workspace benchmarks (engine_benchmarks.rs)
+├── benches/             # Benchmark regression baseline (baseline.json)
 ├── docs/                # Architecture spec, pixel parity report & policy decisions
 ├── scripts/             # Hygiene audit, build_all.sh, WASM runtime check & visual parity
 └── tests/               # 208 SHA-256 verified upstream .pptx corpus fixtures

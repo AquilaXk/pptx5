@@ -226,11 +226,11 @@ pptx5/
 │   ├── pptx5-query/     # 비용 기반 쿼리 플래너, BM25 검색, 의미 diff 및 접근성 점검
 │   ├── pptx5-raster/    # 4x4 MSAA 소프트웨어 래스터라이저, DirtyTileBitboard 및 SVG/PDF 코덱
 │   ├── pptx5-engine/    # PresentationSession, 증분 편집기, 실행 취소·다시 실행 및 내보내기
-│   ├── pptx5/           # 통합 파사드 크레이트, 작성 SDK 및 실행 가능한 doctest
+│   ├── pptx5/           # 통합 파사드 크레이트, 작성 SDK, doctest, benches/
 │   ├── pptx5-cli/       # 네이티브 CLI 바이너리 (pptx5_cli)
 │   └── pptx5-wasm/      # 제로카피 wasm32-unknown-unknown cdylib (76개 export)
 ├── web/                 # 비공개 로컬 pptx5-web ESM 런타임, WebGPU/Canvas2D, 임베드 및 Studio
-├── benches/             # 순수 Rust 워크스페이스 벤치마크 (engine_benchmarks.rs)
+├── benches/             # 벤치마크 회귀 기준선 (baseline.json)
 ├── docs/                # 아키텍처 명세, 픽셀 일치율 보고서 및 정책 결정 기록
 ├── scripts/             # 위생 감사, build_all.sh, WASM 런타임 점검 및 시각 일치율 스크립트
 └── tests/               # SHA-256으로 검증된 208개 업스트림 .pptx 코퍼스 픽스처

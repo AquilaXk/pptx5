@@ -1,9 +1,9 @@
 # pptx5 Public API Snapshot
 # Crates: 9 (pptx5, pptx5-engine, pptx5-geom, pptx5-layout, pptx5-model, pptx5-opc, pptx5-query, pptx5-raster, pptx5-xml)
-# Total public items: 4392
+# Total public items: 4434
 # Regenerate: python3 scripts/public_api_snapshot.py --update
 
-## crate pptx5 (items: 55)
+## crate pptx5 (items: 59)
 pub const fn pptx5::version() -> &'static str
 pub use pptx5::AccessibilityAuditReport => pptx5_engine::AccessibilityAuditReport
 pub use pptx5::ArchiveLimits => pptx5_opc::ArchiveLimits
@@ -15,6 +15,8 @@ pub use pptx5::ChartValuePatchBuilder => pptx5_engine::ChartValuePatchBuilder
 pub use pptx5::EditCommand => pptx5_engine::EditCommand
 pub use pptx5::Emu => pptx5_engine::Emu
 pub use pptx5::EngineError => pptx5_engine::EngineError
+pub use pptx5::ExternalRelationshipPolicy => pptx5_opc::ExternalRelationshipPolicy
+pub use pptx5::ExternalTargetKind => pptx5_opc::ExternalTargetKind
 pub use pptx5::IncrementalSlideEditor => pptx5_engine::IncrementalSlideEditor
 pub use pptx5::OpcError => pptx5_opc::OpcError
 pub use pptx5::OpcPackage => pptx5_opc::OpcPackage
@@ -22,6 +24,7 @@ pub use pptx5::OptimizationProfile => pptx5_engine::OptimizationProfile
 pub use pptx5::PresentationBuilder => pptx5_engine::PresentationBuilder
 pub use pptx5::PresentationSession => pptx5_engine::PresentationSession
 pub use pptx5::Projection => pptx5_engine::Projection
+pub use pptx5::QuarantinedRelationship => pptx5_opc::QuarantinedRelationship
 pub use pptx5::RasterSurface => pptx5_raster::RasterSurface
 pub use pptx5::RenderConfig => pptx5_engine::RenderConfig
 pub use pptx5::ResolvedSlide => pptx5_engine::ResolvedSlide
@@ -35,6 +38,7 @@ pub use pptx5::TableCellPatchBuilder => pptx5_engine::TableCellPatchBuilder
 pub use pptx5::XmlDocument => pptx5_xml::XmlDocument
 pub use pptx5::XmlElement => pptx5_xml::XmlElement
 pub use pptx5::XmlError => pptx5_xml::XmlError
+pub use pptx5::ZipSecurityPolicy => pptx5_opc::ZipSecurityPolicy
 pub use pptx5::audit_opc_package => pptx5_opc::audit_opc_package
 pub use pptx5::audit_presentation_accessibility => pptx5_engine::audit_presentation_accessibility
 pub use pptx5::build_presentation_storyboard => pptx5_engine::build_presentation_storyboard
@@ -60,7 +64,7 @@ pub use pptx5::rasterize_compiled_scene => pptx5_raster::rasterize_compiled_scen
 pub use pptx5::validate_presentation => pptx5_engine::validate_presentation
 pub use pptx5::xml => pptx5_xml
 
-## crate pptx5-engine (items: 1485)
+## crate pptx5-engine (items: 1491)
 #[non_exhaustive] pub enum pptx5_engine::A11ySeverity
 #[non_exhaustive] pub enum pptx5_engine::DiagCode
 #[non_exhaustive] pub enum pptx5_engine::DiagSeverity
@@ -729,6 +733,7 @@ pub fn pptx5_engine::PresentationSession::export_vector_pdf(&self) -> Result<Vec
 pub fn pptx5_engine::PresentationSession::export_vector_pdf_with_options(&self, opts: &PdfVectorExportOptions) -> Result<Vec<u8>, EngineError>
 pub fn pptx5_engine::PresentationSession::extract_ole_objects(&self, slide_index: usize) -> Result<Vec<EmbeddedOleInfo>, EngineError>
 pub fn pptx5_engine::PresentationSession::fit_shape_text(&mut self, slide_index: usize, shape_id: u32, font_family: &str, max_size_pt: f64, bold: bool, italic: bool) -> Result<FitTextResult, EngineError>
+pub fn pptx5_engine::PresentationSession::from_package(package: OpcPackage) -> Result<Self, EngineError>
 pub fn pptx5_engine::PresentationSession::get_picture_crop_and_mask(&self, slide_index: usize, shape_id: u32) -> Result<(CropRectPct, Option<PresetId>), EngineError>
 pub fn pptx5_engine::PresentationSession::get_shape_action_setting(&self, slide_index: usize, shape_id: u32, trigger: ActionTriggerKind) -> Result<ActionSetting, EngineError>
 pub fn pptx5_engine::PresentationSession::get_shape_rotation_flip(&self, slide_index: usize, shape_id: u32) -> Result<ShapeTransformOrient, EngineError>
@@ -752,6 +757,7 @@ pub fn pptx5_engine::PresentationSession::new_widescreen_16x9() -> Result<Self, 
 pub fn pptx5_engine::PresentationSession::next_shape_id_on_slide(&self, slide_index: usize) -> Result<u32, EngineError>
 pub fn pptx5_engine::PresentationSession::notes_slide_text(&self, slide_index: usize) -> Option<String>
 pub fn pptx5_engine::PresentationSession::open(bytes: &[u8], limits: ArchiveLimits) -> Result<Self, EngineError>
+pub fn pptx5_engine::PresentationSession::open_with_policy(bytes: &[u8], policy: ZipSecurityPolicy) -> Result<Self, EngineError>
 pub fn pptx5_engine::PresentationSession::package(&self) -> &OpcPackage
 pub fn pptx5_engine::PresentationSession::paginate_table_to_slides(&mut self, headers: &[String], rows: &[Vec<String>], col_widths: &[Emu], row_height: Emu, max_body_height: Emu) -> Result<Vec<usize>, EngineError>
 pub fn pptx5_engine::PresentationSession::parse_slide_timing(&self, slide_index: usize) -> Result<SlideTimingTimeline, EngineError>
@@ -1116,6 +1122,8 @@ pub use pptx5_engine::EmbeddedOleInfo => dom_groups::EmbeddedOleInfo
 pub use pptx5_engine::Emu => pptx5_model::Emu
 pub use pptx5_engine::EvaluatedShapeAnimState => smil_runtime::EvaluatedShapeAnimState
 pub use pptx5_engine::ExplainPlan => pptx5_query::ExplainPlan
+pub use pptx5_engine::ExternalRelationshipPolicy => pptx5_opc::ExternalRelationshipPolicy
+pub use pptx5_engine::ExternalTargetKind => pptx5_opc::ExternalTargetKind
 pub use pptx5_engine::FillStyle => pptx5_model::FillStyle
 pub use pptx5_engine::FitBlockMeasurement => pptx5_layout::FitBlockMeasurement
 pub use pptx5_engine::FitParagraphSpec => pptx5_layout::FitParagraphSpec
@@ -1177,6 +1185,7 @@ pub use pptx5_engine::PresentationStoryboard => speaker_script::PresentationStor
 pub use pptx5_engine::PresetId => pptx5_geom::PresetId
 pub use pptx5_engine::Projection => pptx5_query::Projection
 pub use pptx5_engine::PropMask => pptx5_model::PropMask
+pub use pptx5_engine::QuarantinedRelationship => pptx5_opc::QuarantinedRelationship
 pub use pptx5_engine::QueryOutput => pptx5_query::QueryOutput
 pub use pptx5_engine::RasterSurface => pptx5_raster::RasterSurface
 pub use pptx5_engine::RenderConfig => dx_builder::RenderConfig
@@ -1256,6 +1265,7 @@ pub use pptx5_engine::XlChartType => chart_authoring::XlChartType
 pub use pptx5_engine::XyChartData => chart_authoring::XyChartData
 pub use pptx5_engine::XySeriesAuthor => chart_authoring::XySeriesAuthor
 pub use pptx5_engine::ZOrderMoveKind => dom_groups::ZOrderMoveKind
+pub use pptx5_engine::ZipSecurityPolicy => pptx5_opc::ZipSecurityPolicy
 pub use pptx5_engine::apply_smil_time_envelope => smil_runtime::apply_smil_time_envelope
 pub use pptx5_engine::audit_presentation_accessibility => accessibility_search::audit_presentation_accessibility
 pub use pptx5_engine::audit_presentation_hyperlinks => speaker_script::audit_presentation_hyperlinks
@@ -3802,10 +3812,15 @@ pub variant pptx5_model::UnderlineKind::None
 pub variant pptx5_model::UnderlineKind::Single
 pub variant pptx5_model::UnderlineKind::Wavy
 
-## crate pptx5-opc (items: 73)
+## crate pptx5-opc (items: 105)
+#[non_exhaustive] pub enum pptx5_opc::ExternalRelationshipPolicy
+#[non_exhaustive] pub enum pptx5_opc::ExternalTargetKind
 #[non_exhaustive] pub enum pptx5_opc::OpcAuditSeverity
 #[non_exhaustive] pub enum pptx5_opc::OpcError
+pub const fn pptx5_opc::ExternalTargetKind::is_safe(self) -> bool
 pub const pptx5_opc::DEFAULT_MAX_COMPRESSION_RATIO: usize
+pub const pptx5_opc::MAX_RELATIONSHIPS_PER_PART: usize
+pub const pptx5_opc::QUARANTINED_TARGET: &str
 pub field pptx5_opc::ArchiveLimits.max_entries: usize
 pub field pptx5_opc::ArchiveLimits.max_single_entry_bytes: usize
 pub field pptx5_opc::ArchiveLimits.max_total_uncompressed_bytes: usize
@@ -3820,6 +3835,12 @@ pub field pptx5_opc::OpcPackageAuditReport.relationship_cycles: usize
 pub field pptx5_opc::OpcPackageAuditReport.rels_edges_checked: usize
 pub field pptx5_opc::OpcPackageAuditReport.total_uncompressed_bytes: u64
 pub field pptx5_opc::OpcPackageAuditReport.valid: bool
+pub field pptx5_opc::QuarantinedRelationship.id: String
+pub field pptx5_opc::QuarantinedRelationship.kind: ExternalTargetKind
+pub field pptx5_opc::QuarantinedRelationship.original_target: String
+pub field pptx5_opc::QuarantinedRelationship.rel_type: String
+pub field pptx5_opc::QuarantinedRelationship.rels_part: String
+pub field pptx5_opc::ZipSecurityPolicy.external_relationships: ExternalRelationshipPolicy
 pub field pptx5_opc::ZipSecurityPolicy.max_compression_ratio: usize
 pub field pptx5_opc::ZipSecurityPolicy.max_entries: usize
 pub field pptx5_opc::ZipSecurityPolicy.max_single_entry_bytes: usize
@@ -3829,6 +3850,7 @@ pub field pptx5_opc::ZipSecurityPolicy.reject_encrypted: bool
 pub field pptx5_opc::ZipSecurityPolicy.reject_overlapping_entries: bool
 pub field pptx5_opc::ZipSecurityPolicy.reject_path_traversal: bool
 pub field pptx5_opc::ZipSecurityPolicy.reject_zip64: bool
+pub fn pptx5_opc::OpcPackage::apply_external_relationship_policy(&mut self, policy: ExternalRelationshipPolicy) -> Result<(), OpcError>
 pub fn pptx5_opc::OpcPackage::from_bytes(bytes: &[u8], limits: ArchiveLimits) -> Result<Self, OpcError>
 pub fn pptx5_opc::OpcPackage::from_bytes_with_policy(bytes: &[u8], policy: ZipSecurityPolicy) -> Result<Self, OpcError>
 pub fn pptx5_opc::OpcPackage::get_part(&self, path: &str) -> Option<Cow<'_, [u8]>>
@@ -3836,12 +3858,14 @@ pub fn pptx5_opc::OpcPackage::get_part_str(&self, path: &str) -> Result<Cow<'_, 
 pub fn pptx5_opc::OpcPackage::is_dirty(&self, path: &str) -> bool
 pub fn pptx5_opc::OpcPackage::new_empty() -> Self
 pub fn pptx5_opc::OpcPackage::part_names(&self) -> &[String]
+pub fn pptx5_opc::OpcPackage::quarantined_external_relationships(&self) -> &[QuarantinedRelationship]
 pub fn pptx5_opc::OpcPackage::remove_part(&mut self, path: &str)
 pub fn pptx5_opc::OpcPackage::set_part(&mut self, path: &str, data: Vec<u8>)
 pub fn pptx5_opc::OpcPackage::set_part_stored(&mut self, path: &str, data: Vec<u8>)
 pub fn pptx5_opc::OpcPackage::to_bytes(&self) -> Result<Vec<u8>, OpcError>
 pub fn pptx5_opc::OpcPackage::to_bytes_with_overrides(&self, overrides: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, OpcError>
 pub fn pptx5_opc::audit_opc_package(pkg: &crate::OpcPackage, limits: crate::ArchiveLimits) -> OpcPackageAuditReport
+pub fn pptx5_opc::classify_external_target(target: &str) -> ExternalTargetKind
 pub fn pptx5_opc::crc32_checksum(bytes: &[u8]) -> u32
 pub fn pptx5_opc::normalize_opc_part_name(raw: &str) -> Result<String, &'static str>
 pub fn pptx5_opc::normalize_opc_path(base_part: &str, target: &str) -> String
@@ -3854,27 +3878,45 @@ pub struct pptx5_opc::ArchiveLimits
 pub struct pptx5_opc::OpcAuditFinding
 pub struct pptx5_opc::OpcPackage
 pub struct pptx5_opc::OpcPackageAuditReport
+pub struct pptx5_opc::QuarantinedRelationship
 pub struct pptx5_opc::ZipSecurityPolicy
 pub use pptx5_opc::DecodedOle10Payload => ole_package::DecodedOle10Payload
+pub use pptx5_opc::ExternalRelationshipPolicy => external_rels::ExternalRelationshipPolicy
+pub use pptx5_opc::ExternalTargetKind => external_rels::ExternalTargetKind
+pub use pptx5_opc::MAX_RELATIONSHIPS_PER_PART => external_rels::MAX_RELATIONSHIPS_PER_PART
 pub use pptx5_opc::OleObjectKind => ole_package::OleObjectKind
 pub use pptx5_opc::OlePackageSpec => ole_package::OlePackageSpec
 pub use pptx5_opc::OpcAuditFinding => package_validator::OpcAuditFinding
 pub use pptx5_opc::OpcAuditSeverity => package_validator::OpcAuditSeverity
 pub use pptx5_opc::OpcPackageAuditReport => package_validator::OpcPackageAuditReport
+pub use pptx5_opc::QUARANTINED_TARGET => external_rels::QUARANTINED_TARGET
+pub use pptx5_opc::QuarantinedRelationship => external_rels::QuarantinedRelationship
 pub use pptx5_opc::audit_opc_package => package_validator::audit_opc_package
 pub use pptx5_opc::build_cfbf_ole10_container => ole_package::build_cfbf_ole10_container
+pub use pptx5_opc::classify_external_target => external_rels::classify_external_target
 pub use pptx5_opc::extract_cfbf_ole10_payload => ole_package::extract_cfbf_ole10_payload
 pub use pptx5_opc::normalize_opc_part_name => package_validator::normalize_opc_part_name
 pub use pptx5_opc::resolve_rels_target => package_validator::resolve_rels_target
 pub use pptx5_opc::synthesize_ole_icon_rgba => ole_package::synthesize_ole_icon_rgba
 pub use pptx5_opc::unwrap_ole10_native_stream => ole_package::unwrap_ole10_native_stream
 pub use pptx5_opc::wrap_ole10_native_stream => ole_package::wrap_ole10_native_stream
+pub variant pptx5_opc::ExternalRelationshipPolicy::Allow
+pub variant pptx5_opc::ExternalRelationshipPolicy::Quarantine
+pub variant pptx5_opc::ExternalRelationshipPolicy::Reject
+pub variant pptx5_opc::ExternalTargetKind::Inert
+pub variant pptx5_opc::ExternalTargetKind::LocalFile
+pub variant pptx5_opc::ExternalTargetKind::Mail
+pub variant pptx5_opc::ExternalTargetKind::NetworkShare
+pub variant pptx5_opc::ExternalTargetKind::OtherScheme
+pub variant pptx5_opc::ExternalTargetKind::Script
+pub variant pptx5_opc::ExternalTargetKind::Web
 pub variant pptx5_opc::OpcAuditSeverity::Error
 pub variant pptx5_opc::OpcAuditSeverity::Warning
 pub variant pptx5_opc::OpcError::CodecFailure(&'static str)
 pub variant pptx5_opc::OpcError::LimitExceeded(&'static str)
 pub variant pptx5_opc::OpcError::MalformedZip(&'static str)
 pub variant pptx5_opc::OpcError::PartNotFound(String)
+pub variant pptx5_opc::OpcError::UnsafeExternalRelationship(String)
 pub variant pptx5_opc::OpcError::UnsupportedCompression(u16)
 
 ## crate pptx5-query (items: 235)

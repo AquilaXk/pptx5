@@ -12,11 +12,28 @@
 //! - [`raster`]: 4x4 MSAA software rasterizer, dirty-tile bitboard, DrawingML effects, WebGPU batching (`pptx5-raster`).
 //! - [`engine`]: Stateful `PresentationSession`, fluent authoring builders, PDF/HTML/ODP/SVG exporters, and DX tools (`pptx5-engine`).
 //!
+//! ## Cargo features
+//!
+//! `opc`, `xml`, `geom`, and `model` are always available. The heavier layers are optional and
+//! all enabled by default (`default = ["engine"]`):
+//!
+//! | Feature  | Enables                                  | Implies             |
+//! |----------|------------------------------------------|---------------------|
+//! | `layout` | `pptx5::layout`                          | —                   |
+//! | `query`  | `pptx5::query`                           | `layout`            |
+//! | `raster` | `pptx5::raster` and the PNG helpers      | `layout`            |
+//! | `engine` | `pptx5::engine` and the session facade   | `query`, `raster`   |
+//!
+//! A host that only needs the fail-closed package and XML layers can depend on
+//! `pptx5 = { version = "0.9", default-features = false }`.
+//! The examples below use the default feature set.
+//!
 //! ## Examples
 //!
 //! ### 1. Build and Reopen a Presentation
 //!
 //! ```
+//! # #[cfg(feature = "engine")] {
 //! use pptx5::{ArchiveLimits, PresentationBuilder, PresentationSession};
 //!
 //! let bytes = PresentationBuilder::new_widescreen()
@@ -30,11 +47,13 @@
 //!     .expect("pptx bytes");
 //! let session = PresentationSession::open(&bytes, ArchiveLimits::default()).expect("open");
 //! assert_eq!(session.slide_count(), 1);
+//! # }
 //! ```
 //!
 //! ### 2. Generate the Rich Multi-Slide Sample, Validate, and Export Deterministic PDF
 //!
 //! ```
+//! # #[cfg(feature = "engine")] {
 //! use pptx5::{build_sample_presentation, inspect_presentation, validate_presentation};
 //!
 //! let session = build_sample_presentation().expect("sample deck");
@@ -48,11 +67,13 @@
 //! let pdf_b = session.export_vector_pdf().expect("pdf b");
 //! assert_eq!(pdf_a, pdf_b);
 //! assert!(pdf_a.starts_with(b"%PDF-1."));
+//! # }
 //! ```
 //!
 //! ### 3. Cost-Based Query Plan & BM25 Full-Text Search
 //!
 //! ```
+//! # #[cfg(feature = "engine")] {
 //! use pptx5::{
 //!     build_sample_presentation, explain_slide_cost_plan, OptimizationProfile, Projection,
 //!     SlideBm25Index,
@@ -73,11 +94,13 @@
 //! let hits = index.search("Quarterly Metrics", 3);
 //! assert!(!hits.is_empty());
 //! assert_eq!(hits[0].slide_index, 1);
+//! # }
 //! ```
 //!
 //! ### 4. Render PNG & Verify Exact 0-LSB Surface Parity
 //!
 //! ```
+//! # #[cfg(feature = "engine")] {
 //! use pptx5::{
 //!     build_sample_presentation, compare_raster_surfaces, decode_png_rgba, RasterSurface,
 //! };
@@ -101,17 +124,23 @@
 //! };
 //! let metrics = compare_raster_surfaces(&surf_a, &surf_b);
 //! assert_eq!(metrics.exact_0lsb_pct, 100.0);
+//! # }
 //! ```
 
+#[cfg(feature = "engine")]
 pub use pptx5_engine as engine;
 pub use pptx5_geom as geom;
+#[cfg(feature = "layout")]
 pub use pptx5_layout as layout;
 pub use pptx5_model as model;
 pub use pptx5_opc as opc;
+#[cfg(feature = "query")]
 pub use pptx5_query as query;
+#[cfg(feature = "raster")]
 pub use pptx5_raster as raster;
 pub use pptx5_xml as xml;
 
+#[cfg(feature = "engine")]
 pub use pptx5_engine::{
     audit_presentation_accessibility, build_presentation_storyboard, build_sample_presentation,
     diff_presentations, explain_slide_cost_plan, export_presentation_markdown_outline,
@@ -121,7 +150,11 @@ pub use pptx5_engine::{
     PresentationBuilder, PresentationSession, Projection, RenderConfig, ResolvedSlide, RgbColor,
     ShapePatchBuilder, SlideBm25Index, SlideBuilder, TableBuilder, TableCellPatchBuilder,
 };
-pub use pptx5_opc::{audit_opc_package, ArchiveLimits, OpcError, OpcPackage};
+pub use pptx5_opc::{
+    audit_opc_package, ArchiveLimits, ExternalRelationshipPolicy, ExternalTargetKind, OpcError,
+    OpcPackage, QuarantinedRelationship, ZipSecurityPolicy,
+};
+#[cfg(feature = "raster")]
 pub use pptx5_raster::{
     compare_raster_surfaces, compute_canvas_dimensions, decode_png_rgba, encode_png_rgba,
     rasterize_compiled_scene, CanvasRoundingMode, RasterSurface, SurfaceParityMetrics,
@@ -135,6 +168,24 @@ pub const fn version() -> &'static str {
 }
 
 #[cfg(test)]
+mod core_layer_tests {
+    use super::*;
+
+    #[test]
+    fn core_layers_work_without_optional_features() {
+        let mut pkg = OpcPackage::new_empty();
+        pkg.set_part("[Content_Types].xml", b"<Types/>".to_vec());
+        let bytes = pkg.to_bytes().expect("zip bytes");
+        let reopened = OpcPackage::from_bytes(&bytes, ArchiveLimits::default()).expect("reopen");
+        let xml = reopened
+            .get_part_str("[Content_Types].xml")
+            .expect("content types");
+        let doc: XmlDocument = pptx5_xml::parse_xml(&*xml).expect("parse");
+        assert_eq!(doc.root.name, "Types");
+    }
+}
+
+#[cfg(all(test, feature = "engine"))]
 mod tests {
     use super::*;
 

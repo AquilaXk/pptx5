@@ -78,7 +78,8 @@ def run_rustdoc_json(pkg_name: str, lib_ident: str, target_dir: pathlib.Path) ->
             "--lib",
             "-p",
             pkg_name,
-            "--no-default-features",
+            # Features are additive; snapshot the complete public surface.
+            "--all-features",
             "--",
             "-Z",
             "unstable-options",
