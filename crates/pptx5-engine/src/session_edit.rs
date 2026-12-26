@@ -455,4 +455,66 @@ impl PresentationSession {
         }
         Ok(self.package.to_bytes_with_overrides(&overrides)?)
     }
+
+    /// Returns `true` when this package's `[Content_Types].xml` marks `/ppt/presentation.xml`
+    /// as an OOXML slide show (`.ppsx`, `presentationml.slideshow.main+xml`).
+    pub fn is_slideshow_package(&self) -> bool {
+        self.package
+            .get_part_str("[Content_Types].xml")
+            .map(|ct| ct.contains("presentationml.slideshow.main+xml"))
+            .unwrap_or(false)
+    }
+
+    /// Exports the presentation as an OOXML slide show (`.ppsx`) package by writing
+    /// `application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml` for
+    /// `/ppt/presentation.xml` in `[Content_Types].xml`.
+    pub fn export_ppsx(&self) -> Result<Vec<u8>, EngineError> {
+        const PRES_CT: &str =
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
+        const SHOW_CT: &str =
+            "application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml";
+        const TMPL_CT: &str =
+            "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml";
+
+        let mut overrides = BTreeMap::new();
+        {
+            let dirty = self.dirty_slide_xml.borrow();
+            let docs = self.live_slide_docs.borrow();
+            for (&idx, &is_dirty) in dirty.iter() {
+                if is_dirty {
+                    if let (Some(path), Some(doc)) = (self.slide_paths.get(idx), docs.get(&idx)) {
+                        overrides.insert(
+                            path.trim_start_matches('/').to_string(),
+                            serialize_xml(doc).into_bytes(),
+                        );
+                    }
+                }
+            }
+        }
+
+        let ct_str = self.package.get_part_str("[Content_Types].xml")?;
+        let mut ct_doc = parse_xml(&*ct_str)?;
+        let mut updated = false;
+        for node in &mut ct_doc.root.children {
+            if let XmlNode::Element(child) = node {
+                if child.local_name() == "Override" {
+                    let part = child.attr("PartName").unwrap_or("");
+                    if part.eq_ignore_ascii_case("/ppt/presentation.xml") {
+                        child.set_attr("ContentType", SHOW_CT);
+                        updated = true;
+                    }
+                }
+            }
+        }
+        if !updated {
+            let rewritten = ct_str.replace(PRES_CT, SHOW_CT).replace(TMPL_CT, SHOW_CT);
+            overrides.insert("[Content_Types].xml".to_string(), rewritten.into_bytes());
+        } else {
+            overrides.insert(
+                "[Content_Types].xml".to_string(),
+                serialize_xml(&ct_doc).into_bytes(),
+            );
+        }
+        Ok(self.package.to_bytes_with_overrides(&overrides)?)
+    }
 }

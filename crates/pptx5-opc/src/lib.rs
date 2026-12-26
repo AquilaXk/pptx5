@@ -17,11 +17,13 @@
 //! # Ok::<(), OpcError>(())
 //! ```
 
+mod cfb;
 pub(crate) mod deflate_pure;
 mod external_rels;
 #[doc(hidden)]
 pub mod ole_package;
 mod package_validator;
+pub use cfb::{CfbContainer, CfbLimits};
 pub use external_rels::{
     classify_external_target, ExternalRelationshipPolicy, ExternalTargetKind,
     QuarantinedRelationship, MAX_RELATIONSHIPS_PER_PART, QUARANTINED_TARGET,

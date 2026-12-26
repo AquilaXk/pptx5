@@ -144,12 +144,13 @@ pub use pptx5_xml as xml;
 pub use pptx5_engine::{
     audit_presentation_accessibility, build_presentation_storyboard, build_sample_presentation,
     diff_presentations, explain_slide_cost_plan, export_presentation_markdown_outline,
-    extract_pdf_searchable_text, inspect_presentation, parse_theme_xml_package, read_thmx_bytes,
-    validate_presentation, write_thmx_bytes, AccessibilityAuditReport, ChartBuilder, ChartKindSpec,
-    ChartSeriesSpec, ChartValuePatchBuilder, EditCommand, Emu, EngineError, IncrementalSlideEditor,
-    OpenOptions, OptimizationProfile, PresentationBuilder, PresentationSession, Projection,
-    RenderConfig, ResolvedSlide, RgbColor, ShapePatchBuilder, SharedFontDb, SlideBm25Index,
-    SlideBuilder, TableBuilder, TableCellPatchBuilder, ThemePackage,
+    extract_pdf_searchable_text, inspect_presentation, is_legacy_ppt_bytes,
+    parse_theme_xml_package, read_thmx_bytes, validate_presentation, write_thmx_bytes,
+    AccessibilityAuditReport, ChartBuilder, ChartKindSpec, ChartSeriesSpec, ChartValuePatchBuilder,
+    EditCommand, Emu, EngineError, IncrementalSlideEditor, OpenOptions, OptimizationProfile,
+    PresentationBuilder, PresentationSession, Projection, RenderConfig, ResolvedSlide, RgbColor,
+    ShapePatchBuilder, SharedFontDb, SlideBm25Index, SlideBuilder, TableBuilder,
+    TableCellPatchBuilder, ThemePackage,
 };
 pub use pptx5_opc::{
     audit_opc_package, ArchiveLimits, ExternalRelationshipPolicy, ExternalTargetKind, OpcError,

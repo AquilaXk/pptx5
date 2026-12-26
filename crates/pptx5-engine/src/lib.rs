@@ -70,9 +70,14 @@ pub use animation_transition::{
 mod dx;
 mod dx_builder;
 mod incremental;
+mod legacy_ppt;
 mod morph_engine;
 mod session_edit;
 mod session_resolve;
+pub use legacy_ppt::{
+    is_legacy_ppt_bytes, MAX_PPT_BYTES, MAX_PPT_DEPTH, MAX_PPT_RECORDS, MAX_PPT_SLIDES,
+    MAX_PPT_TEXT_BYTES,
+};
 pub use session_resolve::OpenOptions;
 mod svg_writer;
 mod template_merge;
@@ -177,8 +182,8 @@ pub use pptx5_model::{
     Transform2D, UnderlineKind,
 };
 pub use pptx5_opc::{
-    ArchiveLimits, ExternalRelationshipPolicy, ExternalTargetKind, OpcError, OpcPackage,
-    QuarantinedRelationship, ZipSecurityPolicy,
+    ArchiveLimits, CfbContainer, CfbLimits, ExternalRelationshipPolicy, ExternalTargetKind,
+    OpcError, OpcPackage, QuarantinedRelationship, ZipSecurityPolicy,
 };
 pub use pptx5_query::{
     ChartPrimitive, CompiledChart, CompiledSceneNode, CompiledTable, CompiledTableBorderSegment,
