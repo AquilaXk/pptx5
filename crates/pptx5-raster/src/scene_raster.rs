@@ -6,8 +6,7 @@ use pptx5_layout::{
 };
 use pptx5_model::{
     Affine2D, ArrowEndKind, ArrowShape, BlipColorEffects, BlipFillSpec, CompoundLineKind,
-    DashPreset, Emu, FillStyle, OuterShadowSpec, PackedRgba, PixelScissor, RgbColor, StrokeStyle,
-    UnderlineKind,
+    DashPreset, Emu, FillStyle, PackedRgba, PixelScissor, RgbColor, StrokeStyle, UnderlineKind,
 };
 use shape3d_shader::render_3d_shape_subpath;
 use std::collections::HashMap;
@@ -980,24 +979,66 @@ pub fn rasterize_compiled_scene_overlay(
             }
 
             if let Some(ref glow) = node.extra_effects.glow {
-                let glow_shdw = OuterShadowSpec {
-                    color: glow.color,
-                    alpha: (glow.alpha as u16 * 3 / 2).min(255) as u8,
-                    blur_rad: Emu(glow.rad.0 * 3 / 2),
-                    dist: Emu(0),
-                    dir_60k: 0,
-                    rot_with_shape: false,
-                };
+                let mut g_edges: Vec<(Vec<DirectedEdge>, bool)> = Vec::new();
+                let mut gmin_x = f64::INFINITY;
+                let mut gmin_y = f64::INFINITY;
+                let mut gmax_x = f64::NEG_INFINITY;
+                let mut gmax_y = f64::NEG_INFINITY;
                 for &span in arena.subpaths_of(pref) {
                     if span.flags.shade() != SubpathShade::None {
                         let contours = arena.flatten_subpath(span, emu_to_px, 0.25);
                         let edges = build_directed_edges(&contours, &affine_px);
-                        surface.render_outer_shadow(
-                            &edges,
-                            span.flags.is_even_odd(),
-                            &glow_shdw,
-                            emu_to_px,
-                        );
+                        for e in &edges {
+                            gmin_x = gmin_x.min(e.x0.min(e.x1));
+                            gmax_x = gmax_x.max(e.x0.max(e.x1));
+                            gmin_y = gmin_y.min(e.y0);
+                            gmax_y = gmax_y.max(e.y1);
+                        }
+                        if !edges.is_empty() {
+                            g_edges.push((edges, span.flags.is_even_odd()));
+                        }
+                    }
+                }
+                if !g_edges.is_empty() && gmin_x < gmax_x && gmin_y < gmax_y {
+                    let sigma = ((glow.rad.0 as f64) * emu_to_px * 0.45).clamp(0.6, 28.0);
+                    let pad = ((sigma * 2.5).ceil() as i32 + 2).clamp(2, 80);
+                    let sc = surface.scissor.clamp_to(surface.width, surface.height);
+                    let lx0 = (gmin_x.floor() as i32 - pad).max(sc.min_x as i32 - pad);
+                    let ly0 = (gmin_y.floor() as i32 - pad).max(sc.min_y as i32 - pad);
+                    let lx1 = (gmax_x.ceil() as i32 + pad).min(sc.max_x as i32 + pad);
+                    let ly1 = (gmax_y.ceil() as i32 + pad).min(sc.max_y as i32 + pad);
+                    if lx1 > lx0 && ly1 > ly0 {
+                        let lw = (lx1 - lx0) as usize;
+                        let lh = (ly1 - ly0) as usize;
+                        if lw.saturating_mul(lh) <= 4_000_000 {
+                            let mut glow_layer =
+                                RasterSurface::new(lw as u32, lh as u32, PackedRgba::TRANSPARENT);
+                            let mask_shader = PaintShader::Solid(PackedRgba::WHITE);
+                            let dx = -(lx0 as f64);
+                            let dy = -(ly0 as f64);
+                            for (edges, even_odd) in &g_edges {
+                                let shifted: Vec<DirectedEdge> = edges
+                                    .iter()
+                                    .map(|e| DirectedEdge {
+                                        x0: e.x0 + dx,
+                                        y0: e.y0 + dy,
+                                        x1: e.x1 + dx,
+                                        y1: e.y1 + dy,
+                                        inv_dy: e.inv_dy,
+                                        dir: e.dir,
+                                    })
+                                    .collect();
+                                glow_layer.fill_edges(&shifted, *even_odd, &mask_shader);
+                            }
+                            apply_glow_onto_surface(
+                                surface,
+                                &glow_layer.pixels,
+                                (lx0, ly0, lw, lh),
+                                glow,
+                                emu_to_px,
+                                surface.scissor,
+                            );
+                        }
                     }
                 }
             }
@@ -1230,5 +1271,83 @@ mod tests {
         assert_eq!(decoded.width, 2);
         assert_eq!(decoded.height, 2);
         assert_eq!(decoded.pixels, pixels);
+    }
+
+    #[test]
+    fn glow_effect_renders_colored_halo_outside_shape_bounds() {
+        use pptx5_geom::{compile_preset_into_arena, PresetId};
+        use pptx5_model::{
+            AabbEmu, Angle60k, ExtraShapeEffects, GlowSpec, ShapeFlags, TextBodyProps, Transform2D,
+        };
+
+        let mut arena = PathArena::default();
+        let w_emu = 381_000;
+        let h_emu = 381_000;
+        let pref = compile_preset_into_arena(PresetId::RECT, w_emu, h_emu, &[], &mut arena);
+        let node = CompiledSceneNode {
+            id: 1,
+            z_order: 0,
+            name: "glow_rect".to_string(),
+            flags: ShapeFlags::default(),
+            local_size: (Emu(w_emu), Emu(h_emu)),
+            local_xfrm: Transform2D {
+                x: Emu(285_750),
+                y: Emu(285_750),
+                cx: Emu(w_emu),
+                cy: Emu(h_emu),
+                rot: Angle60k(0),
+                flip_h: false,
+                flip_v: false,
+            },
+            world_affine: Affine2D::translation(285_750.0, 285_750.0),
+            world_aabb: AabbEmu {
+                min_x: 285_750,
+                min_y: 285_750,
+                max_x: 285_750 + w_emu,
+                max_y: 285_750 + h_emu,
+            },
+            preset_name: "rect".to_string(),
+            path_ref: Some(pref),
+            fill: FillStyle::solid_opaque(RgbColor {
+                r: 20,
+                g: 40,
+                b: 80,
+            }),
+            fill_space_override: None,
+            stroke: None,
+            shadow: None,
+            extra_effects: ExtraShapeEffects {
+                glow: Some(GlowSpec {
+                    rad: Emu(76_200),
+                    color: RgbColor {
+                        r: 255,
+                        g: 160,
+                        b: 0,
+                    },
+                    alpha: 200,
+                }),
+                ..Default::default()
+            },
+            body_props: TextBodyProps::default(),
+            paragraphs: Vec::new(),
+            text_layout: None,
+            table: None,
+            chart: None,
+        };
+        let surf = rasterize_compiled_scene(
+            (Emu(952_500), Emu(952_500)),
+            RgbColor::WHITE,
+            &[node],
+            &arena,
+            &HashMap::new(),
+            96.0,
+        );
+        // Shape sits at pixels [30..70, 30..70]; check halo pixel at (26, 50) outside shape.
+        let halo = surf.pixels[(50 * surf.width + 26) as usize];
+        assert!(
+            halo.r() >= halo.b() + 10 && halo != PackedRgba::WHITE,
+            "expected warm glow halo outside shape rect, got {:?}",
+            halo
+        );
     }
 }

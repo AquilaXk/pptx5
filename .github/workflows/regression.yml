@@ -58,6 +58,8 @@ jobs:
         run: |
           python3 scripts/visual_parity_slides.py \
             --cli ./target/release/pptx5_cli \
+            --rounding pdf-ceil \
+            --fail-on-dim-mismatch \
             --out-dir target/visual-regression \
             --jobs 4 \
             --exclude-known-oracle-cjk-drops \

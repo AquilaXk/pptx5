@@ -386,19 +386,21 @@ impl FontRegistry {
 
     fn try_load_filenames(&mut self, candidates: &[(&str, usize, bool, bool)]) -> Option<u16> {
         let env_dirs = discover_env_font_dirs();
-        if !env_dirs.is_empty() {
+        let dirs = self.search_dirs.clone();
+        // Candidate-first priority: check each requested filename across PPTX5_FONT_DIR
+        // before falling back to system directories, and only move to fallback filenames
+        // (such as Carlito for Arial) when no directory contains the higher-priority face.
+        for &(file_name, idx, b, i) in candidates {
             for dir in &env_dirs {
-                for &(file_name, idx, b, i) in candidates {
-                    let full = dir.join(file_name);
-                    if let Some(id) = self.load_font_file(&full, idx, b, i) {
-                        return Some(id);
-                    }
+                let full = dir.join(file_name);
+                if let Some(id) = self.load_font_file(&full, idx, b, i) {
+                    return Some(id);
                 }
             }
-        }
-        let dirs = self.search_dirs.clone();
-        for &(file_name, idx, b, i) in candidates {
             for dir in &dirs {
+                if env_dirs.contains(dir) {
+                    continue;
+                }
                 let full = dir.join(file_name);
                 if let Some(id) = self.load_font_file(&full, idx, b, i) {
                     return Some(id);
@@ -444,10 +446,23 @@ impl FontRegistry {
             || lower.contains("caladea")
         {
             LogicalFamily::Serif
-        } else if lower.contains("calibri") || lower.contains("carlito") {
-            LogicalFamily::Calibri
-        } else {
+        } else if lower.contains("arial")
+            || lower.contains("helvetica")
+            || lower.contains("liberation sans")
+            || lower.contains("arimo")
+            || lower.contains("nimbus sans")
+            || lower.contains("verdana")
+            || lower.contains("tahoma")
+            || lower.contains("trebuchet")
+            || lower.contains("dejavu sans")
+            || lower == "sans-serif"
+            || lower == "sans"
+        {
             LogicalFamily::Sans
+        } else {
+            // Default OOXML presentation fallback (empty, Calibri, Carlito, Aptos,
+            // condensed/humanist Office sans faces) uses metric-compatible Carlito.
+            LogicalFamily::Calibri
         }
     }
 
@@ -843,5 +858,60 @@ impl FontRegistry {
         };
         let scale = font_size_emu / entry.font.upem_f64();
         Some(((dx_f as f64) * scale, (dy_f as f64) * scale))
+    }
+}
+
+#[cfg(test)]
+mod font_priority_tests {
+    use super::*;
+
+    #[test]
+    fn try_load_filenames_prefers_higher_priority_candidate_over_fallback_in_first_dir() {
+        let bundled = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("workspace root")
+            .join("assets")
+            .join("fonts")
+            .join("Carlito-Regular.ttf");
+        let bold_bundled = bundled
+            .parent()
+            .expect("assets/fonts")
+            .join("Carlito-Bold.ttf");
+        let tmp = env::temp_dir().join(format!("pptx5_font_priority_test_{}", std::process::id()));
+        let dir_a = tmp.join("a");
+        let dir_b = tmp.join("b");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&dir_a).expect("mkdir a");
+        fs::create_dir_all(&dir_b).expect("mkdir b");
+        fs::copy(&bundled, dir_a.join("Carlito-Regular.ttf")).expect("copy fallback");
+        fs::copy(&bold_bundled, dir_b.join("Arial.ttf")).expect("copy primary");
+
+        let mut reg = FontRegistry {
+            entries: Vec::new(),
+            path_to_id: HashMap::new(),
+            raw_file_cache: HashMap::new(),
+            named_faces: HashMap::new(),
+            slot_cache: HashMap::new(),
+            search_dirs: vec![dir_a.clone(), dir_b.clone()],
+            shared_db: None,
+            symbol_fallback: None,
+            unicode_sym_fallback: None,
+            cjk_fallback: None,
+        };
+        let picked = reg
+            .try_load_filenames(&[
+                ("Arial.ttf", 0, false, false),
+                ("Carlito-Regular.ttf", 0, false, false),
+            ])
+            .expect("should load Arial.ttf from dir_b");
+        assert!(
+            reg.path_to_id
+                .iter()
+                .any(|(k, &v)| v == picked && k.ends_with("Arial.ttf#0")),
+            "expected Arial.ttf to take precedence over fallback Carlito-Regular.ttf in earlier dir, map={:?}",
+            reg.path_to_id
+        );
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

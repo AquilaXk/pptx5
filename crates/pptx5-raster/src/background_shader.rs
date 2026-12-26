@@ -238,11 +238,11 @@ pub fn evaluate_gradient_t(
             let ty0 = (tile_rect.top_100k as f64) / 100_000.0;
             let tx1 = 1.0 - (tile_rect.right_100k as f64) / 100_000.0;
             let ty1 = 1.0 - (tile_rect.bottom_100k as f64) / 100_000.0;
-            let tw = (tx1 - tx0).abs().max(1.0);
-            let th = (ty1 - ty0).abs().max(1.0);
-            let radius_px = (tw * local_w).max(th * local_h).max(1e-6);
-            let dist_px = ((u_raw - cx) * local_w).hypot((v_raw - cy) * local_h);
-            (dist_px / radius_px).clamp(0.0, 1.0)
+            // In ECMA-376 radial path gradients, tileRect defines the full bounding diameter
+            // (width/height) of the gradient ellipse centered at fillToRect; half-axes give the radius.
+            let rx = (0.5 * (tx1 - tx0).abs()).max(0.5);
+            let ry = (0.5 * (ty1 - ty0).abs()).max(0.5);
+            (((u_raw - cx) / rx).hypot((v_raw - cy) / ry)).clamp(0.0, 1.0)
         }
         GradientKind::PathRect {
             left_100k,
@@ -474,8 +474,10 @@ mod tests {
         let mut surf = RasterSurface::new(96, 72, PackedRgba::BLACK);
         shader.shade_surface(&mut surf, PixelScissor::full(96, 72), &HashMap::new(), 96.0);
         let br = surf.pixels[71 * 96 + 95];
+        let mid = surf.pixels[36 * 96 + 48];
         let tl = surf.pixels[0];
         assert_eq!((br.r(), br.g(), br.b()), (255, 255, 255));
+        assert_eq!((mid.r(), mid.g(), mid.b()), (224, 237, 236));
         assert_eq!((tl.r(), tl.g(), tl.b()), (224, 237, 236));
     }
 }

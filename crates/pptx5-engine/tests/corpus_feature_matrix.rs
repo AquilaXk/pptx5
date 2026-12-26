@@ -654,3 +654,56 @@ fn round3_quality_regressions_placeholders_hyperlinks_rtl_and_area3d() {
     assert!(md.contains("Round3 PostEdit Title"));
     assert!(md.contains("Round3 Added Slide Marker"));
 }
+
+#[test]
+fn smartart_drawing_rels_blip_and_pdf_ceil_rounding_regression() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let deck_path = root.join("tests/fixtures/upstream_samples/apache-poi/smartart-simple.pptx");
+    let raw = std::fs::read(&deck_path).expect("read smartart-simple.pptx");
+    let sess = PresentationSession::open(&raw, ArchiveLimits::default()).expect("open");
+
+    // 1. Canvas rounding parity: ExactOoxml (189x113) vs PdfCeil100thMm (190x114)
+    let exact = sess
+        .render_slide_raster_with_rounding(0, 96.0, pptx5_raster::CanvasRoundingMode::ExactOoxml)
+        .expect("render exact");
+    let pdf_ceil = sess
+        .render_slide_raster_with_rounding(
+            0,
+            96.0,
+            pptx5_raster::CanvasRoundingMode::PdfCeil100thMm,
+        )
+        .expect("render pdf-ceil");
+    assert_eq!((exact.width, exact.height), (189, 113));
+    assert_eq!((pdf_ceil.width, pdf_ceil.height), (190, 114));
+
+    // 2. SmartArt ppt/diagrams/_rels/drawing1.xml.rels blip fill renders ocean photo in left circle
+    // Left circle center sits around x=12..25, y=45..65 in 189x113 coordinates.
+    let mut non_white_in_left_circle = 0usize;
+    for y in 45..65 {
+        for x in 10..26 {
+            let px = exact.pixels[(y * exact.width + x) as usize];
+            if px.r() < 245 || px.g() < 245 || px.b() < 245 {
+                non_white_in_left_circle += 1;
+            }
+        }
+    }
+    assert!(
+        non_white_in_left_circle > 200,
+        "expected SmartArt diagram blip fill in left Venn circle, found only {non_white_in_left_circle} non-white pixels"
+    );
+
+    // 3. Widescreen 16:9 rounding parity: ExactOoxml (1280x720) vs PdfCeil100thMm (1281x720)
+    let ws = pptx5_engine::build_sample_presentation().expect("sample");
+    let ws_exact = ws
+        .render_slide_raster_with_rounding(0, 96.0, pptx5_raster::CanvasRoundingMode::ExactOoxml)
+        .expect("ws exact");
+    let ws_pdf = ws
+        .render_slide_raster_with_rounding(
+            0,
+            96.0,
+            pptx5_raster::CanvasRoundingMode::PdfCeil100thMm,
+        )
+        .expect("ws pdf");
+    assert_eq!((ws_exact.width, ws_exact.height), (1280, 720));
+    assert_eq!((ws_pdf.width, ws_pdf.height), (1281, 720));
+}

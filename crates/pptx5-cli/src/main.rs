@@ -10,7 +10,9 @@ use pptx5::engine::{
 use pptx5::model::{AabbEmu, PackedRgba, ShapeFlags};
 use pptx5::opc::{audit_opc_package, ArchiveLimits, OpcPackage};
 use pptx5::raster::swar_blend::{blend_premul_span_swar_2x, PremulRgba};
-use pptx5::raster::{compare_raster_surfaces, decode_png_rgba, encode_png_rgba, RasterSurface};
+use pptx5::raster::{
+    compare_raster_surfaces, decode_png_rgba, encode_png_rgba, CanvasRoundingMode, RasterSurface,
+};
 use pptx5::xml::prescan_xml_swar;
 use std::env;
 use std::fs;
@@ -56,7 +58,7 @@ fn print_help() {
         "pptx5_cli — Pure-Rust ECMA-376 PresentationML Engine CLI\n\n\
          COMMANDS:\n  \
            init-sample -o <out.pptx>\n  \
-           render <in.pptx> <slide_idx> <out.png> <out.svg> [dpi]\n  \
+           render <in.pptx> <slide_idx> <out.png> <out.svg> [dpi] [--rounding exact|pdf-ceil]\n  \
            render-diff <a.png> <b.png> [--threshold <pct>] [--diff-out <out.png>]\n  \
            inspect <in.pptx>\n  \
            diff <a.pptx> <b.pptx>\n  \
@@ -259,16 +261,44 @@ fn main() {
         }
         "render" => {
             if args.len() < 6 {
-                exit_err("usage: pptx5_cli render <in.pptx> <slide_idx> <out.png> <out.svg> [dpi]");
+                exit_err("usage: pptx5_cli render <in.pptx> <slide_idx> <out.png> <out.svg> [dpi] [--rounding exact|pdf-ceil]");
             }
             let slide_idx = parse_usize(&args[3], "slide_idx");
-            let dpi = args
-                .get(6)
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(96.0);
+            let mut dpi = 96.0f64;
+            let mut rounding = CanvasRoundingMode::ExactOoxml;
+            let mut i = 6usize;
+            while i < args.len() {
+                let arg = args[i].as_str();
+                if arg == "--rounding" && i + 1 < args.len() {
+                    rounding = match args[i + 1].as_str() {
+                        "exact" | "exact-ooxml" => CanvasRoundingMode::ExactOoxml,
+                        "pdf-ceil" | "pdf-100th-mm" => CanvasRoundingMode::PdfCeil100thMm,
+                        other => exit_err(&format!(
+                            "invalid rounding mode '{}' (expected exact|pdf-ceil)",
+                            other
+                        )),
+                    };
+                    i += 2;
+                } else if let Some(val) = arg.strip_prefix("--rounding=") {
+                    rounding = match val {
+                        "exact" | "exact-ooxml" => CanvasRoundingMode::ExactOoxml,
+                        "pdf-ceil" | "pdf-100th-mm" => CanvasRoundingMode::PdfCeil100thMm,
+                        other => exit_err(&format!(
+                            "invalid rounding mode '{}' (expected exact|pdf-ceil)",
+                            other
+                        )),
+                    };
+                    i += 1;
+                } else if let Ok(v) = arg.parse::<f64>() {
+                    dpi = v;
+                    i += 1;
+                } else {
+                    exit_err(&format!("unknown render option '{}'", arg));
+                }
+            }
             let session = open_session(&args[2]);
             let png = session
-                .render_slide_png(slide_idx, dpi)
+                .render_slide_png_with_rounding(slide_idx, dpi, rounding)
                 .unwrap_or_else(|e| exit_err(&format!("png render failed: {}", e)));
             fs::write(&args[4], &png)
                 .unwrap_or_else(|e| exit_err(&format!("write png failed: {}", e)));

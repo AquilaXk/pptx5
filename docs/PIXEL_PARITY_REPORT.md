@@ -22,19 +22,23 @@ External visual regression in CI compares `pptx5_cli render` against an **open-s
 
 ## 3. Headless Reference Renderer Visual Parity (96 DPI, 210 Slides / 103 Decks)
 
-Measured by `scripts/visual_parity_slides.py --jobs 4 --exclude-known-oracle-cjk-drops --baseline docs/visual-baseline.json` with `PPTX5_FONT_DIR="$PWD/assets/fonts"` over **210 non-blank deterministic upstream slides across 103 distinct decks**. Linux CI installs `assets/fonts/*.ttf` into `/usr/local/share/fonts/pptx5` alongside `fonts-crosextra-carlito`, `fonts-crosextra-caladea`, `fonts-liberation`, `fonts-dejavu-core`, and `fonts-noto-cjk` so the headless reference converter resolves the exact font binaries bundled in `assets/fonts/`.
+Measured by `scripts/visual_parity_slides.py --rounding pdf-ceil --fail-on-dim-mismatch --jobs 4 --exclude-known-oracle-cjk-drops --baseline docs/visual-baseline.json` with `PPTX5_FONT_DIR="$PWD/assets/fonts"` over **210 deterministic upstream slides (204 non-blank + 6 blank reference slides) across 103 distinct decks**. Linux CI installs `assets/fonts/*.ttf` into `/usr/local/share/fonts/pptx5` alongside `fonts-crosextra-carlito`, `fonts-crosextra-caladea`, `fonts-liberation`, `fonts-dejavu-core`, and `fonts-noto-cjk` so the headless reference converter resolves the exact font binaries bundled in `assets/fonts/`.
+
+- **Strict 1:1 Pixel & Dimension Honesty**: With `--rounding pdf-ceil` (`CanvasRoundingMode::PdfCeil100thMm`, matching the headless PDF converter's 1/100 mm ceiling rounding; see `PD-12`), **`210/210` (`100.00%`)** slides match dimensions (`133/210` under default ECMA-376 `ExactOoxml` `1280x720`). Across the **204 non-blank slides**, strict `0-LSB` exact RGB match averages **`79.516%`** whole-slide and **`41.037%`** foreground-only (`1/204` non-blank slide reaches `100.00%` exact pixels). The 6 blank slides (`fg_area == 0.0%`: `shp-freeform.pptx#0`, `sld-background.pptx#0`, `crop-to-0.pptx#0,#1`, `picture-transparency.pptx#3`, `LIBRE_OFFICE-100610-0.pptx#16`) are separated from non-blank averages and never showcased as non-blank `100%` matches.
 
 ### Linux CI-Enforced vs macOS Summary (210 Slides / 103 Decks)
 
-| Metric | Linux CI R2 | Linux CI R3 Measured (Run `51870973882`) | Enforced Linux CI Gate (`regression.yml`) | macOS R2 | macOS R3 Measured |
+| Metric | Linux CI R2 | Linux CI R3 Measured (Run `51870973882`) | Enforced Linux CI Gate (`regression.yml`) | macOS R3 | macOS Post-Fix (`pdf-ceil`, All / Non-Blank 204) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Whole-Slide Exact `0-LSB` | `79.837%` | **`79.985%`** | tracked | `79.946%` | **`80.109%`** |
-| Whole-Slide `within16` | `94.954%` | **`95.149%`** (`±1px` `95.665%`) | **`--min-w16 93.5`** | `95.144%` | **`95.346%`** |
-| **Foreground-Only `within16`** | `69.036%` | **`72.377%`** (`+3.34pp`) | **`--min-fg-w16 66.0`** | `69.240%` | **`72.661%`** (`+3.42pp`) |
-| Ink IoU | `81.678%` | **`85.338%`** (`+3.66pp`) | tracked | `81.795%` | **`85.757%`** (`+3.96pp`) |
-| **Ink IoU `±1px`** | `90.634%` | **`92.749%`** (`+2.12pp`) | **`--min-ink-iou 88.0`** | `90.897%` | **`93.590%`** (`+2.69pp`) |
-| Mean `MAE` (0–255) | `4.622` | **`4.219`** (`-0.403`) | tracked | `4.352` | **`3.911`** (`-0.441`) |
-| Structural Similarity (`SSIM`) | `0.9316` | **`0.9365`** (`+0.0049`) | **`--min-ssim 0.92`** | `0.9349` | **`0.9403`** (`+0.0054`) |
+| Exact Dimension Match | `133/210` | `133/210` | **`--fail-on-dim-mismatch`** | `133/210` | **`210/210` (`100.0%`)** |
+| Whole-Slide Exact `0-LSB` | `79.837%` | **`79.985%`** | tracked | `80.109%` | **`80.101%`** / **`79.516%`** |
+| Foreground Exact `0-LSB` | — | tracked | tracked | tracked | **`42.722%`** / **`41.037%`** |
+| Whole-Slide `within16` | `94.954%` | **`95.149%`** (`±1px` `95.665%`) | **`--min-w16 93.5`** | `95.346%` | **`95.554%`** / **`95.423%`** |
+| **Foreground-Only `within16`** | `69.036%` | **`72.377%`** (`+3.34pp`) | **`--min-fg-w16 66.0`** | `72.661%` | **`73.084%`** / **`72.293%`** |
+| Ink IoU | `81.678%` | **`85.338%`** (`+3.66pp`) | tracked | `85.757%` | **`86.096%`** / **`85.687%`** |
+| **Ink IoU `±1px`** | `90.634%` | **`92.749%`** (`+2.12pp`) | **`--min-ink-iou 88.0`** | `93.590%` | **`93.849%`** / **`93.668%`** |
+| Mean `MAE` (0–255) | `4.622` | **`4.219`** (`-0.403`) | tracked | `3.911` | **`3.861`** / **`3.975`** |
+| Structural Similarity (`SSIM`) | `0.9316` | **`0.9365`** (`+0.0049`) | **`--min-ssim 0.92`** | `0.9403` | **`0.9401`** / **`0.9383`** |
 
 ### Per-Slide, Per-Deck & Monotonic Baseline Ratchet (`docs/visual-baseline.json`)
 
@@ -45,7 +49,7 @@ Measured by `scripts/visual_parity_slides.py --jobs 4 --exclude-known-oracle-cjk
 | Per-Slide `SSIM` | **`--min-slide-ssim 0.38`** | `0.3981` (`drawing.pptx#8`) | `0.3981` (`drawing.pptx#8`) |
 | Per-Slide `FG within16` | **`--min-slide-fg-w16 9.5`** | `10.12%` (`testComment.pptx#0`, up from `7.63%`) | `13.63%` (`drawing.pptx#8`) |
 | Per-Slide `±1px Ink IoU` | **`--min-slide-ink-iou 35.0`** | `36.86%` (`testComment.pptx#0`, up from `31.07%`) | `55.55%` (`sample.pptx#11`) |
-| Per-Deck Mean `SSIM` | **`--min-deck-ssim 0.65`** | `0.6817` (`pptx2svg.pptx`) | `0.6850` (`pptx2svg.pptx`) |
+| Per-Deck Mean `SSIM` | **`--min-deck-ssim 0.65`** | `0.6817` (`pptx2svg.pptx`) | `0.6861` (`pptx2svg.pptx`) |
 | Per-Deck Mean `FG within16` | **`--min-deck-fg-w16 9.5`** | `10.12%` (`testComment.pptx`, up from `7.63%`) | `19.76%` (`line-chart.pptx`, up from `15.19%`) |
 | Per-Deck Mean `±1px Ink IoU` | **`--min-deck-ink-iou 35.0`** | `36.86%` (`testComment.pptx`, up from `31.07%`) | `61.60%` (`cht-category-access.pptx`, up from `57.87%`) |
 
@@ -58,14 +62,21 @@ Measured by `scripts/visual_parity_slides.py --jobs 4 --exclude-known-oracle-cjk
 - **SmartArt All 11 Layout Families External Comparison (`scripts/verify_smartart_11_families.py`)**: Strips cached `ppt/diagrams/drawing*.xml` and compares uncached solver output against the headless reference renderer across **all 11 `SmartArtFamily` algorithms** (`8` upstream decks + `3` clean-room OOXML decks for `BendingSnakeProcess`, `FunnelStack`, `TimelineSpine`): **`mean_ssim=0.8272`**, **`mean_ink_iou_pm1=76.73%`**, **`mean_bbox_iou=93.08%`** (`11/11` families PASS).
 - **Post-Edit Export Roundtrip + Headless Reference Reopen (`scripts/verify_export_libreoffice.py`)**: Verifies all **26 corpus roundtrips (137 slides)** + **8 reopened headless visual parity checks (`lo_ssim=1.0000`, `lo_iou=100.00%`)** + **6 real post-edit decks** (`edit-roundtrip`: edit text, move shape, modify fill, add shape, add slide -> save `.pptx` -> `soffice --convert-to pdf` -> exact `orig+1` slide count + `pdftotext` confirms both preserved and newly edited/added text).
 
-| Upstream Fixture & Slide | Whole `within16` (macOS) | FG `within16` / `±1px` | `±1px Ink IoU` | SSIM |
+- **Parity & Harness Hardening Fixes**:
+  - **Candidate-First `PPTX5_FONT_DIR` Resolution** (`font_registry.rs`): resolves explicit `Arial`/`Liberation Sans` faces before falling back to bundled `Carlito` while keeping `Calibri`/default OOXML faces on `Carlito` (`testPPT_2imgs.pptx#0` `FG 41.70% -> 55.91%`, `IoU±1 76.40% -> 98.29%`; `layouts.pptx#7` `FG 28.95% -> 32.71%`).
+  - **SmartArt Diagram Drawing Blip Relationships** (`session_resolve.rs`): namespaces and loads `ppt/diagrams/_rels/drawing*.xml.rels` into slide media resolution so embedded images inside cached SmartArt shapes render (`smartart-simple.pptx#0` `FG 50.13% -> 70.09%`, `SSIM 0.7878 -> 0.8748`, `IoU±1 86.90% -> 99.92%`).
+  - **Radial `FocalCircle` Half-Tile Extents, `<a:glow>` Offscreen Halo & Chart Serial Date Formatting** (`background_shader.rs`, `scene_raster.rs`, `chart.rs`): fixes radial gradient tile radius (`Sample_12.pptx#5` `w16 45.78% -> 86.70%`, `FG 44.78% -> 86.10%`, `IoU±1 65.59% -> 95.41%`, `SSIM 0.9182 -> 0.9197`), wires `<a:glow>` to `apply_glow_onto_surface`, and formats OOXML 1900 date serial numbers on chart `<c:numCache><c:formatCode>` axes.
+  - **Explicit `--rounding pdf-ceil` & Honest Parity Harness**: eliminates silent dimension cropping (`133/210 -> 210/210` exact dim match), records strict `exact_0lsb_pct`/`fg_exact_pct`, and separates the 6 blank slides from non-blank aggregates.
+
+| Upstream Fixture & Slide (Non-Blank) | Whole `within16` (macOS) | FG `within16` / `±1px` | `±1px Ink IoU` | SSIM |
 | :--- | ---: | ---: | ---: | ---: |
-| `shp-freeform.pptx#0`, `sld-background.pptx#0`, `crop-to-0.pptx#0`, `picture-transparency.pptx#0` | `100.00%` | `100.00% / 100.00%` | `100.00%` | `1.0000` |
 | `SmartArt.pptx#0` | `99.55%` | `98.27% / 98.27%` | `99.88%` | `0.9984` |
 | `objects.pptx#16` (SmartArt) | `99.36%` | `93.84% / 94.56%` | `100.00%` | `0.9977` |
 | `testComment.pptx#0` (Round 3 lifted) | `99.66%` | `57.55% / 75.52%` | `100.00%` | `0.9967` |
 | `docs__example__table-stale-frame__source.pptx#0` | `99.25%` | `95.26% / 96.98%` | `99.96%` | `0.9874` |
 | `pie-chart.pptx#0` | `96.29%` | `75.91% / 76.83%` | `83.66%` | `0.9388` |
+| `Sample_12.pptx#5` (`FocalCircle` lifted) | `86.70%` | `86.10% / 86.64%` | `95.41%` | `0.9197` |
+| `smartart-simple.pptx#0` (SmartArt blip lifted) | `89.68%` | `70.09% / 85.15%` | `99.92%` | `0.8748` |
 | `chart-slide-bg.pptx#0` | `92.71%` | `92.41% / 92.81%` | `99.94%` | `0.8626` |
 
 ## 4. Host-Font-Independent Deterministic Rendering (`PPTX5_FONT_DIR`)

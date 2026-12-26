@@ -714,6 +714,8 @@ def compare_rgb_images(
         "ref_h": ref_h,
         "our_w": our_w,
         "our_h": our_h,
+        "dim_match": ref_w == our_w and ref_h == our_h,
+        "is_blank": fg_total == 0,
         "exact_0lsb_pct": round(100.0 * exact / total, 3),
         "within4_pct": round(100.0 * within4 / total, 3),
         "within16_pct": round(100.0 * within16 / total, 3),
@@ -839,6 +841,17 @@ def main() -> int:
         default="auto",
         help="Platform baseline profile to enforce/write when baseline JSON contains profiles (default: auto)",
     )
+    parser.add_argument(
+        "--rounding",
+        choices=("exact", "pdf-ceil"),
+        default="exact",
+        help="Canvas dimension rounding mode passed to pptx5_cli render (default: exact)",
+    )
+    parser.add_argument(
+        "--fail-on-dim-mismatch",
+        action="store_true",
+        help="Fail if any compared slide has ref_w != our_w or ref_h != our_h",
+    )
     parser.add_argument("--jobs", type=int, default=4, help="Parallel deck conversion workers (default: 4)")
     args = parser.parse_args()
 
@@ -925,8 +938,11 @@ def main() -> int:
                 )
             our_png = td_path / f"our_{di}_{s_idx}.png"
             our_svg = td_path / f"our_{di}_{s_idx}.svg"
+            render_cmd = [str(cli), "render", str(deck_path), str(s_idx), str(our_png), str(our_svg), str(args.dpi)]
+            if args.rounding != "exact":
+                render_cmd.extend(["--rounding", args.rounding])
             subprocess.run(
-                [str(cli), "render", str(deck_path), str(s_idx), str(our_png), str(our_svg), str(args.dpi)],
+                render_cmd,
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -962,6 +978,7 @@ def main() -> int:
 
     n = len(results)
     mean_exact = sum(float(r["exact_0lsb_pct"]) for r in results) / n
+    mean_fg_exact = sum(float(r["fg_exact_pct"]) for r in results) / n
     mean_w4 = sum(float(r["within4_pct"]) for r in results) / n
     mean_w16 = sum(float(r["within16_pct"]) for r in results) / n
     mean_pm1_w16 = sum(float(r["pm1_within16_pct"]) for r in results) / n
@@ -972,6 +989,26 @@ def main() -> int:
     mean_mae = sum(float(r["mae"]) for r in results) / n
     mean_fg_mae = sum(float(r["fg_mae"]) for r in results) / n
     mean_ssim = sum(float(r["ssim"]) for r in results) / n
+
+    blank_rows = [r for r in results if bool(r.get("is_blank"))]
+    non_blank_rows = [r for r in results if not bool(r.get("is_blank"))]
+    nb_n = len(non_blank_rows)
+    nb_mean_exact = (sum(float(r["exact_0lsb_pct"]) for r in non_blank_rows) / nb_n) if nb_n else 0.0
+    nb_mean_fg_exact = (sum(float(r["fg_exact_pct"]) for r in non_blank_rows) / nb_n) if nb_n else 0.0
+    nb_mean_w16 = (sum(float(r["within16_pct"]) for r in non_blank_rows) / nb_n) if nb_n else 0.0
+    nb_mean_fg_w16 = (sum(float(r["fg_within16_pct"]) for r in non_blank_rows) / nb_n) if nb_n else 0.0
+    nb_mean_ink_iou = (sum(float(r["ink_iou_pct"]) for r in non_blank_rows) / nb_n) if nb_n else 0.0
+    nb_mean_ink_iou_pm1 = (sum(float(r["ink_iou_pm1_pct"]) for r in non_blank_rows) / nb_n) if nb_n else 0.0
+    nb_mean_mae = (sum(float(r["mae"]) for r in non_blank_rows) / nb_n) if nb_n else 0.0
+    nb_mean_ssim = (sum(float(r["ssim"]) for r in non_blank_rows) / nb_n) if nb_n else 0.0
+
+    dim_matches = sum(1 for r in results if bool(r.get("dim_match")))
+    dim_mismatches = n - dim_matches
+    exact_100_non_blank = sum(
+        1
+        for r in non_blank_rows
+        if bool(r.get("dim_match")) and float(r["exact_0lsb_pct"]) == 100.0
+    )
 
     # Per-deck aggregation
     deck_agg: Dict[str, List[Dict[str, object]]] = {}
@@ -1009,24 +1046,36 @@ def main() -> int:
     min_deck_iou_row = min(deck_summaries, key=lambda d: float(d["mean_ink_iou_pm1_pct"]))
 
     print(
-        f"{'Deck#Slide':44} {'Ref/Our':17} {'w16%':7} {'FG_w16%':8} {'FG±1%':7} {'InkIoU%':8} {'IoU±1%':8} {'MAE':7} {'SSIM':7}"
+        f"{'Deck#Slide':44} {'Ref/Our':18} {'0LSB%':7} {'FG0%':7} {'w16%':7} {'FG_w16%':8} {'FG±1%':7} {'InkIoU%':8} {'IoU±1%':8} {'MAE':7} {'SSIM':7}"
     )
-    print("-" * 126)
+    print("-" * 142)
     for r in results:
-        tag = "*" if r.get("oracle_known_cjk_drop") else ""
+        tag = "*" if r.get("oracle_known_cjk_drop") else (" [BLANK]" if r.get("is_blank") else "")
         label = f"{pathlib.Path(str(r['deck'])).name}#{r['slide']}{tag}"
-        sz = f"{r['ref_w']}x{r['ref_h']}/{r['our_w']}x{r['our_h']}"
+        dm = "" if r.get("dim_match") else "!"
+        sz = f"{r['ref_w']}x{r['ref_h']}/{r['our_w']}x{r['our_h']}{dm}"
         print(
-            f"{label:44} {sz:17} {r['within16_pct']:6.2f}% "
-            f"{r['fg_within16_pct']:7.2f}% {r['fg_pm1_within16_pct']:6.2f}% "
+            f"{label:44} {sz:18} {r['exact_0lsb_pct']:6.2f}% {r['fg_exact_pct']:6.2f}% "
+            f"{r['within16_pct']:6.2f}% {r['fg_within16_pct']:7.2f}% {r['fg_pm1_within16_pct']:6.2f}% "
             f"{r['ink_iou_pct']:7.2f}% {r['ink_iou_pm1_pct']:7.2f}% "
             f"{r['mae']:7.3f} {r['ssim']:7.4f}"
         )
-    print("-" * 126)
+    print("-" * 142)
     print(
-        f"{'MEAN (' + str(n) + ' slides / ' + str(len(deck_order)) + ' decks)':44} {'':17} "
-        f"{mean_w16:6.2f}% {mean_fg_w16:7.2f}% {mean_fg_pm1_w16:6.2f}% "
+        f"{'MEAN ALL (' + str(n) + ' slides / ' + str(len(deck_order)) + ' decks)':44} {'':18} "
+        f"{mean_exact:6.2f}% {mean_fg_exact:6.2f}% {mean_w16:6.2f}% {mean_fg_w16:7.2f}% {mean_fg_pm1_w16:6.2f}% "
         f"{mean_ink_iou:7.2f}% {mean_ink_iou_pm1:7.2f}% {mean_mae:7.3f} {mean_ssim:7.4f}"
+    )
+    if nb_n > 0:
+        print(
+            f"{'NON-BLANK (' + str(nb_n) + ' slides; ' + str(len(blank_rows)) + ' blank)':44} {'':18} "
+            f"{nb_mean_exact:6.2f}% {nb_mean_fg_exact:6.2f}% {nb_mean_w16:6.2f}% {nb_mean_fg_w16:7.2f}% {'':7} "
+            f"{nb_mean_ink_iou:7.2f}% {nb_mean_ink_iou_pm1:7.2f}% {nb_mean_mae:7.3f} {nb_mean_ssim:7.4f}"
+        )
+    print(
+        f"STRICT_IDENTITY: rounding={args.rounding} dim_matches={dim_matches}/{n} "
+        f"(mismatches={dim_mismatches}) blank_slides={len(blank_rows)} "
+        f"non_blank_exact_100={exact_100_non_blank}/{nb_n}"
     )
     print(
         f"FLOORS (gated={len(gated_slides)}/{n} slides): "
@@ -1042,6 +1091,13 @@ def main() -> int:
     )
 
     floor_failures: List[str] = []
+    if args.fail_on_dim_mismatch and dim_mismatches > 0:
+        for r in results:
+            if not r.get("dim_match"):
+                lbl = f"{pathlib.Path(str(r['deck'])).name}#{r['slide']}"
+                floor_failures.append(
+                    f"dim_mismatch {lbl} ref={r['ref_w']}x{r['ref_h']} our={r['our_w']}x{r['our_h']}"
+                )
     if mean_w16 < args.min_within16:
         floor_failures.append(f"mean_within16 {mean_w16:.3f}% < {args.min_within16:.3f}%")
     if mean_fg_w16 < args.min_fg_within16:
@@ -1157,12 +1213,21 @@ def main() -> int:
             ),
             "summary": {
                 "mean_exact_0lsb_pct": round(mean_exact, 3),
+                "mean_fg_exact_pct": round(mean_fg_exact, 3),
                 "mean_within16_pct": round(mean_w16, 3),
                 "mean_fg_within16_pct": round(mean_fg_w16, 3),
                 "mean_ink_iou_pct": round(mean_ink_iou, 3),
                 "mean_ink_iou_pm1_pct": round(mean_ink_iou_pm1, 3),
                 "mean_mae": round(mean_mae, 3),
                 "mean_ssim": round(mean_ssim, 4),
+                "dim_matches": dim_matches,
+                "dim_mismatches": dim_mismatches,
+                "non_blank_slides": nb_n,
+                "blank_slides": len(blank_rows),
+                "non_blank_mean_exact_0lsb_pct": round(nb_mean_exact, 3),
+                "non_blank_mean_fg_exact_pct": round(nb_mean_fg_exact, 3),
+                "non_blank_mean_fg_within16_pct": round(nb_mean_fg_w16, 3),
+                "non_blank_mean_ssim": round(nb_mean_ssim, 4),
             },
             "decks_baseline": {
                 str(d["deck"]): {
@@ -1176,6 +1241,10 @@ def main() -> int:
             },
             "slides_baseline": {
                 f"{r['deck']}#{r['slide']}": {
+                    "exact_0lsb_pct": r["exact_0lsb_pct"],
+                    "fg_exact_pct": r["fg_exact_pct"],
+                    "dim_match": bool(r.get("dim_match", False)),
+                    "is_blank": bool(r.get("is_blank", False)),
                     "within16_pct": r["within16_pct"],
                     "fg_within16_pct": r["fg_within16_pct"],
                     "ink_iou_pct": r["ink_iou_pct"],
@@ -1287,11 +1356,18 @@ def main() -> int:
     summary = {
         "oracle_type": "open-source headless soffice PDF-to-PNG converter (not a proprietary desktop app)",
         "slides": n,
+        "non_blank_slides": nb_n,
+        "blank_slides": len(blank_rows),
         "gated_slides": len(gated_slides),
         "decks": len(deck_order),
         "dpi": args.dpi,
+        "rounding": args.rounding,
+        "dim_matches": dim_matches,
+        "dim_mismatches": dim_mismatches,
+        "non_blank_exact_100": exact_100_non_blank,
         "soffice": soffice,
         "mean_exact_0lsb_pct": round(mean_exact, 3),
+        "mean_fg_exact_pct": round(mean_fg_exact, 3),
         "mean_within4_pct": round(mean_w4, 3),
         "mean_within16_pct": round(mean_w16, 3),
         "mean_pm1_within16_pct": round(mean_pm1_w16, 3),
@@ -1302,6 +1378,16 @@ def main() -> int:
         "mean_mae": round(mean_mae, 3),
         "mean_fg_mae": round(mean_fg_mae, 3),
         "mean_ssim": round(mean_ssim, 4),
+        "non_blank_summary": {
+            "mean_exact_0lsb_pct": round(nb_mean_exact, 3),
+            "mean_fg_exact_pct": round(nb_mean_fg_exact, 3),
+            "mean_within16_pct": round(nb_mean_w16, 3),
+            "mean_fg_within16_pct": round(nb_mean_fg_w16, 3),
+            "mean_ink_iou_pct": round(nb_mean_ink_iou, 3),
+            "mean_ink_iou_pm1_pct": round(nb_mean_ink_iou_pm1, 3),
+            "mean_mae": round(nb_mean_mae, 3),
+            "mean_ssim": round(nb_mean_ssim, 4),
+        },
         "floors": {
             "min_slide_ssim": min_slide_ssim_row["ssim"],
             "min_slide_fg_within16_pct": min_slide_fg_row["fg_within16_pct"],
@@ -1323,8 +1409,9 @@ def main() -> int:
         for ff in floor_failures:
             print(f"FLOOR FAILURE: {ff}", file=sys.stderr)
     print(
-        f"VISUAL_PARITY_REFERENCE={'PASS' if ok else 'FAIL'} slides={n} decks={len(deck_order)} "
-        f"exact={mean_exact:.3f}% within16={mean_w16:.3f}% pm1_w16={mean_pm1_w16:.3f}% "
+        f"VISUAL_PARITY_REFERENCE={'PASS' if ok else 'FAIL'} slides={n} (non_blank={nb_n}, blank={len(blank_rows)}) "
+        f"decks={len(deck_order)} dim_matches={dim_matches}/{n} "
+        f"exact={mean_exact:.3f}% fg_exact={mean_fg_exact:.3f}% within16={mean_w16:.3f}% pm1_w16={mean_pm1_w16:.3f}% "
         f"fg_within16={mean_fg_w16:.3f}% fg_pm1_w16={mean_fg_pm1_w16:.3f}% "
         f"ink_iou={mean_ink_iou:.3f}% ink_iou_pm1={mean_ink_iou_pm1:.3f}% "
         f"mae={mean_mae:.3f} ssim={mean_ssim:.4f} floor_failures={len(floor_failures)}"

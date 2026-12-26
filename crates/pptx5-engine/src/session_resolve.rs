@@ -12,6 +12,50 @@ use pptx5_xml::{canonicalize_ooxml_element, parse_xml, serialize_xml, XmlElement
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+fn prefix_scene_node_rel_ids(node: &mut RawSceneNode, prefix: &str) {
+    match node {
+        RawSceneNode::Leaf(leaf) => {
+            if let Some(ref mut f) = leaf.fill {
+                f.prefix_rel_ids(prefix);
+            }
+            for p in &mut leaf.paragraphs {
+                if let Some(pptx5_model::BulletMode::Picture { ref mut rel_id }) =
+                    p.p_style.bullet_mode
+                {
+                    if !rel_id.is_empty() && !rel_id.contains("::") {
+                        *rel_id = format!("{}::{}", prefix, rel_id);
+                    }
+                }
+            }
+        }
+        RawSceneNode::Group(grp) => {
+            if let Some(ref mut gf) = grp.group_fill {
+                gf.prefix_rel_ids(prefix);
+            }
+            for ch in &mut grp.children {
+                prefix_scene_node_rel_ids(ch, prefix);
+            }
+        }
+        RawSceneNode::Table(tbl) => {
+            for cell in &mut tbl.cells {
+                if let Some(ref mut cf) = cell.fill {
+                    cf.prefix_rel_ids(prefix);
+                }
+                for p in &mut cell.paragraphs {
+                    if let Some(pptx5_model::BulletMode::Picture { ref mut rel_id }) =
+                        p.p_style.bullet_mode
+                    {
+                        if !rel_id.is_empty() && !rel_id.contains("::") {
+                            *rel_id = format!("{}::{}", prefix, rel_id);
+                        }
+                    }
+                }
+            }
+        }
+        RawSceneNode::Chart(_) | RawSceneNode::SmartArt(_) => {}
+    }
+}
+
 impl PresentationSession {
     pub fn open(bytes: &[u8], limits: ArchiveLimits) -> Result<Self, EngineError> {
         let package = OpcPackage::from_bytes(bytes, limits)?;
@@ -496,7 +540,7 @@ impl PresentationSession {
     pub(crate) fn resolve_smartart_node(
         &self,
         sa: &RawSmartArtRef,
-        slide_rels: &BTreeMap<String, (String, String)>,
+        slide_rels: &mut BTreeMap<String, (String, String)>,
         theme: &ThemePalette,
         color_map: &BTreeMap<String, String>,
     ) -> Option<RawSceneNode> {
@@ -540,7 +584,16 @@ impl PresentationSession {
                         color_map,
                     ) {
                         if !grp.children.is_empty() {
-                            return Some(RawSceneNode::Group(grp));
+                            let mut expanded = RawSceneNode::Group(grp);
+                            let drw_rels = read_rels_map(&self.package, drw_path);
+                            if !drw_rels.is_empty() {
+                                let ns_prefix = format!("dgm_{}", sa.id);
+                                for (k, v) in drw_rels {
+                                    slide_rels.insert(format!("{}::{}", ns_prefix, k), v);
+                                }
+                                prefix_scene_node_rel_ids(&mut expanded, &ns_prefix);
+                            }
+                            return Some(expanded);
                         }
                     }
                 }
@@ -684,7 +737,7 @@ impl PresentationSession {
     pub(crate) fn materialize_smartart_tree(
         &self,
         nodes: Vec<RawSceneNode>,
-        slide_rels: &BTreeMap<String, (String, String)>,
+        slide_rels: &mut BTreeMap<String, (String, String)>,
         theme: &ThemePalette,
         color_map: &BTreeMap<String, String>,
     ) -> Vec<RawSceneNode> {
@@ -930,7 +983,7 @@ impl PresentationSession {
         header_footer = parse_hf_from_root(&slide_doc.root, header_footer);
 
         let mut template_tree =
-            self.materialize_smartart_tree(combined_raw_tree, &slide_rels, &theme, &color_map);
+            self.materialize_smartart_tree(combined_raw_tree, &mut slide_rels, &theme, &color_map);
         let slide_raw_tree = slide_doc
             .root
             .find_child("cSld")
@@ -943,7 +996,7 @@ impl PresentationSession {
             })
             .unwrap_or_default();
         let mut tree =
-            self.materialize_smartart_tree(slide_raw_tree, &slide_rels, &theme, &color_map);
+            self.materialize_smartart_tree(slide_raw_tree, &mut slide_rels, &theme, &color_map);
         self.hydrate_tree_tiled_blip_dpi(&mut template_tree, &slide_rels);
         self.hydrate_tree_tiled_blip_dpi(&mut tree, &slide_rels);
 
@@ -1284,7 +1337,21 @@ impl PresentationSession {
     }
 
     pub fn render_slide_png(&self, index: usize, dpi: f64) -> Result<Vec<u8>, EngineError> {
-        let surface = self.render_slide_raster(index, dpi)?;
+        self.render_slide_png_with_rounding(
+            index,
+            dpi,
+            pptx5_raster::CanvasRoundingMode::ExactOoxml,
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn render_slide_png_with_rounding(
+        &self,
+        index: usize,
+        dpi: f64,
+        rounding: pptx5_raster::CanvasRoundingMode,
+    ) -> Result<Vec<u8>, EngineError> {
+        let surface = self.render_slide_raster_with_rounding(index, dpi, rounding)?;
         Ok(surface.to_png_bytes()?)
     }
 
@@ -1292,6 +1359,20 @@ impl PresentationSession {
         &self,
         index: usize,
         dpi: f64,
+    ) -> Result<RasterSurface, EngineError> {
+        self.render_slide_raster_with_rounding(
+            index,
+            dpi,
+            pptx5_raster::CanvasRoundingMode::ExactOoxml,
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn render_slide_raster_with_rounding(
+        &self,
+        index: usize,
+        dpi: f64,
+        rounding: pptx5_raster::CanvasRoundingMode,
     ) -> Result<RasterSurface, EngineError> {
         let ctx = self.get_cached_slide_context(index)?;
         let out = self.run_render_query_with_ctx(&ctx, &SceneQuery::full_render());
@@ -1302,13 +1383,24 @@ impl PresentationSession {
             self.slide_width,
             self.slide_height,
         );
-        Ok(rasterize_compiled_scene_with_bg_shader(
+        let safe_dpi = pptx5_raster::sanitize_render_dpi(dpi);
+        let (width, height) = pptx5_raster::compute_canvas_dimensions(
             (self.slide_width, self.slide_height),
+            safe_dpi,
+            rounding,
+        );
+        let fallback = bg_shader.flat_color_or_fallback();
+        let mut surface = RasterSurface::new(width, height, PackedRgba::from_rgb(fallback, 255));
+        let full_sc = pptx5_model::PixelScissor::full(width, height);
+        pptx5_raster::rasterize_compiled_scene_into_scissor_with_bg(
+            &mut surface,
             &bg_shader,
             &out.nodes,
             &out.arena,
             &decoded_media,
-            dpi,
-        ))
+            safe_dpi,
+            full_sc,
+        );
+        Ok(surface)
     }
 }

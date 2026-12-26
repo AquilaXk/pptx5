@@ -793,7 +793,156 @@ fn extract_rich_or_v_text(
     None
 }
 
+fn strip_format_decorations(fmt: &str) -> String {
+    let mut out = String::with_capacity(fmt.len());
+    let mut chars = fmt.chars().peekable();
+    let mut in_quotes = false;
+    let mut in_brackets = false;
+    while let Some(ch) = chars.next() {
+        if ch == ';' {
+            break;
+        }
+        if in_quotes {
+            if ch == '"' {
+                in_quotes = false;
+            }
+            continue;
+        }
+        if in_brackets {
+            if ch == ']' {
+                in_brackets = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_quotes = true,
+            '[' => in_brackets = true,
+            '\\' => {
+                if let Some(esc) = chars.next() {
+                    out.push(esc);
+                }
+            }
+            '_' | '*' => {
+                let _ = chars.next();
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn is_ooxml_date_format_code(fmt: &str) -> bool {
+    let cleaned = strip_format_decorations(fmt).to_ascii_lowercase();
+    if cleaned.is_empty() || cleaned == "general" || cleaned.contains('%') {
+        return false;
+    }
+    let has_y = cleaned.contains('y');
+    let has_d = cleaned.contains('d');
+    let has_m = cleaned.contains('m');
+    let has_time = cleaned.contains('h') || cleaned.contains('s');
+    (has_y && has_m) || (has_m && has_d) || (has_y && has_d) || (has_d && !has_time)
+}
+
+fn ooxml_serial_to_ymd(serial: f64) -> Option<(i32, u32, u32)> {
+    if !serial.is_finite() || serial < 1.0 || serial > 2_958_465.0 {
+        return None;
+    }
+    let mut days = serial.floor() as i64;
+    // ECMA-376 1900 date system includes fictitious 1900-02-29 (serial 60).
+    if days == 60 {
+        return Some((1900, 2, 29));
+    }
+    if days > 60 {
+        days -= 1;
+    }
+    // Serial 1 -> 1900-01-01 = Unix epoch day -25567 -> civil days from 0000-03-01.
+    let z = days + 693_900;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let year = (y + if m <= 2 { 1 } else { 0 }) as i32;
+    Some((year, m, d))
+}
+
+fn format_ooxml_serial_date(raw: &str, fmt: &str) -> Option<String> {
+    if !is_ooxml_date_format_code(fmt) {
+        return None;
+    }
+    let serial = raw.trim().parse::<f64>().ok()?;
+    let (year, month, day) = ooxml_serial_to_ymd(serial)?;
+    const SHORT_MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    const LONG_MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let cleaned = strip_format_decorations(fmt);
+    let bytes = cleaned.as_bytes();
+    let mut out = String::with_capacity(cleaned.len() + 8);
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let ch = bytes[i] as char;
+        let low = ch.to_ascii_lowercase();
+        if matches!(low, 'y' | 'm' | 'd') {
+            let mut j = i + 1;
+            while j < bytes.len() && (bytes[j] as char).to_ascii_lowercase() == low {
+                j += 1;
+            }
+            let count = j - i;
+            match low {
+                'y' => {
+                    if count <= 2 {
+                        out.push_str(&format!("{:02}", year.rem_euclid(100)));
+                    } else {
+                        out.push_str(&format!("{:04}", year));
+                    }
+                }
+                'm' => match count {
+                    1 => out.push_str(&format!("{}", month)),
+                    2 => out.push_str(&format!("{:02}", month)),
+                    3 => out.push_str(SHORT_MONTHS[(month.saturating_sub(1) as usize).min(11)]),
+                    _ => out.push_str(LONG_MONTHS[(month.saturating_sub(1) as usize).min(11)]),
+                },
+                'd' => {
+                    if count == 1 {
+                        out.push_str(&format!("{}", day));
+                    } else {
+                        out.push_str(&format!("{:02}", day));
+                    }
+                }
+                _ => {}
+            }
+            i = j;
+        } else {
+            out.push(ch);
+            i += 1;
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
 fn parse_string_points(container: &XmlElement) -> Vec<String> {
+    let mut is_num_cache = false;
     let cache = container
         .find_child("strRef")
         .and_then(|sr| sr.find_child("strCache"))
@@ -805,15 +954,33 @@ fn parse_string_points(container: &XmlElement) -> Vec<String> {
                 .and_then(|mc| mc.find_child("lvl"))
         })
         .or_else(|| {
-            container
+            let nc = container
                 .find_child("numRef")
-                .and_then(|nr| nr.find_child("numCache"))
+                .and_then(|nr| nr.find_child("numCache"));
+            if nc.is_some() {
+                is_num_cache = true;
+            }
+            nc
         })
-        .or_else(|| container.find_child("numLit"));
+        .or_else(|| {
+            let nl = container.find_child("numLit");
+            if nl.is_some() {
+                is_num_cache = true;
+            }
+            nl
+        });
 
     let c_el = match cache {
         Some(c) => c,
         None => return Vec::new(),
+    };
+
+    let fmt_code = if is_num_cache {
+        c_el.find_child("formatCode")
+            .map(|f| f.text_content().trim().to_string())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
     };
 
     let pt_count = child_val_u32(c_el, "ptCount").unwrap_or(0) as usize;
@@ -823,10 +990,14 @@ fn parse_string_points(container: &XmlElement) -> Vec<String> {
         if idx >= MAX_CHART_POINTS {
             continue;
         }
-        let val = pt
+        let raw_val = pt
             .find_child("v")
             .map(|v| v.text_content().trim().to_string())
             .unwrap_or_default();
+        let val = fmt_code
+            .as_deref()
+            .and_then(|fc| format_ooxml_serial_date(&raw_val, fc))
+            .unwrap_or(raw_val);
         indexed.push((idx, val));
     }
     if indexed.is_empty() {
@@ -2088,4 +2259,55 @@ pub fn parse_chart_space_xml(
         axes,
         arena,
     })
+}
+
+#[cfg(test)]
+mod date_category_tests {
+    use super::*;
+    use pptx5_xml::parse_xml;
+
+    #[test]
+    fn ooxml_serial_dates_format_according_to_format_code() {
+        assert_eq!(
+            format_ooxml_serial_date("37261.0", "m/d/yy").as_deref(),
+            Some("1/5/02")
+        );
+        assert_eq!(
+            format_ooxml_serial_date("37261", "yyyy-mm-dd").as_deref(),
+            Some("2002-01-05")
+        );
+        assert_eq!(
+            format_ooxml_serial_date("37261", "d-mmm-yy").as_deref(),
+            Some("5-Jan-02")
+        );
+        assert_eq!(format_ooxml_serial_date("37261.0", "0.00"), None);
+        assert_eq!(format_ooxml_serial_date("37261.0", "General"), None);
+        assert_eq!(format_ooxml_serial_date("0.25", "0%"), None);
+    }
+
+    #[test]
+    fn parse_chart_date_num_cache_formats_category_labels() {
+        let xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">
+          <c:chart><c:plotArea><c:lineChart>
+            <c:ser><c:idx val="0"/><c:order val="0"/>
+              <c:cat><c:numRef><c:numCache>
+                <c:formatCode>m/d/yy</c:formatCode>
+                <c:ptCount val="2"/>
+                <c:pt idx="0"><c:v>37261.0</c:v></c:pt>
+                <c:pt idx="1"><c:v>37262.0</c:v></c:pt>
+              </c:numCache></c:numRef></c:cat>
+              <c:val><c:numLit><c:ptCount val="2"/><c:pt idx="0"><c:v>5</c:v></c:pt><c:pt idx="1"><c:v>9</c:v></c:pt></c:numLit></c:val>
+            </c:ser>
+          </c:lineChart></c:plotArea></c:chart>
+        </c:chartSpace>"#;
+        let doc = parse_xml(xml).expect("parse chart xml");
+        let model = parse_chart_space_xml(&doc.root, &ThemePalette::default(), &BTreeMap::new())
+            .expect("chart model");
+        assert_eq!(
+            model
+                .arena
+                .categories_of(model.plots[0].series[0].cat_slice),
+            &["1/5/02", "1/6/02"]
+        );
+    }
 }
