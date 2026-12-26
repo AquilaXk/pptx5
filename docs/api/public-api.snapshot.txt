@@ -1,9 +1,9 @@
 # pptx5 Public API Snapshot
 # Crates: 9 (pptx5, pptx5-engine, pptx5-geom, pptx5-layout, pptx5-model, pptx5-opc, pptx5-query, pptx5-raster, pptx5-xml)
-# Total public items: 4434
+# Total public items: 4577
 # Regenerate: python3 scripts/public_api_snapshot.py --update
 
-## crate pptx5 (items: 59)
+## crate pptx5 (items: 72)
 pub const fn pptx5::version() -> &'static str
 pub use pptx5::AccessibilityAuditReport => pptx5_engine::AccessibilityAuditReport
 pub use pptx5::ArchiveLimits => pptx5_opc::ArchiveLimits
@@ -20,7 +20,13 @@ pub use pptx5::ExternalTargetKind => pptx5_opc::ExternalTargetKind
 pub use pptx5::IncrementalSlideEditor => pptx5_engine::IncrementalSlideEditor
 pub use pptx5::OpcError => pptx5_opc::OpcError
 pub use pptx5::OpcPackage => pptx5_opc::OpcPackage
+pub use pptx5::OpenOptions => pptx5_engine::OpenOptions
 pub use pptx5::OptimizationProfile => pptx5_engine::OptimizationProfile
+pub use pptx5::PdfColorMode => pptx5_engine::PdfColorMode
+pub use pptx5::PdfFontEmbeddingMode => pptx5_engine::PdfFontEmbeddingMode
+pub use pptx5::PdfHandoutCount => pptx5_engine::PdfHandoutCount
+pub use pptx5::PdfLayoutMode => pptx5_engine::PdfLayoutMode
+pub use pptx5::PdfVectorExportOptions => pptx5_engine::PdfVectorExportOptions
 pub use pptx5::PresentationBuilder => pptx5_engine::PresentationBuilder
 pub use pptx5::PresentationSession => pptx5_engine::PresentationSession
 pub use pptx5::Projection => pptx5_engine::Projection
@@ -30,11 +36,13 @@ pub use pptx5::RenderConfig => pptx5_engine::RenderConfig
 pub use pptx5::ResolvedSlide => pptx5_engine::ResolvedSlide
 pub use pptx5::RgbColor => pptx5_engine::RgbColor
 pub use pptx5::ShapePatchBuilder => pptx5_engine::ShapePatchBuilder
+pub use pptx5::SharedFontDb => pptx5_engine::SharedFontDb
 pub use pptx5::SlideBm25Index => pptx5_engine::SlideBm25Index
 pub use pptx5::SlideBuilder => pptx5_engine::SlideBuilder
 pub use pptx5::SurfaceParityMetrics => pptx5_raster::SurfaceParityMetrics
 pub use pptx5::TableBuilder => pptx5_engine::TableBuilder
 pub use pptx5::TableCellPatchBuilder => pptx5_engine::TableCellPatchBuilder
+pub use pptx5::ThemePackage => pptx5_engine::ThemePackage
 pub use pptx5::XmlDocument => pptx5_xml::XmlDocument
 pub use pptx5::XmlElement => pptx5_xml::XmlElement
 pub use pptx5::XmlError => pptx5_xml::XmlError
@@ -54,28 +62,57 @@ pub use pptx5::export_presentation_markdown_outline => pptx5_engine::export_pres
 pub use pptx5::extract_pdf_searchable_text => pptx5_engine::extract_pdf_searchable_text
 pub use pptx5::geom => pptx5_geom
 pub use pptx5::inspect_presentation => pptx5_engine::inspect_presentation
+pub use pptx5::is_legacy_ppt_bytes => pptx5_engine::is_legacy_ppt_bytes
+pub use pptx5::is_odp_bytes => pptx5_engine::is_odp_bytes
 pub use pptx5::layout => pptx5_layout
 pub use pptx5::model => pptx5_model
 pub use pptx5::opc => pptx5_opc
+pub use pptx5::parse_theme_xml_package => pptx5_engine::parse_theme_xml_package
 pub use pptx5::prescan_xml_swar => pptx5_xml::prescan_xml_swar
 pub use pptx5::query => pptx5_query
 pub use pptx5::raster => pptx5_raster
 pub use pptx5::rasterize_compiled_scene => pptx5_raster::rasterize_compiled_scene
+pub use pptx5::read_thmx_bytes => pptx5_engine::read_thmx_bytes
 pub use pptx5::validate_presentation => pptx5_engine::validate_presentation
+pub use pptx5::write_thmx_bytes => pptx5_engine::write_thmx_bytes
 pub use pptx5::xml => pptx5_xml
 
-## crate pptx5-engine (items: 1491)
+## crate pptx5-engine (items: 1598)
 #[non_exhaustive] pub enum pptx5_engine::A11ySeverity
 #[non_exhaustive] pub enum pptx5_engine::DiagCode
 #[non_exhaustive] pub enum pptx5_engine::DiagSeverity
 #[non_exhaustive] pub enum pptx5_engine::EditCommand
 #[non_exhaustive] pub enum pptx5_engine::EngineError
+#[non_exhaustive] pub enum pptx5_engine::PdfColorMode
+#[non_exhaustive] pub enum pptx5_engine::PdfFontEmbeddingMode
+#[non_exhaustive] pub enum pptx5_engine::PdfHandoutCount
+#[non_exhaustive] pub enum pptx5_engine::PdfLayoutMode
 #[non_exhaustive] pub struct pptx5_engine::HtmlPlayerExportOptions
 #[non_exhaustive] pub struct pptx5_engine::OdpExportOptions
+#[non_exhaustive] pub struct pptx5_engine::OpenOptions
 #[non_exhaustive] pub struct pptx5_engine::PdfVectorExportOptions
 #[non_exhaustive] pub struct pptx5_engine::RenderConfig
+#[non_exhaustive] pub struct pptx5_engine::ThemePackage
+pub const fn pptx5_engine::PdfHandoutCount::as_u8(self) -> u8
+pub const fn pptx5_engine::PdfHandoutCount::from_u8(n: u8) -> Option<Self>
 pub const pptx5_engine::DEFAULT_MAX_CACHED_SLIDES: usize
 pub const pptx5_engine::DEFAULT_MAX_UNDO_STEPS: usize
+pub const pptx5_engine::MAX_ODP_GROUP_DEPTH: usize
+pub const pptx5_engine::MAX_ODP_PATH_COMMANDS: usize
+pub const pptx5_engine::MAX_ODP_SHAPES_PER_SLIDE: usize
+pub const pptx5_engine::MAX_ODP_SLIDES: usize
+pub const pptx5_engine::MAX_ODP_TABLE_CELLS: usize
+pub const pptx5_engine::MAX_ODP_TABLE_COLS: usize
+pub const pptx5_engine::MAX_ODP_TABLE_ROWS: usize
+pub const pptx5_engine::MAX_ODP_TEXT_BYTES: usize
+pub const pptx5_engine::MAX_PPT_BYTES: usize
+pub const pptx5_engine::MAX_PPT_DEPTH: usize
+pub const pptx5_engine::MAX_PPT_RECORDS: usize
+pub const pptx5_engine::MAX_PPT_SLIDES: usize
+pub const pptx5_engine::MAX_PPT_TEXT_BYTES: usize
+pub const pptx5_engine::MAX_THMX_BYTES: usize
+pub const pptx5_engine::MAX_THMX_ENTRIES: usize
+pub const pptx5_engine::MAX_THMX_XML_BYTES: usize
 pub const pptx5_engine::XL_CHART_TYPE_ALL_73: [XlChartType; 73]
 pub enum pptx5_engine::ActionSetting
 pub enum pptx5_engine::ActionTriggerKind
@@ -340,6 +377,9 @@ pub field pptx5_engine::MorphShapeItem.xfrm: pptx5_model::Transform2D
 pub field pptx5_engine::OdpExportOptions.include_hidden_slides: bool
 pub field pptx5_engine::OdpExportOptions.include_speaker_notes: bool
 pub field pptx5_engine::OdpExportOptions.rasterize_charts_dpi: f64
+pub field pptx5_engine::OpenOptions.isolated_fonts: bool
+pub field pptx5_engine::OpenOptions.shared_font_db: Option<std::sync::Arc<dyn SharedFontDb>>
+pub field pptx5_engine::OpenOptions.zip_policy: ZipSecurityPolicy
 pub field pptx5_engine::ParsedHtmlTableCell.align: crate::TextAlign
 pub field pptx5_engine::ParsedHtmlTableCell.bg_color: Option<crate::RgbColor>
 pub field pptx5_engine::ParsedHtmlTableCell.bold: bool
@@ -350,7 +390,10 @@ pub field pptx5_engine::ParsedHtmlTableCell.rowspan: usize
 pub field pptx5_engine::ParsedHtmlTableCell.text: String
 pub field pptx5_engine::ParsedHtmlTableCell.text_color: Option<crate::RgbColor>
 pub field pptx5_engine::PdfVectorExportOptions.author: String
+pub field pptx5_engine::PdfVectorExportOptions.color_mode: PdfColorMode
 pub field pptx5_engine::PdfVectorExportOptions.compress_streams: bool
+pub field pptx5_engine::PdfVectorExportOptions.font_embedding: PdfFontEmbeddingMode
+pub field pptx5_engine::PdfVectorExportOptions.layout_mode: PdfLayoutMode
 pub field pptx5_engine::PdfVectorExportOptions.title: String
 pub field pptx5_engine::PresentationInspectReport.height_emu: i64
 pub field pptx5_engine::PresentationInspectReport.height_px_96dpi: u32
@@ -546,6 +589,14 @@ pub field pptx5_engine::TavKeyframe.value: Option<f64>
 pub field pptx5_engine::TemplateMergeReport.slides_scanned: usize
 pub field pptx5_engine::TemplateMergeReport.tokens_replaced: usize
 pub field pptx5_engine::TemplateMergeReport.unresolved_tokens: Vec<String>
+pub field pptx5_engine::ThemePackage.colors_12: [crate::RgbColor; 12]
+pub field pptx5_engine::ThemePackage.major_ea_font: Option<String>
+pub field pptx5_engine::ThemePackage.major_latin_font: String
+pub field pptx5_engine::ThemePackage.minor_ea_font: Option<String>
+pub field pptx5_engine::ThemePackage.minor_latin_font: String
+pub field pptx5_engine::ThemePackage.name: String
+pub field pptx5_engine::ThemePackage.palette: pptx5_model::ThemePalette
+pub field pptx5_engine::ThemePackage.theme_xml: String
 pub field pptx5_engine::ValidationIssue.code: &'static str
 pub field pptx5_engine::ValidationIssue.message: String
 pub field pptx5_engine::ValidationIssue.severity: &'static str
@@ -665,8 +716,15 @@ pub fn pptx5_engine::MotionPathSampler::total_arc_length(&self) -> f64
 pub fn pptx5_engine::OdpExportOptions::with_include_hidden_slides(self, yes: bool) -> Self
 pub fn pptx5_engine::OdpExportOptions::with_include_speaker_notes(self, yes: bool) -> Self
 pub fn pptx5_engine::OdpExportOptions::with_rasterize_charts_dpi(self, dpi: f64) -> Self
+pub fn pptx5_engine::OpenOptions::with_isolated_fonts(self, isolated: bool) -> Self
+pub fn pptx5_engine::OpenOptions::with_limits(self, limits: ArchiveLimits) -> Self
+pub fn pptx5_engine::OpenOptions::with_shared_font_db(self, db: Arc<dyn SharedFontDb>) -> Self
+pub fn pptx5_engine::OpenOptions::with_zip_policy(self, policy: ZipSecurityPolicy) -> Self
 pub fn pptx5_engine::PdfVectorExportOptions::with_author(self, author: impl Into<String>) -> Self
+pub fn pptx5_engine::PdfVectorExportOptions::with_color_mode(self, mode: PdfColorMode) -> Self
 pub fn pptx5_engine::PdfVectorExportOptions::with_compress_streams(self, yes: bool) -> Self
+pub fn pptx5_engine::PdfVectorExportOptions::with_font_embedding(self, mode: PdfFontEmbeddingMode) -> Self
+pub fn pptx5_engine::PdfVectorExportOptions::with_layout_mode(self, mode: PdfLayoutMode) -> Self
 pub fn pptx5_engine::PdfVectorExportOptions::with_title(self, title: impl Into<String>) -> Self
 pub fn pptx5_engine::PlaceholderKind::accepts_chart_insertion(self) -> bool
 pub fn pptx5_engine::PlaceholderKind::accepts_picture_insertion(self) -> bool
@@ -710,6 +768,8 @@ pub fn pptx5_engine::PresentationSession::apply_chart_value_patch(&mut self, pat
 pub fn pptx5_engine::PresentationSession::apply_patch(&mut self, patch: ShapePatchBuilder) -> Result<(), EngineError>
 pub fn pptx5_engine::PresentationSession::apply_table(&mut self, table: TableBuilder) -> Result<(), EngineError>
 pub fn pptx5_engine::PresentationSession::apply_table_cell_patch(&mut self, patch: TableCellPatchBuilder) -> Result<(), EngineError>
+pub fn pptx5_engine::PresentationSession::apply_theme_package(&mut self, master_index: usize, theme: &ThemePackage) -> Result<(), EngineError>
+pub fn pptx5_engine::PresentationSession::apply_thmx_bytes(&mut self, master_index: usize, thmx_bytes: &[u8]) -> Result<ThemePackage, EngineError>
 pub fn pptx5_engine::PresentationSession::build_spatial_index(&self, slide_index: usize) -> Result<MortonSpatialIndex, EngineError>
 pub fn pptx5_engine::PresentationSession::build_text_search_index(&self) -> Result<TextSearchIndex, EngineError>
 pub fn pptx5_engine::PresentationSession::clone_layout_placeholders_to_slide(&mut self, slide_index: usize) -> Result<Vec<u32>, EngineError>
@@ -727,13 +787,17 @@ pub fn pptx5_engine::PresentationSession::execute_query(&self, index: usize, que
 pub fn pptx5_engine::PresentationSession::export_html_player_with_options(&self, opts: HtmlPlayerExportOptions) -> Result<String, EngineError>
 pub fn pptx5_engine::PresentationSession::export_odp_bytes(&self) -> Result<Vec<u8>, EngineError>
 pub fn pptx5_engine::PresentationSession::export_odp_with_options(&self, opts: OdpExportOptions) -> Result<Vec<u8>, EngineError>
+pub fn pptx5_engine::PresentationSession::export_ppsx(&self) -> Result<Vec<u8>, EngineError>
+pub fn pptx5_engine::PresentationSession::export_ppt(&self) -> Result<Vec<u8>, EngineError>
 pub fn pptx5_engine::PresentationSession::export_pptx(&self) -> Result<Vec<u8>, EngineError>
 pub fn pptx5_engine::PresentationSession::export_standalone_html_player(&self) -> Result<String, EngineError>
+pub fn pptx5_engine::PresentationSession::export_thmx_bytes(&self, master_index: usize) -> Result<Vec<u8>, EngineError>
 pub fn pptx5_engine::PresentationSession::export_vector_pdf(&self) -> Result<Vec<u8>, EngineError>
 pub fn pptx5_engine::PresentationSession::export_vector_pdf_with_options(&self, opts: &PdfVectorExportOptions) -> Result<Vec<u8>, EngineError>
 pub fn pptx5_engine::PresentationSession::extract_ole_objects(&self, slide_index: usize) -> Result<Vec<EmbeddedOleInfo>, EngineError>
 pub fn pptx5_engine::PresentationSession::fit_shape_text(&mut self, slide_index: usize, shape_id: u32, font_family: &str, max_size_pt: f64, bold: bool, italic: bool) -> Result<FitTextResult, EngineError>
 pub fn pptx5_engine::PresentationSession::from_package(package: OpcPackage) -> Result<Self, EngineError>
+pub fn pptx5_engine::PresentationSession::from_package_with_options(package: OpcPackage, options: &OpenOptions) -> Result<Self, EngineError>
 pub fn pptx5_engine::PresentationSession::get_picture_crop_and_mask(&self, slide_index: usize, shape_id: u32) -> Result<(CropRectPct, Option<PresetId>), EngineError>
 pub fn pptx5_engine::PresentationSession::get_shape_action_setting(&self, slide_index: usize, shape_id: u32, trigger: ActionTriggerKind) -> Result<ActionSetting, EngineError>
 pub fn pptx5_engine::PresentationSession::get_shape_rotation_flip(&self, slide_index: usize, shape_id: u32) -> Result<ShapeTransformOrient, EngineError>
@@ -745,7 +809,9 @@ pub fn pptx5_engine::PresentationSession::insert_placeholder_rich_text(&mut self
 pub fn pptx5_engine::PresentationSession::insert_placeholder_table(&mut self, slide_index: usize, ph_idx: u32, spec: TableSpec) -> Result<u32, EngineError>
 pub fn pptx5_engine::PresentationSession::insert_placeholder_text(&mut self, slide_index: usize, ph_idx: u32, text: &str) -> Result<u32, EngineError>
 pub fn pptx5_engine::PresentationSession::inspect_group_hierarchy(&self, slide_index: usize) -> Result<Vec<GroupHierarchyInfo>, EngineError>
+pub fn pptx5_engine::PresentationSession::is_isolated_fonts(&self) -> bool
 pub fn pptx5_engine::PresentationSession::is_slide_hidden(&self, slide_index: usize) -> bool
+pub fn pptx5_engine::PresentationSession::is_slideshow_package(&self) -> bool
 pub fn pptx5_engine::PresentationSession::layout_by_name(&self, layout_name: &str) -> Option<SlideLayoutInfo>
 pub fn pptx5_engine::PresentationSession::list_comment_authors(&self) -> Vec<CommentAuthorInfo>
 pub fn pptx5_engine::PresentationSession::list_custom_shows(&self) -> Result<Vec<CustomShowInfo>, EngineError>
@@ -757,6 +823,11 @@ pub fn pptx5_engine::PresentationSession::new_widescreen_16x9() -> Result<Self, 
 pub fn pptx5_engine::PresentationSession::next_shape_id_on_slide(&self, slide_index: usize) -> Result<u32, EngineError>
 pub fn pptx5_engine::PresentationSession::notes_slide_text(&self, slide_index: usize) -> Option<String>
 pub fn pptx5_engine::PresentationSession::open(bytes: &[u8], limits: ArchiveLimits) -> Result<Self, EngineError>
+pub fn pptx5_engine::PresentationSession::open_odp(bytes: &[u8], limits: ArchiveLimits) -> Result<Self, EngineError>
+pub fn pptx5_engine::PresentationSession::open_odp_with_options(bytes: &[u8], options: &OpenOptions) -> Result<Self, EngineError>
+pub fn pptx5_engine::PresentationSession::open_ppt(bytes: &[u8]) -> Result<Self, EngineError>
+pub fn pptx5_engine::PresentationSession::open_ppt_with_options(bytes: &[u8], options: &OpenOptions) -> Result<Self, EngineError>
+pub fn pptx5_engine::PresentationSession::open_with_options(bytes: &[u8], options: &OpenOptions) -> Result<Self, EngineError>
 pub fn pptx5_engine::PresentationSession::open_with_policy(bytes: &[u8], policy: ZipSecurityPolicy) -> Result<Self, EngineError>
 pub fn pptx5_engine::PresentationSession::package(&self) -> &OpcPackage
 pub fn pptx5_engine::PresentationSession::paginate_table_to_slides(&mut self, headers: &[String], rows: &[Vec<String>], col_widths: &[Emu], row_height: Emu, max_body_height: Emu) -> Result<Vec<usize>, EngineError>
@@ -791,6 +862,7 @@ pub fn pptx5_engine::PresentationSession::seek_animation_raster_with_trigger(&se
 pub fn pptx5_engine::PresentationSession::seek_animation_svg(&self, slide_index: usize, click_step: usize, elapsed_ms: u32) -> Result<String, EngineError>
 pub fn pptx5_engine::PresentationSession::seek_animation_svg_with_trigger(&self, slide_index: usize, click_step: usize, elapsed_ms: u32, triggered_shape_id: Option<u32>) -> Result<String, EngineError>
 pub fn pptx5_engine::PresentationSession::set_core_properties(&mut self, props: &CoreProperties) -> Result<(), EngineError>
+pub fn pptx5_engine::PresentationSession::set_isolated_fonts(&self, isolated: bool)
 pub fn pptx5_engine::PresentationSession::set_master_theme_palette(&mut self, master_index: usize, palette: &CustomThemePaletteSpec) -> Result<(), EngineError>
 pub fn pptx5_engine::PresentationSession::set_max_undo_steps(&mut self, max_steps: usize)
 pub fn pptx5_engine::PresentationSession::set_notes_slide_text(&mut self, slide_index: usize, notes_text: &str) -> Result<(), EngineError>
@@ -958,16 +1030,21 @@ pub fn pptx5_engine::hit_test_compiled_scene(nodes: &[pptx5_query::CompiledScene
 pub fn pptx5_engine::inspect_presentation(session: &crate::PresentationSession) -> Result<PresentationInspectReport, crate::EngineError>
 pub fn pptx5_engine::interpolate_anim_color(from: crate::RgbColor, to: crate::RgbColor, t: f64, space: ColorInterpSpace) -> crate::RgbColor
 pub fn pptx5_engine::interpolate_morph_pair(pair: &MorphPair, t_raw: f64, curve: TimingCurve) -> MorphShapeItem
+pub fn pptx5_engine::is_legacy_ppt_bytes(bytes: &[u8]) -> bool
+pub fn pptx5_engine::is_odp_bytes(bytes: &[u8]) -> bool
 pub fn pptx5_engine::match_morph_shapes(from_shapes: &[MorphShapeItem], to_shapes: &[MorphShapeItem]) -> Vec<MorphPair>
 pub fn pptx5_engine::merge_pptx_template_bytes(pptx_bytes: &[u8], vars: &std::collections::BTreeMap<String, String>) -> Result<(Vec<u8>, TemplateMergeReport), crate::EngineError>
 pub fn pptx5_engine::morph_polygons_resampled(poly_a: &[(f64, f64)], poly_b: &[(f64, f64)], samples: usize, t: f64) -> Vec<(f64, f64)>
 pub fn pptx5_engine::obfuscate_sfnt_to_odttf(sfnt: &[u8], guid: &[u8; 16]) -> Vec<u8>
 pub fn pptx5_engine::parse_html_table_rows(html: &str) -> Vec<(bool, Vec<ParsedHtmlTableCell>)>
+pub fn pptx5_engine::parse_theme_xml_package(xml_str: &str) -> Result<ThemePackage, crate::EngineError>
+pub fn pptx5_engine::read_thmx_bytes(bytes: &[u8]) -> Result<ThemePackage, crate::EngineError>
 pub fn pptx5_engine::read_xlsx_sheet1_cells<B: AsRef<[u8]>>(xlsx_bytes: B) -> Result<Vec<(String, String)>, crate::EngineError>
 pub fn pptx5_engine::render_mustache_string(input: &str, vars: &std::collections::BTreeMap<String, String>, xml_escape_values: bool) -> (String, usize, Vec<String>)
 pub fn pptx5_engine::sha1_digest_20(data: &[u8]) -> [u8; 20]
 pub fn pptx5_engine::sync_chart_doc_to_xlsx_bytes(chart_space: &pptx5_xml::XmlElement) -> Result<Vec<u8>, crate::EngineError>
 pub fn pptx5_engine::validate_presentation(session: &crate::PresentationSession) -> Result<ValidationReport, crate::EngineError>
+pub fn pptx5_engine::write_thmx_bytes(theme: &ThemePackage) -> Result<Vec<u8>, crate::EngineError>
 pub fn pptx5_engine::write_vector_pdf_document(slide_size: (pptx5_model::Emu, pptx5_model::Emu), slides: &[(pptx5_model::RgbColor, Vec<pptx5_query::CompiledSceneNode>, pptx5_geom::PathArena)], opts: &PdfVectorExportOptions) -> Vec<u8>
 pub struct pptx5_engine::A11yFinding
 pub struct pptx5_engine::AccessibilityAuditReport
@@ -1077,6 +1154,8 @@ pub use pptx5_engine::CanvasRoundingMode => pptx5_raster::CanvasRoundingMode
 pub use pptx5_engine::CategoryChartData => chart_authoring::CategoryChartData
 pub use pptx5_engine::CategorySeriesAuthor => chart_authoring::CategorySeriesAuthor
 pub use pptx5_engine::CellFlags => pptx5_model::CellFlags
+pub use pptx5_engine::CfbContainer => pptx5_opc::CfbContainer
+pub use pptx5_engine::CfbLimits => pptx5_opc::CfbLimits
 pub use pptx5_engine::ChartAuthorLayoutOpts => chart_authoring::ChartAuthorLayoutOpts
 pub use pptx5_engine::ChartBuilder => dx::ChartBuilder
 pub use pptx5_engine::ChartDataArena => pptx5_model::ChartDataArena
@@ -1147,6 +1226,22 @@ pub use pptx5_engine::IncrementalFrameStats => incremental::IncrementalFrameStat
 pub use pptx5_engine::IncrementalSlideEditor => incremental::IncrementalSlideEditor
 pub use pptx5_engine::LayoutPlaceholderSlot => dom_masters::LayoutPlaceholderSlot
 pub use pptx5_engine::LegendPos => pptx5_model::LegendPos
+pub use pptx5_engine::MAX_ODP_GROUP_DEPTH => odp_importer::MAX_ODP_GROUP_DEPTH
+pub use pptx5_engine::MAX_ODP_PATH_COMMANDS => odp_importer::MAX_ODP_PATH_COMMANDS
+pub use pptx5_engine::MAX_ODP_SHAPES_PER_SLIDE => odp_importer::MAX_ODP_SHAPES_PER_SLIDE
+pub use pptx5_engine::MAX_ODP_SLIDES => odp_importer::MAX_ODP_SLIDES
+pub use pptx5_engine::MAX_ODP_TABLE_CELLS => odp_importer::MAX_ODP_TABLE_CELLS
+pub use pptx5_engine::MAX_ODP_TABLE_COLS => odp_importer::MAX_ODP_TABLE_COLS
+pub use pptx5_engine::MAX_ODP_TABLE_ROWS => odp_importer::MAX_ODP_TABLE_ROWS
+pub use pptx5_engine::MAX_ODP_TEXT_BYTES => odp_importer::MAX_ODP_TEXT_BYTES
+pub use pptx5_engine::MAX_PPT_BYTES => legacy_ppt::MAX_PPT_BYTES
+pub use pptx5_engine::MAX_PPT_DEPTH => legacy_ppt::MAX_PPT_DEPTH
+pub use pptx5_engine::MAX_PPT_RECORDS => legacy_ppt::MAX_PPT_RECORDS
+pub use pptx5_engine::MAX_PPT_SLIDES => legacy_ppt::MAX_PPT_SLIDES
+pub use pptx5_engine::MAX_PPT_TEXT_BYTES => legacy_ppt::MAX_PPT_TEXT_BYTES
+pub use pptx5_engine::MAX_THMX_BYTES => theme_package::MAX_THMX_BYTES
+pub use pptx5_engine::MAX_THMX_ENTRIES => theme_package::MAX_THMX_ENTRIES
+pub use pptx5_engine::MAX_THMX_XML_BYTES => theme_package::MAX_THMX_XML_BYTES
 pub use pptx5_engine::MasterFixedShapeSpec => authoring::MasterFixedShapeSpec
 pub use pptx5_engine::MathFormula => dx::MathFormula
 pub use pptx5_engine::MathNode => pptx5_model::MathNode
@@ -1164,6 +1259,7 @@ pub use pptx5_engine::OleObjectKind => pptx5_opc::OleObjectKind
 pub use pptx5_engine::OlePackageSpec => pptx5_opc::OlePackageSpec
 pub use pptx5_engine::OpcError => pptx5_opc::OpcError
 pub use pptx5_engine::OpcPackage => pptx5_opc::OpcPackage
+pub use pptx5_engine::OpenOptions => session_resolve::OpenOptions
 pub use pptx5_engine::OptimizationProfile => pptx5_query::OptimizationProfile
 pub use pptx5_engine::PRESET_COUNT => pptx5_geom::PRESET_COUNT
 pub use pptx5_engine::PRESET_NAMES => pptx5_geom::PRESET_NAMES
@@ -1171,6 +1267,10 @@ pub use pptx5_engine::PackedRgba => pptx5_model::PackedRgba
 pub use pptx5_engine::ParagraphModel => pptx5_model::ParagraphModel
 pub use pptx5_engine::ParsedHtmlTableCell => table_authoring::ParsedHtmlTableCell
 pub use pptx5_engine::PathArena => pptx5_geom::PathArena
+pub use pptx5_engine::PdfColorMode => pdf_vector_writer::PdfColorMode
+pub use pptx5_engine::PdfFontEmbeddingMode => pdf_vector_writer::PdfFontEmbeddingMode
+pub use pptx5_engine::PdfHandoutCount => pdf_vector_writer::PdfHandoutCount
+pub use pptx5_engine::PdfLayoutMode => pdf_vector_writer::PdfLayoutMode
 pub use pptx5_engine::PdfVectorExportOptions => pdf_vector_writer::PdfVectorExportOptions
 pub use pptx5_engine::PhysicalAccessPath => pptx5_query::PhysicalAccessPath
 pub use pptx5_engine::PictureBulletQuad => pptx5_layout::PictureBulletQuad
@@ -1248,6 +1348,7 @@ pub use pptx5_engine::TextSearchIndex => pptx5_query::TextSearchIndex
 pub use pptx5_engine::TextSearchMatch => pptx5_query::TextSearchMatch
 pub use pptx5_engine::TextSearchOptions => pptx5_query::TextSearchOptions
 pub use pptx5_engine::TextVerticalMode => pptx5_model::TextVerticalMode
+pub use pptx5_engine::ThemePackage => theme_package::ThemePackage
 pub use pptx5_engine::TimingCurve => morph_engine::TimingCurve
 pub use pptx5_engine::Transform2D => pptx5_model::Transform2D
 pub use pptx5_engine::TransitionDir => animation_transition::TransitionDir
@@ -1302,20 +1403,25 @@ pub use pptx5_engine::hit_test_compiled_scene => dx::hit_test_compiled_scene
 pub use pptx5_engine::inspect_presentation => dx_builder::inspect_presentation
 pub use pptx5_engine::interpolate_anim_color => smil_runtime::interpolate_anim_color
 pub use pptx5_engine::interpolate_morph_pair => morph_engine::interpolate_morph_pair
+pub use pptx5_engine::is_legacy_ppt_bytes => legacy_ppt::is_legacy_ppt_bytes
+pub use pptx5_engine::is_odp_bytes => odp_importer::is_odp_bytes
 pub use pptx5_engine::match_morph_shapes => morph_engine::match_morph_shapes
 pub use pptx5_engine::measure_multiline_block_at_size => pptx5_layout::measure_multiline_block_at_size
 pub use pptx5_engine::merge_pptx_template_bytes => template_merge::merge_pptx_template_bytes
 pub use pptx5_engine::morph_polygons_resampled => morph_engine::morph_polygons_resampled
 pub use pptx5_engine::obfuscate_sfnt_to_odttf => presentation_parts::obfuscate_sfnt_to_odttf
 pub use pptx5_engine::parse_html_table_rows => table_authoring::parse_html_table_rows
+pub use pptx5_engine::parse_theme_xml_package => theme_package::parse_theme_xml_package
 pub use pptx5_engine::parse_transition_52_element => transitions_52::parse_transition_52_element
 pub use pptx5_engine::rasterize_compiled_scene_into_scissor => pptx5_raster::rasterize_compiled_scene_into_scissor
 pub use pptx5_engine::rasterize_compiled_scene_with_bg_shader => pptx5_raster::rasterize_compiled_scene_with_bg_shader
+pub use pptx5_engine::read_thmx_bytes => theme_package::read_thmx_bytes
 pub use pptx5_engine::read_xlsx_sheet1_cells => xlsx_sync::read_xlsx_sheet1_cells
 pub use pptx5_engine::render_mustache_string => template_merge::render_mustache_string
 pub use pptx5_engine::sha1_digest_20 => authoring::sha1_digest_20
 pub use pptx5_engine::sync_chart_doc_to_xlsx_bytes => xlsx_sync::sync_chart_doc_to_xlsx_bytes
 pub use pptx5_engine::validate_presentation => dx_builder::validate_presentation
+pub use pptx5_engine::write_thmx_bytes => theme_package::write_thmx_bytes
 pub use pptx5_engine::write_vector_pdf_document => pdf_vector_writer::write_vector_pdf_document
 pub variant pptx5_engine::A11ySeverity::Error
 pub variant pptx5_engine::A11ySeverity::Info
@@ -1407,6 +1513,20 @@ pub variant pptx5_engine::MotionSegment::CubicTo(f64, f64, f64, f64, f64, f64)
 pub variant pptx5_engine::MotionSegment::LineTo(f64, f64)
 pub variant pptx5_engine::MotionSegment::MoveTo(f64, f64)
 pub variant pptx5_engine::MotionSegment::QuadTo(f64, f64, f64, f64)
+pub variant pptx5_engine::PdfColorMode::Color
+pub variant pptx5_engine::PdfColorMode::Grayscale
+pub variant pptx5_engine::PdfColorMode::PureBlackAndWhite
+pub variant pptx5_engine::PdfFontEmbeddingMode::OutlinedPaths
+pub variant pptx5_engine::PdfFontEmbeddingMode::TrueTypeSubset
+pub variant pptx5_engine::PdfHandoutCount::Four
+pub variant pptx5_engine::PdfHandoutCount::Nine
+pub variant pptx5_engine::PdfHandoutCount::One
+pub variant pptx5_engine::PdfHandoutCount::Six
+pub variant pptx5_engine::PdfHandoutCount::Three
+pub variant pptx5_engine::PdfHandoutCount::Two
+pub variant pptx5_engine::PdfLayoutMode::Handouts { slides_per_page: PdfHandoutCount, frame_slides: bool }
+pub variant pptx5_engine::PdfLayoutMode::NotesPages
+pub variant pptx5_engine::PdfLayoutMode::Slides
 pub variant pptx5_engine::PlaceholderKind::Body
 pub variant pptx5_engine::PlaceholderKind::CenteredTitle
 pub variant pptx5_engine::PlaceholderKind::Chart
@@ -1901,10 +2021,13 @@ pub variant pptx5_geom::TextWarpTopology::Identity
 pub variant pptx5_geom::TextWarpTopology::PolarDualBand
 pub variant pptx5_geom::TextWarpTopology::PolarSingleGuide
 
-## crate pptx5-layout (items: 545)
+## crate pptx5-layout (items: 555)
 pub const fn pptx5_layout::BreakClassBits::has(self, bit: u8) -> bool
+pub const fn pptx5_layout::FontRegistry::is_isolated(&self) -> bool
 pub const fn pptx5_layout::GlyphCacheKey::fallback(ch: char) -> Self
 pub const fn pptx5_layout::GlyphCacheKey::sfnt(font_id: u16, glyph_id: u16) -> Self
+pub const fn pptx5_layout::SfntFont::face_index(&self) -> usize
+pub const fn pptx5_layout::SfntFont::is_truetype(&self) -> bool
 pub const pptx5_layout::BreakClassBits::BREAK_AFTER_PUNCT: u8
 pub const pptx5_layout::BreakClassBits::CJK_SYLLABLE: u8
 pub const pptx5_layout::BreakClassBits::HANGUL_SYLLABLE: u8
@@ -2187,20 +2310,26 @@ pub fn pptx5_layout::FitTextSpec::insets_emu(self, left: i64, top: i64, right: i
 pub fn pptx5_layout::FitTextSpec::italic(self, yes: bool) -> Self
 pub fn pptx5_layout::FitTextSpec::new(font_family: impl Into<String>, box_width: Emu, box_height: Emu) -> Self
 pub fn pptx5_layout::FitTextSpec::word_wrap(self, wrap: bool) -> Self
+pub fn pptx5_layout::FontRegistry::active_font_count(&self) -> usize
 pub fn pptx5_layout::FontRegistry::apply_arabic_gsub(&self, metrics: ResolvedGlyphMetrics, form: ArabicJoinForm) -> ResolvedGlyphMetrics
 pub fn pptx5_layout::FontRegistry::apply_contextual_gsub(&self, font_id: u16, gids: &mut [u16]) -> usize
 pub fn pptx5_layout::FontRegistry::apply_indic_gsub(&self, metrics: ResolvedGlyphMetrics) -> ResolvedGlyphMetrics
 pub fn pptx5_layout::FontRegistry::apply_vertical_gsub(&self, metrics: ResolvedGlyphMetrics) -> ResolvedGlyphMetrics
 pub fn pptx5_layout::FontRegistry::compile_glyph_into_arena(&self, metrics: &ResolvedGlyphMetrics, ch: char, arena: &mut PathArena) -> ArenaPathRef
+pub fn pptx5_layout::FontRegistry::font_by_id(&self, font_id: u16) -> Option<&SfntFont>
+pub fn pptx5_layout::FontRegistry::font_family_hint(&self, font_id: u16) -> Option<&str>
 pub fn pptx5_layout::FontRegistry::kern_norm(&self, font_id: Option<u16>, left_gid: u16, right_gid: u16) -> f64
 pub fn pptx5_layout::FontRegistry::metrics_for_glyph_id(&self, font_id: u16, glyph_id: u16, base: ResolvedGlyphMetrics) -> ResolvedGlyphMetrics
 pub fn pptx5_layout::FontRegistry::new() -> Self
+pub fn pptx5_layout::FontRegistry::new_isolated() -> Self
 pub fn pptx5_layout::FontRegistry::query_mark_offset_emu(&self, font_id: Option<u16>, base_gid: u16, mark_gid: u16, is_mark_to_mark: bool, font_size_emu: f64) -> Option<(f64, f64)>
 pub fn pptx5_layout::FontRegistry::register_font_arc(&mut self, family_hint: &str, face_index: usize, is_bold_face: bool, is_italic_face: bool, arc: Arc<[u8]>) -> Option<u16>
 pub fn pptx5_layout::FontRegistry::register_font_bytes(&mut self, family_hint: &str, face_index: usize, is_bold_face: bool, is_italic_face: bool, bytes: Vec<u8>) -> Option<u16>
 pub fn pptx5_layout::FontRegistry::resolve_char(&mut self, ch: char, latin_family: &str, ea_family: Option<&str>, sym_family: Option<&str>, bold: bool, italic: bool) -> ResolvedGlyphMetrics
+pub fn pptx5_layout::FontRegistry::set_isolated_fonts(&mut self, isolated: bool)
 pub fn pptx5_layout::FontRegistry::set_shared_font_db(&mut self, db: Arc<dyn SharedFontDb>)
 pub fn pptx5_layout::FontRegistry::substitute_ligature_gsub(&self, font_id: u16, gids: &[u16]) -> Option<(u16, usize)>
+pub fn pptx5_layout::FontRegistry::with_isolated_shared_font_db(db: Arc<dyn SharedFontDb>) -> Self
 pub fn pptx5_layout::FontRegistry::with_shared_font_db(db: Arc<dyn SharedFontDb>) -> Self
 pub fn pptx5_layout::FvarTable::normalize_coords(&self, user_axes: &[([u8; 4], f64)], avar: Option<&AvarTable>) -> Vec<f64>
 pub fn pptx5_layout::FvarTable::parse(data: &[u8]) -> Option<Self>
@@ -2231,6 +2360,7 @@ pub fn pptx5_layout::SfntFont::map_char(&self, ch: char) -> u16
 pub fn pptx5_layout::SfntFont::mark_to_base_offset(&self, base_gid: u16, mark_gid: u16) -> Option<(i16, i16)>
 pub fn pptx5_layout::SfntFont::mark_to_mark_offset(&self, prev_mark_gid: u16, mark_gid: u16) -> Option<(i16, i16)>
 pub fn pptx5_layout::SfntFont::parse(raw: Arc<[u8]>, face_index: usize) -> Option<Self>
+pub fn pptx5_layout::SfntFont::raw_data(&self) -> &Arc<[u8]>
 pub fn pptx5_layout::SfntFont::upem_f64(&self) -> f64
 pub fn pptx5_layout::SlideFieldContext::for_slide(slide_number: u32) -> Self
 pub fn pptx5_layout::SlideFieldContext::resolve_paragraphs(&self, paragraphs: &[ParagraphModel]) -> Vec<ParagraphModel>
@@ -3812,11 +3942,12 @@ pub variant pptx5_model::UnderlineKind::None
 pub variant pptx5_model::UnderlineKind::Single
 pub variant pptx5_model::UnderlineKind::Wavy
 
-## crate pptx5-opc (items: 105)
+## crate pptx5-opc (items: 118)
 #[non_exhaustive] pub enum pptx5_opc::ExternalRelationshipPolicy
 #[non_exhaustive] pub enum pptx5_opc::ExternalTargetKind
 #[non_exhaustive] pub enum pptx5_opc::OpcAuditSeverity
 #[non_exhaustive] pub enum pptx5_opc::OpcError
+#[non_exhaustive] pub struct pptx5_opc::CfbLimits
 pub const fn pptx5_opc::ExternalTargetKind::is_safe(self) -> bool
 pub const pptx5_opc::DEFAULT_MAX_COMPRESSION_RATIO: usize
 pub const pptx5_opc::MAX_RELATIONSHIPS_PER_PART: usize
@@ -3824,6 +3955,11 @@ pub const pptx5_opc::QUARANTINED_TARGET: &str
 pub field pptx5_opc::ArchiveLimits.max_entries: usize
 pub field pptx5_opc::ArchiveLimits.max_single_entry_bytes: usize
 pub field pptx5_opc::ArchiveLimits.max_total_uncompressed_bytes: usize
+pub field pptx5_opc::CfbLimits.max_directory_entries: usize
+pub field pptx5_opc::CfbLimits.max_file_bytes: usize
+pub field pptx5_opc::CfbLimits.max_stream_bytes: usize
+pub field pptx5_opc::CfbLimits.max_streams: usize
+pub field pptx5_opc::CfbLimits.max_total_stream_bytes: usize
 pub field pptx5_opc::OpcAuditFinding.code: &'static str
 pub field pptx5_opc::OpcAuditFinding.detail: String
 pub field pptx5_opc::OpcAuditFinding.part: String
@@ -3850,6 +3986,10 @@ pub field pptx5_opc::ZipSecurityPolicy.reject_encrypted: bool
 pub field pptx5_opc::ZipSecurityPolicy.reject_overlapping_entries: bool
 pub field pptx5_opc::ZipSecurityPolicy.reject_path_traversal: bool
 pub field pptx5_opc::ZipSecurityPolicy.reject_zip64: bool
+pub fn pptx5_opc::CfbContainer::from_bytes(bytes: &[u8], limits: CfbLimits) -> Result<Self, OpcError>
+pub fn pptx5_opc::CfbContainer::get_stream(&self, name: &str) -> Option<&[u8]>
+pub fn pptx5_opc::CfbContainer::stream_names(&self) -> Vec<&str>
+pub fn pptx5_opc::CfbContainer::write_streams(streams: &[(&str, &[u8])]) -> Result<Vec<u8>, OpcError>
 pub fn pptx5_opc::OpcPackage::apply_external_relationship_policy(&mut self, policy: ExternalRelationshipPolicy) -> Result<(), OpcError>
 pub fn pptx5_opc::OpcPackage::from_bytes(bytes: &[u8], limits: ArchiveLimits) -> Result<Self, OpcError>
 pub fn pptx5_opc::OpcPackage::from_bytes_with_policy(bytes: &[u8], policy: ZipSecurityPolicy) -> Result<Self, OpcError>
@@ -3875,11 +4015,14 @@ pub fn pptx5_opc::validate_opc_entry_path(raw_name: &str, reject_traversal: bool
 pub fn pptx5_opc::zlib_compress(uncompressed: &[u8]) -> Result<Vec<u8>, OpcError>
 pub fn pptx5_opc::zlib_decompress(compressed: &[u8], expected_limit: usize) -> Result<Vec<u8>, OpcError>
 pub struct pptx5_opc::ArchiveLimits
+pub struct pptx5_opc::CfbContainer
 pub struct pptx5_opc::OpcAuditFinding
 pub struct pptx5_opc::OpcPackage
 pub struct pptx5_opc::OpcPackageAuditReport
 pub struct pptx5_opc::QuarantinedRelationship
 pub struct pptx5_opc::ZipSecurityPolicy
+pub use pptx5_opc::CfbContainer => cfb::CfbContainer
+pub use pptx5_opc::CfbLimits => cfb::CfbLimits
 pub use pptx5_opc::DecodedOle10Payload => ole_package::DecodedOle10Payload
 pub use pptx5_opc::ExternalRelationshipPolicy => external_rels::ExternalRelationshipPolicy
 pub use pptx5_opc::ExternalTargetKind => external_rels::ExternalTargetKind
